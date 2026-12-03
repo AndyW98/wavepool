@@ -20,9 +20,9 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -437,6 +437,38 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact)
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneReaderPageRetry() {
+        val pdf = File(c.libraryRoot, "gavotte.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
+        val pages = object : app.stillwater.ingest.PdfPages {
+            override fun open(fd: android.os.ParcelFileDescriptor) = object : app.stillwater.ingest.PdfDoc {
+                override val pageCount = 1
+                override fun renderPage(index: Int, maxEdge: Int): Bitmap = error("Fake page render failure")
+                override fun close() = fd.close()
+            }
+        }
+        val vm = app.stillwater.ui.reader.PdfReaderViewModel<String>(
+            app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Gavotte", 0, false), pages, onPage = {},
+        )
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-page-retry")
+            }
+        }
+        val out = File("build/shell-renders").apply { mkdirs() }
+        fun captureRetry(name: String, count: Int) {
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Retry page").fetchSemanticsNodes().size == count }
+            File(out, name).outputStream().use {
+                compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        captureRetry("phone-reader-page-retry.png", 1)
+        compose.onNodeWithContentDescription("Reader options").performClick()
+        compose.onNodeWithText("Half pages").performClick()
+        captureRetry("phone-reader-half-page-retry.png", 2)
+        vm.close()
+    }
 
     /**
      * Playing along on the original page (#75): the measure play bar under a converted score, with bar 17 just chosen

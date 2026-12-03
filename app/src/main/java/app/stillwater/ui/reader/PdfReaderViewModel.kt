@@ -106,9 +106,10 @@ class PdfReaderViewModel<S>(
 
     private var doc: PdfDoc? = null
     private val renderLock = Mutex()
-    private val cache = PageCache()
+    private var cache = PageCache()
     private var closed = false
     private var loadJob: Job? = null
+    private var closeJob: Job? = null
     /** The temporary copy of a peer's PDF this reader holds, if any. */
     private var copyId: String? = null
 
@@ -191,6 +192,7 @@ class PdfReaderViewModel<S>(
 
     private var visit = 0
     private val readerOpen = MutableStateFlow<Int?>(visit)
+    internal val pageVisit = readerOpen.asStateFlow()
     private val choice = MutableStateFlow<Choice>(Choice.Newest)
     private var leaveJob: Job? = null
 
@@ -518,22 +520,29 @@ class PdfReaderViewModel<S>(
         val copy = if (target.isRemote) newCopyId() else null
         copyId = copy
         val t = target
+        val closing = closeJob
+        val openingVisit = visit
         loadJob = viewModelScope.launch {
             var opened: PdfDoc? = null
             try {
+                closing?.join()
                 val uri = if (copy == null) t.uri else try {
-                    val file = fetchCopy(t.uri, copy) { p -> _state.value = ReaderState.Loading(p) }
+                    val file = fetchCopy(t.uri, copy) { p ->
+                        if (readerOpen.value == openingVisit) _state.value = ReaderState.Loading(p)
+                    }
                     Uri.fromFile(file).toString()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    _state.value = ReaderState.Error("Couldn't load this PDF from the other device", canRetry = true)
+                    if (readerOpen.value == openingVisit) {
+                        _state.value = ReaderState.Error("Couldn't load this PDF from the other device", canRetry = true)
+                    }
                     return@launch
                 }
                 // Assigned inside, so a document opened as this coroutine is cancelled is still closed below.
                 withContext(io) { opened = pages.open(openFd(uri)) }
                 val d = opened!!
-                if (closed) return@launch // close() cancelled this load; the finally closes d
+                if (readerOpen.value != openingVisit) return@launch // the finally closes the abandoned document
                 doc = d
                 opened = null
                 _state.value = if (d.pageCount <= 0) {
@@ -547,12 +556,15 @@ class PdfReaderViewModel<S>(
                 }
             } catch (e: CancellationException) {
                 // The reader went away mid-load: give back a copy nobody will read.
-                copy?.let(releaseCopy)
+                if (copy != null && copyId == copy) {
+                    copyId = null
+                    releaseCopy(copy)
+                }
                 throw e
             } catch (_: FileNotFoundException) {
-                _state.value = ReaderState.Error("This file is missing", canRetry = false)
+                if (readerOpen.value == openingVisit) _state.value = ReaderState.Error("This file is missing", canRetry = false)
             } catch (_: Exception) {
-                _state.value = ReaderState.Error("Couldn't open this PDF", canRetry = true)
+                if (readerOpen.value == openingVisit) _state.value = ReaderState.Error("Couldn't open this PDF", canRetry = true)
             } finally {
                 opened?.let { runCatching { it.close() } }
             }
@@ -566,6 +578,7 @@ class PdfReaderViewModel<S>(
     fun reopen(target: OpenTarget.Pdf) {
         if (!closed) return
         closed = false
+        cache = PageCache()
         if (_draft.value.isEmpty()) choice.value = Choice.Newest
         readerOpen.value = ++visit
         this.target = target
@@ -600,23 +613,41 @@ class PdfReaderViewModel<S>(
         savedPage = page
     }
 
-    /**
-     * Page [index] rendered [widthPx] wide (long edge capped at [MAX_EDGE_PX]), held for display
-     * until [releasePage]. Must be called from the main thread.
-     */
-    suspend fun acquirePage(index: Int, widthPx: Int, version: VersionNode? = null, erased: List<StrokeRef> = emptyList()): Bitmap {
-        check(!closed) { "The reader is closed" }
-        val key = PageCache.Key(index, widthPx, version?.id, erased)
-        val bitmap = cache[key] ?: render(index, widthPx, layersFor(version), erased).also {
-            if (closed) { it.recycle(); throw CancellationException("The reader closed") }
-            cache.put(key, it)
+    /** A displayed bitmap and its pin in the cache for the visit that rendered it. */
+    internal class PageLease(val bitmap: Bitmap, release: () -> Unit) : java.io.Closeable {
+        private var releasePin: (() -> Unit)? = release
+
+        override fun close() {
+            val release = releasePin
+            releasePin = null
+            release?.invoke()
         }
-        cache.pin(key)
-        return bitmap
     }
 
-    fun releasePage(index: Int, widthPx: Int, version: VersionNode? = null, erased: List<StrokeRef> = emptyList()) =
-        cache.unpin(PageCache.Key(index, widthPx, version?.id, erased))
+    /** Renders and pins a page until its lease is closed. Called on the main thread. */
+    internal suspend fun acquirePage(
+        index: Int, widthPx: Int, version: VersionNode? = null, erased: List<StrokeRef> = emptyList(),
+    ): PageLease {
+        check(!closed) { "The reader is closed" }
+        val owner = cache
+        val key = PageCache.Key(index, widthPx, version?.id, erased)
+        fun pin(bitmap: Bitmap): PageLease {
+            owner.pin(key)
+            return PageLease(bitmap) { owner.unpin(key) }
+        }
+        owner[key]?.let { return pin(it) }
+        return renderLock.withLock {
+            if (closed || owner !== cache) throw CancellationException("The reader closed")
+            val bitmap = owner[key] ?: render(index, widthPx, layersFor(version), erased).also {
+                if (closed || owner !== cache) {
+                    it.recycle()
+                    throw CancellationException("The reader closed")
+                }
+                owner.put(key, it)
+            }
+            pin(bitmap)
+        }
+    }
 
     /** Freezes the chosen version for the print job, independent of later reader selection. */
     internal fun printSelection(title: String): PrintableVersion? {
@@ -680,27 +711,28 @@ class PdfReaderViewModel<S>(
         }
     }
 
-    private suspend fun render(index: Int, widthPx: Int, layers: List<LayerFile>, erased: List<StrokeRef>): Bitmap = renderLock.withLock {
+    // Called with renderLock held, so the document cannot be disposed while the native renderer uses it.
+    private suspend fun render(index: Int, widthPx: Int, layers: List<LayerFile>, erased: List<StrokeRef>): Bitmap {
         val d = doc ?: throw IllegalStateException("The PDF isn't open")
-        var out: Bitmap? = null
         val remote = peerLayers.value.layers
+        var out: Bitmap? = null
+        var pageAspect = aspect
         fun renderAt(edge: Int) = renderer?.render(d, index, edge, layers, erased, remote) ?: d.renderPage(index, edge)
         try {
             withContext(io) {
-                var bmp = renderAt(edgeFor(widthPx))
-                val pageAspect = max(bmp.width, bmp.height).toFloat() / bmp.width
-                val capped = max(bmp.width, bmp.height) >= MAX_EDGE_PX
-                aspect = pageAspect
-                // First page of a new shape came out the wrong width: render it again at the right size.
-                if (!capped && abs(bmp.width - widthPx) > widthPx * WIDTH_TOLERANCE) {
-                    bmp.recycle()
-                    bmp = renderAt(edgeFor(widthPx))
+                val first = renderAt(edgeFor(widthPx, pageAspect))
+                out = first
+                pageAspect = max(first.width, first.height).toFloat() / first.width
+                val capped = max(first.width, first.height) >= MAX_EDGE_PX
+                if (!capped && abs(first.width - widthPx) > widthPx * WIDTH_TOLERANCE) {
+                    first.recycle()
+                    out = renderAt(edgeFor(widthPx, pageAspect))
                 }
-                out = bmp
             }
-            out!!
-        } catch (e: CancellationException) {
-            out?.recycle() // rendered, but nobody is waiting for it any more
+            if (doc === d) aspect = pageAspect
+            return checkNotNull(out)
+        } catch (e: Exception) {
+            out?.takeUnless { it.isRecycled }?.recycle()
             throw e
         }
     }
@@ -729,7 +761,7 @@ class PdfReaderViewModel<S>(
         return "Needs " + (VersionTree.blocker(node, all)?.device ?: "another device")
     }
 
-    private fun edgeFor(widthPx: Int) = (widthPx * aspect).roundToInt().coerceIn(1, MAX_EDGE_PX)
+    private fun edgeFor(widthPx: Int, pageAspect: Float) = (widthPx * pageAspect).roundToInt().coerceIn(1, MAX_EDGE_PX)
 
     /** Saves the current page and releases the document, its bitmaps and any temporary copy. Idempotent. */
     fun close() {
@@ -747,19 +779,22 @@ class PdfReaderViewModel<S>(
         }
         val loading = loadJob
         loading?.cancel()
-        val page = (_state.value as? ReaderState.Ready)?.currentPage
+        val page = (_state.value as? ReaderState.Ready)?.currentPage?.takeUnless { it == savedPage }
+        _state.value = ReaderState.Loading()
         val d = doc
         doc = null
         val copy = copyId
         copyId = null
-        saveScope.launch {
-            if (page != null && page != savedPage) runCatching { onPage(page) }
+        val priorClose = closeJob
+        closeJob = saveScope.launch {
+            priorClose?.join()
+            if (page != null) runCatching { onPage(page) }
             loading?.join() // a cancelled load closes what it opened
             // Wait for a render in flight before closing the document under it.
             renderLock.withLock { runCatching { d?.close() } }
             copy?.let { runCatching { releaseCopy(it) } }
         }
-        cache.clear()
+        cache.close()
     }
 
     override fun onCleared() = close()

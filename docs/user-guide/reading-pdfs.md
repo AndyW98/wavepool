@@ -14,6 +14,7 @@ or record a performance.
 - The bar at the top shows the title and **Page 3 of 12**. **Back** returns to the library.
 - Pages are drawn as you reach them, so a long document opens quickly.
 - Rotating the device keeps your place.
+- If a page fails to display, tap **Retry page** on it. The reader keeps your place.
 
 ## Turn pages with a pedal or keyboard
 

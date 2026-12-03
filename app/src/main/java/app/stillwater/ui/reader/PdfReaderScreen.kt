@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.clickable
 import android.content.ContextWrapper
 import android.app.Activity
-import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.print.PrintManager
 import android.widget.Toast
@@ -371,6 +370,7 @@ internal fun <S> ReaderContent(
     var showConvert by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
+    val pageVisit by vm.pageVisit.collectAsStateWithLifecycle()
     DisposableEffect(readAloud) { onDispose { readAloud?.stop() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { readAloud?.stop() }
     val concert by vm.concertMode.collectAsStateWithLifecycle()
@@ -516,9 +516,9 @@ internal fun <S> ReaderContent(
                     is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
                     is ReaderState.Ready -> when {
                         needs != null -> Unit
-                        inkLoading -> Centered { Spinner() }
+                        inkLoading || pageVisit == null -> Centered { Spinner() }
                         // Laid out again when the page moves by itself (Concert Mode starts at page one, #77).
-                        else -> key(pageJumps) {
+                        else -> key(pageVisit, pageJumps) {
                             Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn,
                                 readingMode, dividers, layoutPrefs::setDivider,
                                 playAlong?.overlay(taps = showBar), playAlong?.follow,
@@ -697,37 +697,40 @@ private fun pageInView(list: LazyListState, pageCount: Int): Int {
     return if (list.firstVisibleItemScrollOffset > first.size / 2) first.index + 1 else first.index
 }
 
-/** A rendered page, the version whose ink is in it and the unsaved erasures it leaves out. */
-private class Shown(val bitmap: Bitmap, val version: VersionNode?, val erased: List<StrokeRef>)
+/** A displayed page and the version whose ink is in it. */
+private class Shown(val page: PdfReaderViewModel.PageLease, val version: VersionNode?)
 
 @Composable
 internal fun <S> Page(
     vm: PdfReaderViewModel<S>, index: Int, widthPx: Int, version: VersionNode?, draft: List<S>, erased: List<StrokeRef>,
     ink: PageInk<S>?,
     playOverlay: PageOverlay? = null,
+    retryAlignment: Alignment? = null,
+    retry: androidx.compose.runtime.MutableIntState = remember { mutableIntStateOf(0) },
 ) = key(index, widthPx) {
     var shown by remember { mutableStateOf<Shown?>(null) }
     var failed by remember { mutableStateOf(false) }
     // A new version (e.g. the draft just saved) keeps the old picture up until the new one is ready.
-    LaunchedEffect(version?.id, erased) {
-        val b = try {
+    LaunchedEffect(version?.id, erased, retry.intValue) {
+        failed = false
+        val page = try {
             vm.acquirePage(index, widthPx, version, erased)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("StillwaterPdfReader", "Couldn't render page ${index + 1}", e)
             failed = true
             return@LaunchedEffect
         }
-        failed = false
         val old = shown
-        shown = Shown(b, version, erased)
+        shown = Shown(page, version)
         try {
             if (old != null) { withFrameNanos {}; withFrameNanos {} } // drawn the new one at least once
         } finally {
-            old?.let { vm.releasePage(index, widthPx, it.version, it.erased) }
+            old?.page?.close()
         }
     }
-    DisposableEffect(Unit) { onDispose { shown?.let { vm.releasePage(index, widthPx, it.version, it.erased) } } }
+    DisposableEffect(Unit) { onDispose { shown?.page?.close() } }
 
     // Until the picture catches up with the version, keep drawing the ink that went into it.
     val current = shown
@@ -736,15 +739,13 @@ internal fun <S> Page(
     if (upToDate) SideEffect { carried = draft }
     val overlay = if (upToDate) draft else carried + draft.filterNot { d -> carried.any { it === d } }
 
-    val ratio = current?.bitmap?.let { it.width.toFloat() / it.height } ?: (1f / 1.4142f)
+    val ratio = current?.page?.bitmap?.let { it.width.toFloat() / it.height } ?: (1f / 1.4142f)
     Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
         if (current != null) {
-            Image(current.bitmap.asImageBitmap(), contentDescription = "Page ${index + 1}", modifier = Modifier.fillMaxSize())
+            Image(current.page.bitmap.asImageBitmap(), contentDescription = "Page ${index + 1}", modifier = Modifier.fillMaxSize())
         } else {
             // A sheet of paper until it renders (A4 proportions).
-            Box(Modifier.fillMaxSize().background(Color.White /* paper, not a theme colour */), contentAlignment = Alignment.Center) {
-                if (failed) Icon(Icons.Rounded.ErrorOutline, "Couldn't show page ${index + 1}", tint = Sw.Danger)
-            }
+            Box(Modifier.fillMaxSize().background(Color.White /* paper, not a theme colour */))
         }
         if (ink != null && overlay.isNotEmpty()) {
             Canvas(Modifier.fillMaxSize()) {
@@ -766,6 +767,19 @@ internal fun <S> Page(
                 modifier = Modifier.fillMaxSize(),
                 onEraseGesture = vm::eraseGesture,
             )
+        }
+        if (failed) {
+            val alignment = retryAlignment ?: if (current == null) Alignment.Center else Alignment.BottomCenter
+            Surface(
+                modifier = Modifier.align(alignment).padding(8.dp),
+                color = Sw.Card,
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.ErrorOutline, "Couldn't show page ${index + 1}", tint = Sw.Danger)
+                    TextButton(onClick = { retry.intValue++ }) { Text("Retry page") }
+                }
+            }
         }
     }
 }

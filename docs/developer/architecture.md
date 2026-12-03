@@ -65,6 +65,11 @@ layout; `FitLayout` scales the layer down to fit the screen. Turns come from `pa
 (per page, `ReaderLayoutPrefs`, SharedPreferences `reader_layout`) are device preferences, not database
 state. Two-up only applies when the screen is wider than tall (`effectiveMode`).
 
+The PDF reader opens a fresh document and bitmap cache when the same PDF is reopened (Stillwater #89).
+An in-progress render finishes before its document closes. A page's display lease keeps its
+bitmap alive through disposal, and the next visit uses its own cache. **Retry page** repeats a
+failed page render at the same reading position.
+
 Read aloud for PDFs (#66): `PdfDoc.pageText(index)` returns the embedded text layer (no OCR) through
 `PdfRenderer.Page.getTextContents()`, Android 15 / API 35+ only (null below that, "" for a scan).
 `PdfSpeechText` tidies it (hyphens, whitespace, page numbers, repeated headers), and `PdfReadAloud`
