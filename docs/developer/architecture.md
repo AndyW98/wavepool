@@ -683,3 +683,13 @@ reported), else Qwen, because Gemma needs about 4.1 GB free. Google's Gemma 4 E2
 (3,349,516,256 bytes) and the compact Qwen3.5 0.8B model (532,517,120 bytes) are Apache-2.0.
 We verified both pinned URLs with anonymous byte-range requests. They are installed through
 the same app-private model store as the speech models.
+
+## App updates
+
+About checks the public GitHub Releases API on demand. `ReleaseCatalog` filters drafts and optional
+prereleases, compares versions, and selects an asset for the device's ABI using the release
+workflow's filename convention. `AppUpdates` fetches the selected APK and its SHA-256 through
+fixed repository URLs. It bounds the response sizes and removes partial downloads on failure
+or cancellation. Before the APK reaches the installer's dedicated FileProvider directory, Android's
+package parser must report the expected package name, version and signing certificates. Store-installed apps and devices
+with installation restrictions use their own update path. Android owns the final install and consent.

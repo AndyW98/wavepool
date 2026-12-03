@@ -393,6 +393,11 @@ class ShellRenderTest {
         it.open(Screen.Settings(SettingsPage.Ai))
     }
 
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletSettingsAbout() = render("tablet-settings-about", WindowWidthSizeClass.Expanded, onlinePeer = false) {
+        it.open(Screen.Settings(SettingsPage.About))
+    }
+
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneSettings() = render("phone-settings", WindowWidthSizeClass.Compact, onlinePeer = false) {
         it.open(Screen.Settings(SettingsPage.Library))

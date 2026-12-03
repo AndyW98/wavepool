@@ -147,3 +147,8 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   Gemma and Qwen tool parsing. Check text streaming while offline, low-RAM errors, repeated replies,
   the approval flow for opening a local file, and that the model is freed after closing the chat,
   leaving the app and turning AI off. JVM tests use the local chat engine port (`LocalTextEngine`).
+
+- **App updates** need a sideloaded, release-signed app on a phone to check the APK upgrade end
+  to end. Check the unknown-app permission prompt, Android's separate install confirmation,
+  version and data after restarting, and a store-managed or restricted device. JVM tests use
+  mocked releases, downloads and package identity checks.

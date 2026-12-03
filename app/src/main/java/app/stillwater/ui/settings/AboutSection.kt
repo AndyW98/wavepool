@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
-import app.stillwater.ui.theme.Sw
 
 @Composable
 fun ColumnScope.AboutSection() {
@@ -17,10 +16,7 @@ fun ColumnScope.AboutSection() {
     SectionLabel("About", Modifier.padding(top = 12.dp))
     SettingsCard {
         Text("Wave Pool ${c.appVersion}", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "Release notes and downloads are on the project's GitHub Releases page.",
-            style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
-        )
+        UpdatesSection()
         OpenSourceLicences()
     }
 }
