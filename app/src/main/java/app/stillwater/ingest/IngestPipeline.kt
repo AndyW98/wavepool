@@ -36,9 +36,11 @@ class IngestPipeline(
         require(probers.keys.containsAll(FileKind.entries)) { "Every FileKind needs a prober" }
     }
 
-    suspend fun submit(request: IngestRequest): String {
+    suspend fun submit(request: IngestRequest): String = submit(request, fixedId = null)
+
+    internal suspend fun submit(request: IngestRequest, fixedId: String?): String {
         val spec = IngestNormalizer.normalize(request)
-        val id = spec.restore?.id ?: newId()
+        val id = fixedId ?: spec.restore?.id ?: newId()
         index.insertPending(
             PendingVideo(
                 id = id,

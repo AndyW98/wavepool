@@ -87,7 +87,8 @@ In Concert Mode nothing about recording appears on screen.
 
 A take is saved as it is recorded, so a crash, a force-close or a flat battery should not lose it.
 The next time Wave Pool opens, it adds the unfinished take to your library, linked to its score
-and titled `… (recovered)`, and shows a message. If nothing had been saved, it tells you that
+and titled `… (recovered)`, and shows a message. If the score link was damaged, look for the
+recovered take in the library. If nothing had been saved, Wave Pool tells you that
 instead. The last fraction of a second before the interruption may be missing. If a take can't be
 added yet (for example the phone is out of space), it stays on the phone and Wave Pool tries
 again at the next start.

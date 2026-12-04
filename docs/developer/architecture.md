@@ -485,11 +485,12 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   `MediaMuxer`, no re-encode) in the normal recording staging area, ingests it with the `recording_of`
   link, and only then removes the take's files. `RecordingRecovery` runs from
   `StillwaterApp.startBackgroundWork`: every marker (and any `.aac` without one) goes through the same
-  `TakeIngest`; empty or unreadable takes are removed, takes that can't be finished are kept for the next
-  launch, and each outcome is a message (a toast).
-- **Limits.** If the process dies between the library accepting the take and the files being removed, the
-  next launch adds it again (a duplicate, never a loss). A stream with only a torn frame is reported as
-  empty. `Preflight` estimates free space as three copies of a 90-minute take and warns below 20% battery
+  `TakeIngest`. A missing or corrupt marker can still yield an unlinked recording. Read or
+  staging failures preserve the source audio for another launch. A stable library ID derived from
+  the take ID makes admission and its score link idempotent. Existing queued files retain their
+  staging input for the normal startup ingest recovery.
+- **Limits.** A stream with only a torn frame is reported as empty. `Preflight` estimates free
+  space as three copies of a 90-minute take and warns below 20% battery
   while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
 - **Tests.** `LevelsTest`, `SoundCheckTest`, `RecordingProfilesTest`, `AdtsAndPreflightTest`,
   `RecordingRecoveryTest` and `ScoreRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and

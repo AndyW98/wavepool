@@ -121,6 +121,18 @@ class LocalLibrary(
         return id
     }
 
+    /** Admits a recovered take once, even if the recorder restarts before clearing its recovery files. */
+    internal suspend fun ingestTake(id: String, request: IngestRequest.File, link: FileLinkTo?): Boolean {
+        val added = db.withTransaction {
+            if (videos.get(id) != null) return@withTransaction false
+            pipeline.submit(request, fixedId = id)
+            link?.let { db.versions().link(FileLinkEntity(id, it.toId, it.relation)) }
+            true
+        }
+        if (added) scheduler.enqueue(id, needsNetwork = false)
+        return added
+    }
+
     /**
      * Adds an isolated [encoded] part of [recordingId]: a copy in the recording's folder, titled
      * "recording title — label", linked `part_of` the recording. Returns the new file id.
