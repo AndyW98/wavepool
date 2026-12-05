@@ -2,6 +2,7 @@ package app.stillwater.ui.reader
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import app.stillwater.recording.InputSelection
 import app.stillwater.recording.Preflight
 import app.stillwater.recording.RecordingProfiles
 import app.stillwater.recording.RecordingQuality
+import app.stillwater.recording.RecordingService
 import app.stillwater.recording.ScoreRecorder
 import app.stillwater.ui.theme.Sw
 import app.stillwater.versions.ScoreRecordingEntry
@@ -57,8 +59,10 @@ import java.util.Locale
 @Composable
 internal fun StopRecordingAction(recorder: ScoreRecorder, fileId: String) {
     val recording by recorder.state.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { recorder.stop(fileId) }
-    DisposableEffect(recorder, fileId) { onDispose { recorder.stop(fileId) } }
+    // A take under the foreground service (Settings › Recording) outlives the screen and the reader; any other take ends with them.
+    fun endsWithReader() = recorder.state.value?.background != true
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (endsWithReader()) recorder.stop(fileId) }
+    DisposableEffect(recorder, fileId) { onDispose { if (endsWithReader()) recorder.stop(fileId) } }
     if (recording?.scoreId == fileId) {
         IconButton(onClick = { recorder.stop(fileId) }) {
             Icon(Icons.Rounded.Stop, contentDescription = "Stop recording", tint = Sw.Danger)
@@ -83,7 +87,25 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
     val warnings = remember(choice.quality, selected?.id) {
         Preflight.check(container.deviceStatus.read(), RecordingProfiles.candidates(choice.quality, selected).first())
     }
+    val keepRunning by container.recordingPrefs.keepRunning.collectAsStateWithLifecycle()
     var pending by remember { mutableStateOf<PendingAction?>(null) }
+    fun beginRecording(item: LocalFile) {
+        val background = keepRunning && RecordingService.start(context, item.title)
+        recorder.start(item, microphoneAllowed = true, background = background)
+    }
+    var notifyFor by remember { mutableStateOf<LocalFile?>(null) }
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        // Denied: the take still starts, but without the notification it can't continue with the screen off.
+        val item = notifyFor
+        notifyFor = null
+        if (item != null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { beginRecording(item); onDismiss() }
+    }
+    fun startTake(item: LocalFile) {
+        val needsNotify = keepRunning && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needsNotify) { notifyFor = item; notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        else { beginRecording(item); onDismiss() }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pending
         pending = null
@@ -91,8 +113,8 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
         when (action) {
             PendingAction.SOUND_CHECK -> soundCheck.start(selected?.id, microphoneAllowed = granted)
             PendingAction.RECORD -> {
-                currentScore?.let { recorder.start(it, microphoneAllowed = granted) }
-                if (granted) onDismiss()
+                if (!granted) currentScore?.let { recorder.start(it, microphoneAllowed = false) }
+                else currentScore?.let(::startTake)
             }
         }
     }
@@ -132,6 +154,11 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
                         Text("The microphone you chose isn't connected. The phone's microphone will be used.", color = Sw.Warning)
                     }
                 }
+                Text(
+                    if (keepRunning) "Recording continues with the screen off or the app in the background. A notification shows while it runs, with Stop."
+                    else "Recording stops when you leave the app or the screen turns off. Turn on Keep recording with the screen off in Settings › Library & playback to change that.",
+                    color = Sw.TextDim, style = MaterialTheme.typography.bodySmall,
+                )
                 Text("Check the level before you play: Sound check listens without saving anything.", color = Sw.TextDim)
                 meter?.let { LevelMeterWithNotice(it, soundCheck = true, onAcknowledge = soundCheck::acknowledgeClip) }
                 soundCheckMessage?.let { Text(it, color = Sw.Danger) }
@@ -145,7 +172,7 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
             TextButton(enabled = score?.status == IngestStatus.READY && !busy, onClick = {
                 val item = score ?: return@TextButton
                 soundCheck.stop()
-                request(PendingAction.RECORD) { recorder.start(item, microphoneAllowed = true); onDismiss() }
+                request(PendingAction.RECORD) { startTake(item) }
             }) { Text("Start recording") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },

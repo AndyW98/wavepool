@@ -489,6 +489,17 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   staging failures preserve the source audio for another launch. A stable library ID derived from
   the take ID makes admission and its score link idempotent. Existing queued files retain their
   staging input for the normal startup ingest recovery.
+- **Background recording (Stillwater #25).** `RecordingPrefs.keepRunning` (Settings › Library & playback › Recording, default off) decides.
+  When on, the Record action (foreground, from the dialog) calls `RecordingService.start`, a foreground service of type
+  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `ScoreRecorder.start(..., background = true)`. The recorder stays the
+  process-wide owner of the take (so the reader only observes it and leaving the reader doesn't stop it); the service keeps
+  the process alive and renders `BackgroundRecordingSession` (pure state machine over `ScoreRecorder.state`/`busy`):
+  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `ScoreRecorder.stop`, and the
+  service ends only when `busy` is false, i.e. after ingest, so crash-recovery markers are removed by `TakeIngest` as before.
+  `StopRecordingAction` stops on `ON_STOP`/dispose only for non-`background` takes. If notifications are off or the start is
+  refused, the take is foreground-only. The service is `START_NOT_STICKY`: if it is killed, `RecordingRecovery` picks the take
+  up at next launch. It holds audio focus (`GAIN_TRANSIENT_MAY_DUCK`); a loss marks the notification "may be silent" and never
+  stops the take. Tests: `BackgroundRecordingTest`, `RecordingServiceTest`.
 - **Limits.** A stream with only a torn frame is reported as empty. `Preflight` estimates free
   space as three copies of a 90-minute take and warns below 20% battery
   while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
