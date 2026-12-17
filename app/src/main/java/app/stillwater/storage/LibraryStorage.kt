@@ -2,6 +2,7 @@ package app.stillwater.storage
 
 import java.io.File
 import java.net.URI
+import java.nio.file.Files
 
 /** The one rule for ids that become path segments (file ids, version ids): safe on disk, no separators or dots. */
 object SafeIds {
@@ -63,12 +64,13 @@ class LibraryStorage(
     private val sharedInputs get() = File(root, "shared-pending")
 
     /**
-     * A staged copy of a file another app shared with us (#52), named like [displayName] so its kind is detected.
-     * Shared URIs only grant temporary access, so they're copied here before ingest; removed once ingested.
+     * A staged copy of a file another app shared with us (#52), named [displayName] (made safe) in a folder of its own,
+     * so its kind is detected and the import takes its title from the real name, not a temporary one. Shared URIs only
+     * grant temporary access, so they're copied here before ingest; removed once ingested.
      */
     fun newSharedInput(displayName: String?): File {
-        val ext = displayName?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotEmpty() && it.length <= 8 && it.all(Char::isLetterOrDigit) }
-        return File.createTempFile("shared-", ext?.let { ".$it" } ?: "", sharedInputs.apply { mkdirs() })
+        val dir = Files.createTempDirectory(sharedInputs.apply { mkdirs() }.toPath(), "share-").toFile()
+        return File(dir, sharedFileName(displayName))
     }
 
     /** A staged MusicXML draft converted from sheet music (#71), removed like a recording once ingested. */
@@ -86,8 +88,11 @@ class LibraryStorage(
             val parent = file.parentFile
             val ownRecording = parent == recordingInputs.canonicalFile && file.extension in STAGED_EXTENSIONS
             val restored = restoreStaging != null && parent == restoreStaging.canonicalFile
-            val shared = parent == sharedInputs.canonicalFile
+            val sharedRoot = sharedInputs.canonicalFile
+            val shared = parent == sharedRoot || parent?.parentFile == sharedRoot
             if (ownRecording || restored || shared) file.delete()
+            // A shared copy has a folder of its own (see newSharedInput): remove it too once empty.
+            if (shared && parent != sharedRoot) parent?.delete()
         }
     }
 
@@ -140,3 +145,16 @@ class LibraryStorage(
 }
 
 private val STAGED_EXTENSIONS = setOf("m4a", "md", "musicxml", "jpg")
+
+/**
+ * A safe file name for a shared file called [displayName]: no folders or characters file systems reject, at most 100
+ * characters before the extension, which is kept (lower case) when it looks like one: letters and digits, up to 8.
+ */
+internal fun sharedFileName(displayName: String?): String {
+    val name = displayName?.substringAfterLast('/')?.substringAfterLast('\\')
+        ?.filterNot { it.code < 0x20 || it in "/\\:*?\"<>|" }?.trim().orEmpty()
+    val ext = name.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() && it.length <= 8 && it.all(Char::isLetterOrDigit) }
+    val base = (if (ext != null) name.substringBeforeLast('.') else name).trim().take(100).trimEnd('.', ' ')
+        .ifBlank { "shared" }
+    return if (ext != null) "$base.$ext" else base
+}
