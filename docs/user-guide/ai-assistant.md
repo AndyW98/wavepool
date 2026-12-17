@@ -299,7 +299,8 @@ switches were on before you updated. Those two switches are gone: each sandbox's
 The settings apply to every action the assistant can take in that chat, including on-device models
 and each step of a plugin. An action the sandbox doesn't allow isn't offered to the assistant at all,
 and if it asks for one anyway it's told the sandbox doesn't allow it. Changes apply straight away, even
-in the middle of a reply. **Run code** also covers listing, reading and writing the sandbox's files.
+in the middle of a reply. **Run code** also covers the assistant's tools for the sandbox's files (list, read, write, delete,
+new folder, move).
 **Ask each time** shows an approval card for every such action, even one whose approval is **Allow**;
 the card says why it's asking and has no **Always allow**.
 [Approvals](#approvals) still apply on top: a setting that is on still asks first when the action's
@@ -330,14 +331,36 @@ shows each chat's sandbox under its title.
 ## Python workspace and plugins
 
 Set a sandbox's **Run code** to **On** or **Ask each time** (see [Sandboxes](#sandboxes)) to let
-the assistant list, read, and write text files in that sandbox's folder and run Python on this device
-in chats in that sandbox. With **Run code** off, these tools and `run_python` aren't offered at all.
-Python sees only the files of the chat's sandbox and saves its text outputs back there; other
-sandboxes' files are out of its reach. Each run has a time limit and starts with Python's standard
-library. The workspace holds up to 16 UTF-8 files, with 16 KiB per file and 64 KiB in total.
+the assistant work with the files in that sandbox's folder and run Python on this device in chats in
+that sandbox. With **Run code** off, these tools and `run_python` aren't offered at all. Other
+sandboxes' files are out of reach, and so is everything outside the sandbox's folder.
+
+The folder holds real files of any type, in folders of their own. The assistant can:
+
+- **List** the folder (or one subfolder), with every file's size and how much of the sandbox is used.
+- **Read** a text file, 16 KiB at a time by default and at most 64 KiB per read; it reads on from
+  where it stopped for longer files. Files that aren't UTF-8 text (images, PDFs, archives) can't be
+  read this way; it's told the file's type and size and can open them from Python instead.
+- **Write** a text file (up to 1 MiB per write), creating any folders in its path.
+- **Delete** a file or an empty folder. A folder with anything in it is deleted only when the
+  assistant asks for it and everything in it.
+- **Make a folder** and **move or rename** a file or folder. A move never replaces an existing file.
+
+Paths are relative to the sandbox folder, such as `reports/2026/summary.md`. Paths that start with
+`/`, contain `..`, or have a name starting with `.` are refused, and links aren't followed. Names
+starting with `.` are kept for Wave Pool's own use and don't show up in lists. A sandbox can hold up
+to 256 MiB; a write that would go over it is refused until something is deleted.
+
+Python runs on a copy of the sandbox folder: its files are in the current directory, in their
+folders. Each run copies in files of up to 8 MiB each and 16 MiB in all (at most 1,000 files);
+larger files stay in the folder but aren't copied, and the assistant is told which ones were left
+out. When the run ends, files it created or changed (any type, up to 8 MiB each and 16 MiB in all)
+are saved back to the folder, files it deleted are deleted, and new folders are created. Names
+starting with `.` aren't saved. If anything in the result isn't allowed, or the run fails, nothing
+is saved. Each run has a time limit and starts with Python's standard library.
 
 The sandbox's **Network** setting decides whether scripts and plugins can make HTTP or HTTPS requests,
-including requests that send data from the workspace:
+including requests that send data from the sandbox's files:
 
 - **Off**: every request fails with *Sandbox network access is off*.
 - **Ask each time**: each request shows an approval card with its method and address. **Allow once**

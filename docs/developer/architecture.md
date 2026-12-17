@@ -352,12 +352,45 @@ It is not a view onto the library: library access is one of its settings
   (`ai/sandbox/SandboxCall.kt`): a coroutine context element with the chat's sandbox `folder` and `settings`
   lambdas and an `ask` hook onto the chat's approval card. `ChatSession` resolves the folder from the chat's
   `sandboxId` (`Sandboxes.folderForChat(id)`) on every call, like the settings, so a chat that switches
-  sandbox between rounds moves with it; nothing is cached. `AiWorkspace` (`list/read/write_sandbox_file`,
-  `run_python`) reads the folder from that context once per call (a call with no `SandboxCall` is refused)
-  and keeps its old limits: at most 16 UTF-8 files with flat names, 16 KiB each, 64 KiB in total. Other
-  entries in the folder (hidden files, subfolders) are ignored and never deleted. Files are written through
-  a temp file and renamed. `run_python` gives the runner (`PythonRunner.run(input, network)`) only that
-  folder's files and saves the returned files back there.
+  sandbox between rounds moves with it; nothing is cached. `AiWorkspace` reads the folder from that context
+  once per call (a call with no `SandboxCall` is refused) and holds a `Mutex` per sandbox folder (keyed by
+  canonical path) around each call, so tools and Python runs in one sandbox are serialised and different
+  sandboxes never wait for each other.
+
+    **Files** (#16) are real files on disk, any type, in nested folders. `SandboxFiles` (one folder) does the
+    work; `SandboxPath.normalize` checks every path first: relative, `/`-separated, empty and `.` segments
+    dropped; refused when absolute, with `..`, a backslash or control character, a segment starting with `.`
+    (hidden and internal names, such as the `.<name>.tmp` files writes go through), a name over 128 bytes,
+    a path over 512 characters or more than 16 levels deep. `SandboxFiles.resolve` then refuses a symbolic
+    link at any level and anything whose canonical path isn't under the folder. Old flat workspace files
+    (`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`) are valid paths, so existing folders need no migration; the tools
+    still accept the old `name` argument as an alias of `path` for plugins saved before #16.
+
+    | Tool | Does | Limits (`SandboxLimits`) |
+    | --- | --- | --- |
+    | `list_sandbox_files` | recursive list with sizes, optionally from `path`, plus usage | 500 entries per call |
+    | `read_sandbox_file` | UTF-8 text from byte `offset`, `length` bytes, cut on character boundaries, with a "read on" note | 16 KiB default, 64 KiB max; NUL bytes or invalid UTF-8 → a description (type, size) |
+    | `write_sandbox_file` | create or replace a text file, creating folders | 1 MiB per write |
+    | `delete_sandbox_file` | a file or empty folder; a non-empty one with `recursive: true` | |
+    | `make_sandbox_folder` | a folder and its parents | |
+    | `move_sandbox_file` | move or rename within the sandbox; never replaces, never into itself | |
+    | `run_python` | a saved script (`path`) or inline `code` | script 256 KiB |
+
+    Writes go through a hidden temp file and a rename. Every sandbox has a 256 MiB quota (all files,
+    hidden ones included); a write or Python result that would go over it is refused whole.
+
+    **Python** gets a copy: `SandboxFiles.pythonSnapshot` takes every folder and the files, in path order,
+    that fit 8 MiB each, 16 MiB in all and 1,000 files (the rest are named in the tool's answer).
+    `PythonRunner.run(PythonInput(code, files, folders), network)` returns a `PythonResult` with the files
+    that are new or different (`changed`), the given files that are gone (`deleted`) and every folder.
+    `SandboxFiles.applyPython` validates all of it first (paths, the same size limits, the quota, no file
+    over a folder) and saves nothing on any failure; it deletes only files Python was given, creates new
+    folders and removes given folders that are gone if they are empty. `WebViewPythonRunner` moves the
+    input and the result between the app and the page as JSON with base64 contents in 512K-character chunks
+    (`stillwaterInputChunk`, `stillwaterResultChunk`, never splitting a surrogate pair), and the time spent
+    copying doesn't count toward the time limit. `worker.mjs` writes the files into Pyodide's in-memory
+    `/workspace`, runs the code there, walks it afterwards (skipping names starting with `.` and links), and
+    sends back only what changed; `control.js` checks the shape and limits before the app checks again.
 
     Python's network is a `PythonNetwork` built per run: `offered` is false when `SandboxPolicy.network`
     is `Denied` (the page then refuses every request itself), and each request goes through
@@ -379,12 +412,12 @@ It is not a view onto the library: library access is one of its settings
     | --- | --- | --- |
     | `LIBRARY_READ` | `search_library`, `open_library_file` | library Read only or Read and write |
     | `LIBRARY_WRITE` | `queue_download` | library Read and write |
-    | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
+    | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `delete_sandbox_file`, `make_sandbox_folder`, `move_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
     | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
     | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
     | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
 
-    The workspace file tools follow **Run code** because the workspace is the code sandbox's folder.
+    The sandbox file tools follow **Run code** because the folder is the code sandbox's folder.
     A plugin (`AiActionSequence`) is denied when any step is (an unknown, removed or nested-plugin step
     included) and otherwise allowed; each step is checked again as it runs, which is where a step's Ask
     prompts. `assistantActionRegistry` (`ai/agent/AssistantTools.kt`) builds the real tool list, and
