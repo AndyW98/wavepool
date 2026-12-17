@@ -73,7 +73,7 @@ class ScoreConversions(
         try {
             return run(title, 1, listOf(0), {
                 withContext(Dispatchers.Default) {
-                    val bitmap = decodePhoto(photo)
+                    val bitmap = app.stillwater.ui.image.decodeUprightPhoto(photo)
                     try { bitmap.toGray() } finally { bitmap.recycle() }
                 }
             }, onProgress) { draft ->
@@ -107,37 +107,6 @@ class ScoreConversions(
 
     companion object {
         private const val OFF = "The AI assistant is off."
-
-        /** Photos are read at most this size on the long edge: enough for staff lines, small enough to process. */
-        private const val PHOTO_EDGE = 2000
-
-        /** Decodes a photo, scaled to [PHOTO_EDGE] and turned upright by its EXIF orientation. */
-        fun decodePhoto(file: java.io.File): Bitmap {
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeFile(file.path, bounds)
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PHOTO_EDGE) sample *= 2
-            var bitmap = android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-                ?: throw AiProviderException("That file isn't a photo Stillwater can read.")
-            val edge = maxOf(bitmap.width, bitmap.height)
-            if (edge > PHOTO_EDGE) {
-                val scaled = Bitmap.createScaledBitmap(bitmap, bitmap.width * PHOTO_EDGE / edge, bitmap.height * PHOTO_EDGE / edge, true)
-                if (scaled !== bitmap) bitmap.recycle()
-                bitmap = scaled
-            }
-            val degrees = when (runCatching { android.media.ExifInterface(file.path) }.getOrNull()
-                ?.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
-                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
-            if (degrees == 0f) return bitmap
-            val turned = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
-                android.graphics.Matrix().apply { postRotate(degrees) }, true)
-            if (turned !== bitmap) bitmap.recycle()
-            return turned
-        }
 
         /** Luminance of each pixel (white background assumed for transparent pixels). */
         fun Bitmap.toGray(): GrayImage {

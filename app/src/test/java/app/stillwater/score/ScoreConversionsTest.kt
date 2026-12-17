@@ -32,21 +32,4 @@ class ScoreConversionsTest {
         assertEquals(40, same.width)
         assertTrue(jpeg.size > 100)
     }
-
-    @Test fun `photos are scaled down and turned upright by their EXIF orientation`() {
-        val file = java.io.File.createTempFile("photo", ".jpg")
-        try {
-            Bitmap.createBitmap(4000, 1000, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFFFFFFF.toInt()) }
-                .compress(Bitmap.CompressFormat.JPEG, 80, file.outputStream())
-            android.media.ExifInterface(file.path).apply {
-                setAttribute(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_ROTATE_90.toString())
-                saveAttributes()
-            }
-            val bitmap = ScoreConversions.decodePhoto(file)
-            assertEquals(500, bitmap.width) // 2000 × 500, then turned a quarter
-            assertEquals(2000, bitmap.height)
-        } finally {
-            file.delete()
-        }
-    }
 }
