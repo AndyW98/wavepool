@@ -438,8 +438,10 @@ It is not a view onto the library: library access is one of its settings
     request. The registry (`assistantActionRegistry`) always lists the workspace tools and every enabled
     plugin; there is no global gate, so `SandboxPolicy` (`CODE`) alone decides per chat.
 - **Policy check** (`SandboxPolicy`, #12). One pure function decides every tool call from the chat's
-  `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to one
-  `SandboxCapability`; a tool with no mapping is denied (fail closed), so a new tool must be added to
+  `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to a set of
+  `SandboxCapability` values (`SandboxPolicy.capabilitiesOf`; one for most tools, two for the copy tools of #19);
+  a tool needing several is denied if any is (the first in enum order gives the reason), else asks if any asks,
+  else is allowed. A tool with no mapping is denied (fail closed), so a new tool must be added to
   `SandboxPolicy.BUILT_IN` (or be a `BrowserAction`) before it can be offered.
 
     | Capability | Tools | Allowed when |
@@ -447,6 +449,8 @@ It is not a view onto the library: library access is one of its settings
     | `LIBRARY_READ` | `search_library`, `open_library_file` | library Read only or Read and write |
     | `LIBRARY_WRITE` | `queue_download`, `create_library_note`, `rename_library_file`, `move_library_file`, `tag_library_file`, `trash_library_file` | library Read and write |
     | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `delete_sandbox_file`, `make_sandbox_folder`, `move_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
+    | `LIBRARY_WRITE` + `CODE` | `copy_sandbox_file_to_library` | library Read and write, and Run code On (Ask → `NeedsAsk`) |
+    | `LIBRARY_READ` + `CODE` | `copy_library_file_to_sandbox` | library Read only or Read and write, and Run code On (Ask → `NeedsAsk`) |
     | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
     | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
     | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
@@ -466,6 +470,36 @@ It is not a view onto the library: library access is one of its settings
     They take the ids `search_library` returns and look them up with `LocalLibrary.get`, so only
     `local_files` rows outside the Trash can be named; peers' files live in `remote_files` and never match.
     They aren't plugin steps and aren't in the on-device model's `LOCAL_TOOLS`.
+
+    **Copying between a sandbox and the library** (#19, `ai/workspace/SandboxLibraryCopy.kt`, one instance in
+    `AppContainer.sandboxCopy`). Both directions hold the sandbox folder's lock (`SandboxLocks`) while they touch
+    the folder, so they wait for a running tool call or Python run and for the file manager's deletes.
+
+    - **To the library** (`toLibrary`): `SandboxFiles.file(path)` (path rules, no links, not a folder) is copied to
+      `LibraryStorage.newSharedInput(name)` under the lock; after the lock, the library folder is chosen (only
+      now, so a missing file makes no folder) and `LocalLibrary.addStagedCopy` submits an `IngestRequest.File`
+      (`keepInPlace = false`, `displayName` = the file's name, so the kind and title come from it) to
+      `IngestPipeline`. The pipeline deletes the staged copy once the managed copy exists; a refused folder
+      deletes it straight away. The sandbox file stays.
+    - **To a sandbox** (`toSandbox`): the id goes through `LocalLibrary.get`, so a file in the Trash or a peer's
+      file (in `remote_files`, never `local_files`) gives the same "no file with that ID" refusal. Only `READY`
+      files are copied: a managed one from `LocalLibrary.mediaFileOrUri`'s file, a linked (`REFERENCE`) one
+      through the `openUri` port (`ContentResolver.openInputStream` in the app; a revoked grant is refused).
+      The name is the title made safe (`sharedFileName`; slashes become `-`, no leading `.`, short enough for
+      " (999)") plus the managed copy's extension. `SandboxFiles.copyIn` checks the folder (created if missing,
+      refused if a file is in the way), checks the known size against the 256 MiB quota, picks the first free
+      name (`name.ext`, `name (2).ext` … `name (999).ext`: never replaces anything), streams the bytes into a
+      hidden `.copy-*.tmp` file while counting them against the room left (so a linked file larger than its
+      recorded size is still refused), and renames it into place.
+
+    The assistant's tools (`SandboxCopyActions`, `readOnly = false`, so their default tier is Ask) work in the
+    chat's own sandbox from the `SandboxCall`: `copy_sandbox_file_to_library` (`path`, optional library
+    `folder` name, created if missing, via `LocalLibrary.folderChoice`) and `copy_library_file_to_sandbox`
+    (`file_id` from `search_library`, optional sandbox `folder` path). By hand: **Copy to library** in a
+    sandbox file's ⋮ menu (`SandboxBrowserViewModel.copyToLibrary`, into Unsorted) and **Copy to sandbox…** in
+    the library selection bar's ⋮ menu (`AppViewModel.copySelectedToSandbox`, into the top of the chosen
+    sandbox's folder; offered only while AI is on, since `AppViewModel.sandboxes` is empty otherwise, and only
+    for this device's files). Neither is a plugin step or in `LOCAL_TOOLS`.
 
     The check is wired in one place, `AiAgent`. `ChatSession` passes a `sandbox` lambda that reads the
     chat's row and `Sandboxes.settingsForChat(sandboxId)` on every call (a deleted chat, or a sandbox

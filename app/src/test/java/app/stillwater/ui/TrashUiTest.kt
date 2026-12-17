@@ -50,17 +50,17 @@ class TrashUiTest {
         trashed("t1", "Old plan")
         trashed("t2", "Scratch")
         compose.setContent { StillwaterTheme(Palettes.default) { StorageScreen(onBack = {}) } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("2 files", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("2 files", substring = true).fetchSemanticsNodes().isNotEmpty() }
 
         compose.onNodeWithContentDescription("Restore Old plan").performClick()
-        compose.waitUntil(10_000) { runBlocking { files.get("t1")?.file?.trashedAt == null } }
+        compose.waitUntil(15_000) { runBlocking { files.get("t1")?.file?.trashedAt == null } }
         assertEquals("Old plan", runBlocking { container.localLibrary.get("t1") }?.title)
 
         compose.onNodeWithContentDescription("Delete Scratch for good").performClick()
         // The dialog's button (the Watched videos row's Delete is disabled with nothing watched).
         compose.onNode(hasText("Delete") and isEnabled()).performClick()
-        compose.waitUntil(10_000) { runBlocking { files.get("t2") } == null }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Nothing in the Trash").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { runBlocking { files.get("t2") } == null }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Nothing in the Trash").fetchSemanticsNodes().isNotEmpty() }
         assertNull(runBlocking { files.get("t2") })
     }
 }

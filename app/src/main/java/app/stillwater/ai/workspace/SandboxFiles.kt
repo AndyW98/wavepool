@@ -2,6 +2,7 @@ package app.stillwater.ai.workspace
 
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.net.URLConnection
 import java.nio.ByteBuffer
@@ -271,6 +272,67 @@ internal class SandboxFiles(
         return if (source.renameTo(target)) "Moved $from to $to." else "Couldn't move $from."
     }
 
+    /** The file at [rawPath], for copying it out (#19); throws with the message for the model when it isn't a file. */
+    fun file(rawPath: String): File {
+        val path = SandboxPath.normalize(rawPath)
+        val file = resolve(path)
+        if (file.isDirectory) throw SandboxPathException("$path is a folder. Copy its files one at a time.")
+        if (!file.isFile) throw SandboxPathException("File not found.")
+        return file
+    }
+
+    /**
+     * Copies what [open] reads into folder [rawFolder] ("" for the top, created if missing) as [name], or, when that
+     * name is taken, the first free "name (2).ext", "name (3).ext"… (#19): an existing file is never replaced. The
+     * bytes go through a hidden temporary file that is renamed into place only once all of them fit the quota
+     * ([size], when known, is checked before anything is read). Returns the new file's path; throws
+     * [SandboxPathException] with the message for the model or the owner when it can't.
+     */
+    fun copyIn(rawFolder: String, name: String, size: Long?, open: () -> InputStream): String {
+        val folder = SandboxPath.normalize(rawFolder, allowRoot = true)
+        val dir = resolve(folder)
+        if (dir.exists() && !dir.isDirectory) throw SandboxPathException("$folder is a file, not a folder.")
+        if (size != null && !fitsQuota(size)) throw SandboxPathException(quotaMessage())
+        val path = freeName(folder, name)
+        ensureParents(path) ?: throw SandboxPathException("A file is in the way of $folder/.")
+        val target = resolve(path)
+        val temp = File(target.parentFile, ".copy-${System.nanoTime()}.tmp")
+        try {
+            val room = quota - usage()
+            var copied = 0L
+            open().use { input ->
+                temp.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        if (copied > room) throw SandboxPathException(quotaMessage())
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            if (target.exists() || !temp.renameTo(target)) throw IOException("Couldn't save $path")
+        } finally {
+            temp.delete()
+        }
+        return path
+    }
+
+    /** [name] in [folder], or the first "base (n).ext" not taken, as a valid path; throws when there is none. */
+    private fun freeName(folder: String, name: String): String {
+        val dot = name.lastIndexOf('.').takeIf { it > 0 }
+        val base = dot?.let { name.substring(0, it) } ?: name
+        val ext = dot?.let { name.substring(it) }.orEmpty()
+        for (n in 1..MAX_COPIES) {
+            val candidate = if (n == 1) name else "$base ($n)$ext"
+            val path = if (folder.isEmpty()) candidate else "$folder/$candidate"
+            if (!SandboxPath.isValid(path)) throw SandboxPathException("\"$candidate\" isn't a name the sandbox allows.")
+            if (!resolve(path).exists()) return path
+        }
+        throw SandboxPathException("There are already $MAX_COPIES files called $name there.")
+    }
+
     /** The text of the Python script at [rawPath]; a missing or too long one throws with the message for the model. */
     fun script(rawPath: String): String {
         val file = resolve(SandboxPath.normalize(rawPath))
@@ -387,6 +449,9 @@ internal class SandboxFiles(
     private fun Byte.isContinuation() = (toInt() and 0xC0) == 0x80
 
     companion object {
+        /** Copies of one name [copyIn] tries ("name (2).ext" up to this) before giving up. */
+        private const val MAX_COPIES = 999
+
         fun formatSize(bytes: Long): String = when {
             bytes < 1024 -> "$bytes B"
             bytes < 1024 * 1024 -> "%.1f KiB".format(java.util.Locale.ROOT, bytes / 1024.0)

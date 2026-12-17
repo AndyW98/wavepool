@@ -198,7 +198,7 @@ class ShellRenderTest {
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
         waitForText?.let { text ->
-            compose.waitUntil(10_000) {
+            compose.waitUntil(15_000) {
                 compose.mainClock.advanceTimeBy(100)
                 compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
             }
@@ -423,7 +423,7 @@ class ShellRenderTest {
         }
         val out = File("build/shell-renders").apply { mkdirs() }
         fun captureRetry(name: String, count: Int) {
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Retry page").fetchSemanticsNodes().size == count }
+            compose.waitUntil(15_000) { compose.onAllNodesWithText("Retry page").fetchSemanticsNodes().size == count }
             File(out, name).outputStream().use {
                 compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
             }

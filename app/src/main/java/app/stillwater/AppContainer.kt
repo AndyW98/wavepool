@@ -323,8 +323,13 @@ class AppContainer(context: Context) {
     }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
+    /** Copies between a sandbox and this device's library (#19): the file manager and the assistant's copy tools. */
+    internal val sandboxCopy = app.stillwater.ai.workspace.SandboxLibraryCopy(
+        localLibrary, storage, sandboxLocks,
+        openUri = { uri -> appContext.contentResolver.openInputStream(Uri.parse(uri)) },
+    )
     val aiActions = app.stillwater.ai.agent.assistantActionRegistry(
-        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace,
+        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace, sandboxCopy,
     )
     val aiAgent = AiAgent(
         aiActions, aiApprovals,

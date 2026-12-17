@@ -189,6 +189,17 @@ class LocalLibrary(
         )
     }
 
+    /**
+     * Adds a copy of [staged], a file the caller has just written to [LibraryStorage.newSharedInput] (a copy out of an
+     * assistant sandbox, #19), in [folderId] (null = Unsorted). It goes through the ingest pipeline like a shared
+     * file: [displayName] decides its kind and title, and the staged file is removed once the library has its copy.
+     * Returns the new file's id.
+     */
+    suspend fun addStagedCopy(staged: File, displayName: String, folderId: Long?): String {
+        if (folderId != null) requireNotNull(folders.get(folderId)) { "Folder no longer exists" }
+        return ingest(IngestRequest.File(staged.toURI().toString(), keepInPlace = false, folderId = folderId, displayName = displayName))
+    }
+
     /** Marks what the files are for (#65); null clears it. Nothing about the files themselves changes. */
     suspend fun setRole(ids: List<String>, role: app.stillwater.core.model.ContentRole?) {
         if (ids.isNotEmpty()) db.localFiles().setRole(ids, role)

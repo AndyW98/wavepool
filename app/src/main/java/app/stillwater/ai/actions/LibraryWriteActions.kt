@@ -21,17 +21,7 @@ class LibraryWriteActions(private val library: LocalLibrary) {
 
     private suspend fun file(id: String): LocalFile? = id.trim().takeIf(String::isNotEmpty)?.let { library.get(it) }
 
-    /** The folder for [name]: null (Unsorted) for a blank name or "Unsorted", otherwise found or created. */
-    private suspend fun folder(name: String?): FolderChoice {
-        val clean = name?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
-        if (clean.isEmpty() || clean.equals(UNSORTED, ignoreCase = true)) return FolderChoice(null, UNSORTED, created = false)
-        val existing = library.folderOverview().first().folders
-            .firstOrNull { it.name.equals(clean, ignoreCase = true) }
-        if (existing != null) return FolderChoice(existing.id, existing.name, created = false)
-        return FolderChoice(library.folderNamed(clean), clean, created = true)
-    }
-
-    private data class FolderChoice(val id: Long?, val name: String, val created: Boolean)
+    private suspend fun folder(name: String?): LibraryFolderChoice = library.folderChoice(name)
 
     private inner class CreateNote : AiAction {
         override val id = "create_library_note"
@@ -152,16 +142,9 @@ class LibraryWriteActions(private val library: LocalLibrary) {
         }
     }
 
-    private fun FolderChoice.describe() = when {
-        id == null -> UNSORTED
-        created -> "the new folder \"$name\""
-        else -> "the folder \"$name\""
-    }
-
     companion object {
         /** Every tool id here; all are LIBRARY_WRITE in `SandboxPolicy`. */
         val IDS = listOf("create_library_note", "rename_library_file", "move_library_file", "tag_library_file", "trash_library_file")
-        private const val UNSORTED = "Unsorted"
         private const val NO_FILE = "No file with that ID in this device's library. Use search_library to find one."
         private const val MAX_TITLE = 200
         private const val MAX_TAG = 40
@@ -175,3 +158,31 @@ class LibraryWriteActions(private val library: LocalLibrary) {
 @Serializable private data class MoveArguments(val file_id: String, val folder: String)
 @Serializable private data class TagArguments(val file_id: String, val add: List<String> = emptyList(), val remove: List<String> = emptyList())
 @Serializable private data class TrashArguments(val file_id: String)
+
+/** A library folder an assistant tool named: [id] null for Unsorted; [created] when the tool's call made it. */
+internal data class LibraryFolderChoice(val id: Long?, val name: String, val created: Boolean) {
+    /** "Unsorted", "the folder \"Work\"" or "the new folder \"Work\"", for the tool's answer. */
+    fun describe() = when {
+        id == null -> UNSORTED
+        created -> "the new folder \"$name\""
+        else -> "the folder \"$name\""
+    }
+
+    companion object {
+        const val UNSORTED = "Unsorted"
+    }
+}
+
+/**
+ * The folder for [name]: null (Unsorted) for a blank name or "Unsorted", otherwise an existing folder of that name
+ * (any case) or a new one. Throws `FolderNameException` for a name folders can't have.
+ */
+internal suspend fun LocalLibrary.folderChoice(name: String?): LibraryFolderChoice {
+    val clean = name?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
+    if (clean.isEmpty() || clean.equals(LibraryFolderChoice.UNSORTED, ignoreCase = true)) {
+        return LibraryFolderChoice(null, LibraryFolderChoice.UNSORTED, created = false)
+    }
+    val existing = folderOverview().first().folders.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+    if (existing != null) return LibraryFolderChoice(existing.id, existing.name, created = false)
+    return LibraryFolderChoice(folderNamed(clean), clean, created = true)
+}

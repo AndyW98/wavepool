@@ -431,6 +431,29 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         "Moved ${ids.size}"
     }
 
+    /**
+     * "Copy to sandbox…" (#19): copies each selected file of this device into the top of [sandboxId]'s folder, under
+     * that sandbox's lock. Only while AI is on; a file in the Trash, not ready, or over the sandbox's quota is skipped.
+     */
+    fun copySelectedToSandbox(sandboxId: String) {
+        if (!c.aiSettings.enabled.value) return
+        val source = c.sources.source(selected.value)
+        launchReporting {
+            if (source == null || source.readOnly) return@launchReporting "Download these files to this device first"
+            val ids = selectedIds()
+            val sandbox = c.sandboxes.get(sandboxId) ?: return@launchReporting "That sandbox was deleted"
+            val folder = c.sandboxes.folderOf(sandbox)
+            val results = ids.map { c.sandboxCopy.toSandbox(it, folder) }
+            val copied = results.count { it is app.stillwater.ai.workspace.SandboxCopyResult.Copied }
+            val refused = results.filterIsInstance<app.stillwater.ai.workspace.SandboxCopyResult.Refused>()
+            when {
+                refused.isEmpty() -> "Copied ${files(copied)} to ${sandbox.name}"
+                copied == 0 && refused.size == 1 -> refused.single().message
+                else -> "Copied ${files(copied)} to ${sandbox.name}; ${refused.size} couldn't be copied: ${refused.first().message}"
+            }
+        }
+    }
+
     fun deleteSelected() = launchReporting {
         val ids = selectedIds()
         ids.forEach { c.localLibrary.deleteVideo(it) }

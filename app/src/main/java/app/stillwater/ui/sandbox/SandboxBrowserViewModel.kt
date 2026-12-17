@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ai.workspace.SandboxEntry
+import app.stillwater.ai.workspace.SandboxCopyResult
 import app.stillwater.ai.workspace.SandboxFiles
+import app.stillwater.ai.workspace.SandboxLibraryCopy
 import app.stillwater.ai.workspace.SandboxLocks
 import app.stillwater.ai.workspace.SandboxPath
 import app.stillwater.ai.workspace.SandboxPathException
@@ -60,6 +62,8 @@ internal class SandboxBrowserViewModel(
     /** A content:// URI another app can read [File] through (the FileProvider), or null if it can't be shared. */
     private val contentUri: (File) -> String?,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Copies a file into the library ("Copy to library", #19); null hides the action. */
+    private val copy: SandboxLibraryCopy? = null,
 ) : ViewModel() {
     private val refreshes = MutableStateFlow(0)
 
@@ -105,6 +109,25 @@ internal class SandboxBrowserViewModel(
                 refresh()
             }
             report(message)
+        }
+    }
+
+    /** Whether "Copy to library" is offered. */
+    val canCopyToLibrary: Boolean get() = copy != null
+
+    /**
+     * Copies the file at [entry] into the library (Unsorted) through the ingest pipeline, under the sandbox's lock; the
+     * sandbox file stays. Reports how it went.
+     */
+    fun copyToLibrary(entry: SandboxEntry) {
+        val copy = copy ?: return
+        if (entry.folder) return
+        viewModelScope.launch {
+            val folder = folder() ?: return@launch report("This sandbox was deleted")
+            when (val result = copy.toLibrary(folder, entry.path)) {
+                is SandboxCopyResult.Copied -> report("Copied ${entry.name} to your library (Unsorted)")
+                is SandboxCopyResult.Refused -> { refresh(); report(result.message) }
+            }
         }
     }
 

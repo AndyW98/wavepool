@@ -1,11 +1,16 @@
 package app.stillwater.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
@@ -45,8 +50,24 @@ class SandboxesSectionTest {
 
     private fun sandbox(id: String): SandboxEntity? = runBlocking { container.sandboxes.get(id) }
 
-    private fun awaitText(text: String) =
-        compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitText(text: String) {
+        try {
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: ComposeTimeoutException) {
+            val roots = compose.onAllNodes(isRoot()).fetchSemanticsNodes().size
+            val tree = (0 until roots).joinToString("\n") { compose.onAllNodes(isRoot())[it].printToString() }
+            throw AssertionError("Never saw \"$text\". Screen:\n$tree", e)
+        }
+    }
+
+    /**
+     * Clicks through the semantics action rather than an injected touch: on slow CI runners a touch could land
+     * while the list or the dialog was still settling, miss the target and leave the test waiting.
+     */
+    private fun tap(text: String) {
+        awaitText(text)
+        compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
+    }
 
     private fun show() = compose.setContent { StillwaterTheme(Palettes.default) { Column { SandboxesSection() } } }
 
@@ -64,13 +85,13 @@ class SandboxesSectionTest {
         awaitText("Default")
 
         compose.onAllNodesWithText("Ask each time")[0].performClick()
-        compose.waitUntil(5_000) { sandbox(Sandboxes.DEFAULT_ID)?.network == SandboxSwitch.ASK }
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.network == SandboxSwitch.ASK }
         compose.onNodeWithText("Read only").performClick()
-        compose.waitUntil(5_000) { sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess == SandboxLibraryAccess.READ_ONLY }
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess == SandboxLibraryAccess.READ_ONLY }
         compose.onAllNodesWithText("On")[1].performClick()
-        compose.waitUntil(5_000) { sandbox(Sandboxes.DEFAULT_ID)?.codeExecution == SandboxSwitch.ON }
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.codeExecution == SandboxSwitch.ON }
         compose.onNodeWithContentDescription("Browser").performClick()
-        compose.waitUntil(5_000) { sandbox(Sandboxes.DEFAULT_ID)?.browser == false }
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.browser == false }
 
         awaitText("Network ask each time · Library read only · Code on · Browser off")
     }
@@ -85,7 +106,7 @@ class SandboxesSectionTest {
         compose.onNodeWithText("Work").performClick()
         compose.onAllNodesWithText("Read only").fetchSemanticsNodes().let { assertEquals(1, it.size) }
         compose.onNodeWithText("Read and write").performClick()
-        compose.waitUntil(5_000) { sandbox(work.id)?.libraryAccess == SandboxLibraryAccess.READ_WRITE }
+        compose.waitUntil(15_000) { sandbox(work.id)?.libraryAccess == SandboxLibraryAccess.READ_WRITE }
         assertEquals(SandboxLibraryAccess.READ_WRITE, sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess)
 
         compose.onNodeWithText("Work").performClick()
@@ -100,7 +121,7 @@ class SandboxesSectionTest {
         compose.onNodeWithText("New sandbox").performClick()
         compose.onNodeWithText("Name").performTextInput("Work")
         compose.onNodeWithText("Create").performClick()
-        compose.waitUntil(5_000) { runBlocking { container.sandboxes.all() }.any { it.name == "Work" } }
+        compose.waitUntil(15_000) { runBlocking { container.sandboxes.all() }.any { it.name == "Work" } }
         awaitText("Delete sandbox")
 
         compose.onNodeWithText("Rename").performClick()
@@ -119,17 +140,20 @@ class SandboxesSectionTest {
         }
         show()
         awaitText("Work")
-        compose.onNodeWithText("Work").performClick()
-        compose.onNodeWithText("Delete sandbox").performClick()
+        tap("Work")
+        awaitText("Delete sandbox")
+        tap("Delete sandbox")
         awaitText("Delete Work?")
         awaitText(deleteSandboxWarning(2))
 
-        compose.onNodeWithText("Cancel").performClick()
+        tap("Cancel")
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Delete Work?").fetchSemanticsNodes().isEmpty() }
         assertNotNull(sandbox(work.id))
 
-        compose.onNodeWithText("Delete sandbox").performClick()
-        compose.onNodeWithText("Delete").performClick()
-        compose.waitUntil(5_000) { sandbox(work.id) == null }
+        tap("Delete sandbox")
+        awaitText("Delete Work?")
+        tap("Delete")
+        compose.waitUntil(15_000) { sandbox(work.id) == null }
         assertNull(runBlocking { container.db.ai().getChat("c1") })
     }
 

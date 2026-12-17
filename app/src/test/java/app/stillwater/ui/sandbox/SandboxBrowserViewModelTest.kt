@@ -9,6 +9,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ai.workspace.SandboxEntry
+import app.stillwater.ai.workspace.SandboxLibraryCopy
 import app.stillwater.ai.workspace.SandboxLocks
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
@@ -65,10 +66,13 @@ class SandboxBrowserViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm(path: String = "", id: String = Sandboxes.DEFAULT_ID): SandboxBrowserViewModel {
+    private fun vm(path: String = "", id: String = Sandboxes.DEFAULT_ID, copy: SandboxLibraryCopy? = null): SandboxBrowserViewModel {
         val factory = viewModelFactory {
             initializer {
-                SandboxBrowserViewModel(sandboxes, locks, id, path, contentUri = { "content://test/sandboxes/" + it.relativeTo(folder.parentFile!!).path })
+                SandboxBrowserViewModel(
+                    sandboxes, locks, id, path, contentUri = { "content://test/sandboxes/" + it.relativeTo(folder.parentFile!!).path },
+                    copy = copy,
+                )
             }
         }
         return ViewModelProvider.create(viewModels, factory)["vm-${count++}", SandboxBrowserViewModel::class]
@@ -168,6 +172,41 @@ class SandboxBrowserViewModelTest {
         File(folder, "chart.png").delete()
         assertNull(browser.target(entries.getValue("chart.png")))
         assertEquals("chart.png isn't there any more", withTimeout(10_000) { browser.messages.first() })
+    }
+
+    @Test fun `copy to library is offered only with a copier and adds the file through the pipeline`() = runBlocking<Unit> {
+        assertFalse(vm().canCopyToLibrary)
+        val lib = app.stillwater.testing.TestLibrary(temp.newFolder("library"))
+        try {
+            file("data/table.csv", "a,b")
+            val browser = vm("data", copy = SandboxLibraryCopy(lib.library, lib.storage, locks))
+            assertTrue(browser.canCopyToLibrary)
+            val entry = (browser.ready() as SandboxFolderState.Ready).entries.single()
+
+            // It waits for the assistant's tool call in this sandbox.
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val assistant = launch(Dispatchers.Default) { locks.withLock(folder) { held.complete(Unit); release.await() } }
+            held.await()
+            browser.copyToLibrary(entry)
+            delay(200)
+            assertTrue(lib.db.localFiles().all().isEmpty())
+            release.complete(Unit)
+            assistant.join()
+
+            assertEquals("Copied table.csv to your library (Unsorted)", withTimeout(10_000) { browser.messages.first() })
+            val row = lib.db.localFiles().all().single().file
+            assertEquals(null, row.folderId)
+            assertEquals("a,b", File(java.net.URI(row.input)).readText())
+            assertTrue("the sandbox file stays", File(folder, "data/table.csv").isFile)
+
+            File(folder, "data/table.csv").delete()
+            browser.copyToLibrary(entry)
+            assertEquals("File not found.", withTimeout(10_000) { browser.messages.first() })
+            assertEquals(1, lib.db.localFiles().all().size)
+        } finally {
+            lib.close()
+        }
     }
 
     @Test fun `the text view reads strict UTF-8 and refuses binary files`() {

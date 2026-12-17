@@ -85,4 +85,47 @@ class SandboxFileManagerTest {
         assertEquals(emptyList<Any>(), await { c.localLibrary.allReady() })
         assertEquals(0, await { c.localLibrary.folderOverview().first() }.total)
     }
+
+    @Test fun `copy to sandbox puts the selected files into the sandbox's folder, only while AI is on`() {
+        val id = "lecture1"
+        File(c.storage.root, "library/unsorted/lecture1.txt").apply { parentFile!!.mkdirs(); writeText("notes") }
+        await {
+            c.db.localFiles().insert(
+                app.stillwater.data.db.LocalFileEntity(
+                    id = id, title = "lecture", titleIsExplicit = false,
+                    origin = app.stillwater.core.model.Origin.LOCAL_FILE,
+                    storageMode = app.stillwater.core.model.StorageMode.MANAGED,
+                    input = "content://x/1", sourceUrl = null, location = "library/unsorted/lecture1.txt", folderId = null,
+                    sizeBytes = 5, mimeType = "text/plain", thumbnailPath = null, addedAt = 1,
+                    status = app.stillwater.core.model.IngestStatus.READY, progress = null, error = null,
+                    kind = app.stillwater.core.model.FileKind.OTHER,
+                ),
+            )
+        }
+        val folder = await { c.sandboxes.defaultFolder() }
+
+        // AI off: nothing happens.
+        vm.toggleSelect(id)
+        vm.copySelectedToSandbox(Sandboxes.DEFAULT_ID)
+        Thread.sleep(200)
+        assertTrue(folder.listFiles().orEmpty().none { it.isFile })
+
+        c.aiSettings.setEnabled(true)
+        vm.copySelectedToSandbox(Sandboxes.DEFAULT_ID)
+        assertEquals("Copied 1 file to Default", await { vm.messages.first() })
+        assertEquals("notes", File(folder, "lecture.txt").readText())
+        assertTrue(vm.selection.value.isEmpty())
+
+        // Again: a second copy, never replacing the first.
+        vm.toggleSelect(id)
+        vm.copySelectedToSandbox(Sandboxes.DEFAULT_ID)
+        assertEquals("Copied 1 file to Default", await { vm.messages.first() })
+        assertEquals("notes", File(folder, "lecture (2).txt").readText())
+
+        // A file in the Trash can't be copied.
+        await { c.localLibrary.moveToTrash(id) }
+        vm.toggleSelect(id)
+        vm.copySelectedToSandbox(Sandboxes.DEFAULT_ID)
+        assertEquals(app.stillwater.ai.workspace.SandboxLibraryCopy.NO_FILE, await { vm.messages.first() })
+    }
 }
