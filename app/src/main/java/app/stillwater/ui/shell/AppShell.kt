@@ -460,7 +460,7 @@ private fun HomeChat(vm: AppViewModel, wide: Boolean, browserSupported: Boolean,
         onOpenSettings = { vm.open(Screen.Settings(app.stillwater.ui.settings.SettingsPage.Ai)) },
         actions = {
             if (!wide) {
-                IconButton(onClick = vm::openLibrary) { Icon(Icons.Rounded.Folder, "Files") }
+                IconButton(onClick = vm::openLibrary) { Icon(Icons.Rounded.Folder, "Files", tint = Sw.TextDim) }
                 IconButton(onClick = { vm.open(Screen.Settings()) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Sw.TextDim) }
             }
         },
