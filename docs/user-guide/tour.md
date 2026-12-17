@@ -3,6 +3,11 @@
 Wave Pool adapts to the screen. Tablets and landscape phones get a three-column layout; phones
 in portrait get a compact layout with a drawer.
 
+With the AI assistant on, the app opens to the chat instead, and the library is one tap away (the
+folder button on a phone, a device in the rail on a tablet); see
+[The chat is home](ai-assistant.md#the-chat-is-home). With it off, as it is by default, the app
+opens to the library shown here.
+
 ## Tablet and landscape
 
 ![Tablet layout](../assets/screens/tablet-library.png){ .screen }

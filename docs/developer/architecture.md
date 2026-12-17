@@ -893,8 +893,22 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
-- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Note, Image, Settings, Downloads,
-  Storage).
+- Navigation is a small back stack in `AppViewModel` (Chat, Library, Player, Reader, Note, Image, Settings,
+  Downloads, Storage, the sandbox screens). Its root is the home screen (#89): `Screen.Chat` while
+  `aiSettings.enabled`, otherwise `Screen.Library`. `canGoBack` (stack size > 1) enables the shell's
+  `BackHandler`, so Back on the home screen leaves the app. Turning AI on puts `Chat` under the current stack;
+  turning it off drops `Chat` and the sandbox screens and makes `Library` the root again. Shares, opened files
+  and source picks (`selectSource`, `handleSharedText`, `addSharedFiles`) reset to `libraryStack()` =
+  `[Chat, Library]` or `[Library]`; `openLibrary()` and `goHome()` are the chat home's Files button and the
+  rail's Chat button. The stack itself isn't saved across process death: the app restarts on the home screen.
+- The chat home (`HomeChat` in `AppShell`) is `ChatPanel` with `onFocus`/`onDismiss` null (no full-screen or
+  close buttons) and the phone's Files/Settings buttons as header `actions`. It shares the activity-scoped
+  `ChatViewModel` with the companion panel. The open chat is reopened from `AiSettings.lastChatId`
+  (`ChatViewModel.select` stores it, `selectRecent` prefers it); drafts live in the view model's
+  `SavedStateHandle` (`draft`/`setDraft`) as well as the composer's `rememberSaveable`, so they follow the chat
+  between home and panel and survive process death. The home is wrapped in its own `SaveableStateHolder` and
+  isn't composed while the app is locked, which keeps its scroll and draft for after unlocking. With AI off
+  nothing of the chat is composed, so no AI request or model load can start from the home screen.
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into

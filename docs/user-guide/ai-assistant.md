@@ -58,13 +58,40 @@ If saved keys become unreadable after an Android Keystore change, use **Reset sa
 the connection editor when prompted. This clears the saved keys across connections. Your connections
 and chats stay on the device. Re-enter any keys your servers require.
 
+## The chat is home
+
+With the assistant on, Wave Pool opens to the chat. It reopens the conversation you had open last,
+with any message you hadn't sent yet, also after Android closed the app in the background. Android
+Back from the chat leaves the app.
+
+<div class="grid-2" markdown>
+<div markdown>
+
+- On a phone, the folder button at the top of the chat opens your **Files** (the library) and the
+  gear opens **Settings**. Back returns to the chat.
+- On a tablet, the sparkle button at the top of the rail is the chat; the devices, **Downloads** and
+  **Settings** below it work as before, and Back returns to the chat.
+- Links and files shared to Wave Pool still open in the library, with the chat one Back away.
+- With the app lock on, the chat isn't shown until you unlock; your draft is kept.
+
+</div>
+
+![The chat home on a phone](../assets/screens/phone-chat-home.png){ .screen }
+</div>
+
+![The chat home on a tablet](../assets/screens/tablet-chat-home.png){ .screen }
+
+With the assistant off, Wave Pool opens to your library as before: nothing of the assistant is
+shown or loaded, and no request is made.
+
 ## Chat and attach a PDF page
 
 ![The AI assistant button beside Search in the tablet library](../assets/screens/tablet-library-ai.png){ .screen }
 
 Use the sparkle button in the library, video player or PDF reader to open the chat panel. Create a
 **New chat** or reopen a conversation from **Chats**, where search matches titles and messages.
-Your draft and place in the conversation are kept as you switch chats within the panel.
+Your draft and place in the conversation are kept as you switch chats within the panel, and the panel
+shows the same conversation and draft as the chat home.
 The chat header lets you switch connections or rename the conversation in **Chat options**.
 Use the expand icon for **Full-screen chat**. Use the exit icon or Android Back to return to the
 companion panel with the same draft, conversation and attachments.
