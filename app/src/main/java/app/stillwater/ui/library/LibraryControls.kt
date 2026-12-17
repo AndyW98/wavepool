@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -129,8 +128,6 @@ fun SelectionBar(
     onOpenWith: (() -> Unit)? = null,
     /** Sets what the selected files are for (#65); null hides it. */
     onSetRole: ((app.stillwater.core.model.ContentRole?) -> Unit)? = null,
-    /** Opens Music details (groups, instruments, genres; #68). */
-    onMusicDetails: (() -> Unit)? = null,
     /** "Share…" through Android's chooser (this device's files only); null hides it. */
     onShare: (() -> Unit)? = null,
     /** "Save a copy…" of exactly one of this device's files to Files, Drive, etc.; null hides it. */
@@ -180,9 +177,6 @@ fun SelectionBar(
                         if (onSetRole != null) {
                             DropdownMenuItem(text = { Text("File type…") }, leadingIcon = { Icon(Icons.Rounded.Category, null) }, onClick = { more = false; choosingRole = true })
                         }
-                        if (onMusicDetails != null) {
-                            DropdownMenuItem(text = { Text("Music details…") }, leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null) }, onClick = { more = false; onMusicDetails() })
-                        }
                     }
                 }
             }
@@ -206,7 +200,7 @@ fun SelectionBar(
 }
 
 /**
- * "What type of file is this?" (#65): sheet music, book or other. [allowClear] offers "Not set";
+ * "What type of file is this?" (#65): book or other. [allowClear] offers "Not set";
  * otherwise "Skip" picks nothing ([onPick] gets null either way).
  */
 @Composable
@@ -217,7 +211,7 @@ fun RoleDialog(title: String, allowClear: Boolean, onPick: (app.stillwater.core.
         title = { Text(title) },
         text = {
             androidx.compose.foundation.layout.Column {
-                Text("Sheet music gets the music tools (conversion, recordings). Unset files keep them all. " +
+                Text("Books can be read aloud. Unset files keep every feature. " +
                     "You can change this later.", style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
                 app.stillwater.core.model.ContentRole.entries.forEach { role ->
                     TextButton(onClick = { onPick(role) }) { Text(if (role == app.stillwater.core.model.ContentRole.OTHER) "Other PDF" else role.label) }

@@ -36,7 +36,7 @@ Other apps can hand files to Wave Pool:
 
 Wave Pool **adds a copy** to *This device* (Unsorted) and shows **Adding 2 files…** while it does. The other app
 only lets Wave Pool read the file for a short time, so it can't be linked in place. A PDF then asks what type
-of file it is (sheet music, book, programme or other), like a PDF you pick yourself. Wave Pool never opens a
+of file it is (book or other), like a PDF you pick yourself. Wave Pool never opens a
 shared file in another app on its own, and it skips files that are already in your library.
 
 An imported `.musicxml` or `.mxl` file is kept like any other file: select it and choose **Open with** to view it in

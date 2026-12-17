@@ -59,8 +59,8 @@ this device and for one you read from another device (the place is stored on *th
 
 Wave Pool can read a PDF to you with the voice on your phone. Nothing is sent anywhere, and it works
 offline once the voice is installed.
-It's offered for books and for PDFs with no file type set, not for sheet music or programmes
-(see [file types](organizing.md#file-types-sheet-music-and-books)).
+It's offered for books and for PDFs with no file type set, not for other PDFs
+(see [file types](organizing.md#file-types-books-and-other-pdfs)).
 
 1. Turn on AI in **Settings → AI** and set up **Read aloud** there (a one-time voice download).
 2. In the reader, open **⋮ → Read aloud**. Reading starts at the page you are on.

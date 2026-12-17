@@ -391,50 +391,6 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         if (role == null) "File type cleared" else "Marked ${files(ids.size)} as ${role.label.lowercase()}"
     }
 
-    // ---- music library (#68) ----
-
-    val musicLabels: StateFlow<List<app.stillwater.data.local.MusicLabel>> = c.localLibrary.musicLabels()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** Each file's music label ids, for the Music details sheet. */
-    val musicLabelLinks: StateFlow<Map<String, Set<Long>>> = c.localLibrary.musicLabelLinks()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    private val _musicDetails = MutableStateFlow<List<String>?>(null)
-    /** The scores whose Music details are open; null when the sheet is closed. */
-    val musicDetails: StateFlow<List<String>?> = _musicDetails.asStateFlow()
-
-    /** Opens Music details for the selected files (the selection is cleared). */
-    fun openMusicDetails() { _musicDetails.value = selectedIds().takeIf { it.isNotEmpty() } }
-    fun closeMusicDetails() { _musicDetails.value = null }
-
-    fun setMusicLabelOnDetails(labelId: Long, on: Boolean) {
-        val ids = _musicDetails.value ?: return
-        viewModelScope.launch { c.localLibrary.setMusicLabel(ids, labelId, on) }
-    }
-
-    /** Makes a group, instrument or genre; from Music details it's added to those scores too. */
-    fun createMusicLabel(kind: app.stillwater.data.db.MusicLabelKind, name: String) = launchReporting {
-        val id = c.localLibrary.createMusicLabel(kind, name) ?: return@launchReporting null
-        _musicDetails.value?.let { ids -> c.localLibrary.setMusicLabel(ids, id, true) }
-        null
-    }
-
-    fun renameMusicLabel(id: Long, name: String) = launchReporting {
-        if (c.localLibrary.renameMusicLabel(id, name)) null else "There's already one called \"${name.trim()}\""
-    }
-
-    /** Hiding a label also takes it out of the current filter (first, so the list never shows a filter on a gone label). */
-    fun setMusicLabelHidden(id: Long, hidden: Boolean) {
-        if (hidden) updateListOptions { it.copy(music = it.music.without(id)) }
-        launchReporting { c.localLibrary.setMusicLabelHidden(id, hidden); null }
-    }
-
-    fun deleteMusicLabel(id: Long) {
-        updateListOptions { it.copy(music = it.music.without(id)) }
-        launchReporting { c.localLibrary.deleteMusicLabel(id); null }
-    }
-
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }
 
     fun moveSelected(folderId: Long?) = launchReporting {
@@ -603,7 +559,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             f.displayName != null && c.localLibrary.findSimilarFile(app.stillwater.ingest.TitleHeuristics.fromFileName(f.displayName), f.size) != null
         }
         val ids = fresh.map { f -> f to c.localLibrary.ingest(IngestRequest.File(f.uri, keepInPlace, folderId, f.displayName)) }
-        // A PDF could be sheet music, a book or anything else: ask once for the batch (#65). Never guessed.
+        // A PDF could be a book or anything else: ask once for the batch (#65). Never guessed.
         val pdfs = ids.filter { (f, _) -> f.displayName?.endsWith(".pdf", ignoreCase = true) == true }.map { it.second }
         if (pdfs.isNotEmpty()) _rolePrompt.value = pdfs
         val adding = "Adding ${files(fresh.size)}…"

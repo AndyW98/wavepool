@@ -209,10 +209,6 @@ class BackupRoundTripTest {
         a.library.setLastPage(pdf, 7)
         a.library.setFavorite(pdf, true)
         a.library.setRole(listOf(pdf), app.stillwater.core.model.ContentRole.BOOK)
-        val group = a.library.createMusicLabel(app.stillwater.data.db.MusicLabelKind.GROUP, "Recital")!!
-        val hiddenGenre = a.library.createMusicLabel(app.stillwater.data.db.MusicLabelKind.GENRE, "Folk")!!
-        a.library.setMusicLabelHidden(hiddenGenre, true)
-        a.library.setMusicLabel(listOf(pdf), group, true)
         a.db.versions().link(app.stillwater.versions.FileLinkEntity(video, pdf, "recording_of"))
 
         val baseLayer = byteArrayOf(0x53, 0x57, 0x4e, 0x4b, 0, 0, 0, 2, 1)
@@ -255,11 +251,6 @@ class BackupRoundTripTest {
         assertEquals(12, restored.pdf!!.pageCount)
         assertTrue(restored.favorite)
         assertEquals(app.stillwater.core.model.ContentRole.BOOK, restored.role)
-        val labels = b.library.musicLabels().first()
-        val recital = labels.single { it.name == "Recital" }
-        assertEquals(app.stillwater.data.db.MusicLabelKind.GROUP, recital.kind)
-        assertTrue("hidden stays hidden", labels.single { it.name == "Folk" }.hidden)
-        assertEquals(mapOf(pdf to setOf(recital.id)), b.library.musicLabelLinks().first())
         assertEquals(null, b.library.get(video)!!.role)
         val restoredVersions = b.db.versions().versionsOf(pdf).associateBy { it.id }
         assertEquals(setOf(baseId, childId), restoredVersions.keys)
@@ -276,6 +267,42 @@ class BackupRoundTripTest {
         val manifest = BackupManifest.json.decodeFromString(BackupManifest.serializer(), old)
         assertEquals(listOf("Live"), manifest.tags.map { it.name })
         assertTrue("no concerts are written back", "concert" !in BackupManifest.json.encodeToString(BackupManifest.serializer(), manifest))
+    }
+
+    @Test fun `an older backup with music labels and sheet music restores, labels left out, sheet music as other`() = runTest {
+        val a = Lib(tmp.newFolder("a"))
+        val pdfSrc = tmp.newFile("Etudes.pdf").apply { writeText("%PDF-fake") }
+        val pdf = a.library.ingest(IngestRequest.File(Uri.fromFile(pdfSrc).toString(), keepInPlace = false)); a.drain()
+        a.library.setRole(listOf(pdf), app.stillwater.core.model.ContentRole.OTHER)
+        val backupDir = tmp.newFolder("backup")
+        BackupExporter(a.db, a.storage, "1.0", "Phone").export(FileBackupTarget(backupDir), includeFiles = true)
+        // Rewrite the manifest as Stillwater 2.12.1 wrote it: the file marked as sheet music and carrying labels.
+        val manifestFile = File(backupDir, BackupManifest.FILE_NAME)
+        val written = manifestFile.readText()
+        assertFalse("no labels are written", "musicLabels" in written || "musicLinks" in written)
+        manifestFile.writeText(
+            written.replace("\"role\": \"OTHER\"", "\"role\": \"SHEET_MUSIC\"").trimEnd().removeSuffix("}") +
+                """, "musicLabels": [{"id": 1, "kind": "GENRE", "name": "Jazz", "hidden": false}],
+                   "musicLinks": [{"fileId": "$pdf", "labelId": 1}]}""",
+        )
+        assertTrue("SHEET_MUSIC" in manifestFile.readText())
+
+        val target = FileBackupTarget(backupDir)
+        val manifest = BackupRestorer.readManifest(target)
+        assertEquals("SHEET_MUSIC", manifest.files.single().role)
+        val b = Lib(tmp.newFolder("b"))
+        val plan = RestorePlanner.plan(manifest, b.db.localFiles().allIds().toSet(), target::exists, { false }, true)
+        assertEquals(1, BackupRestorer(b.db, b.library, b.storage).restore(target, plan).queued)
+        b.drain()
+        assertEquals(app.stillwater.core.model.ContentRole.OTHER, b.library.get(pdf)!!.role)
+        assertTrue("labels aren't written back", "musicLabels" !in BackupManifest.json.encodeToString(BackupManifest.serializer(), manifest))
+    }
+
+    @Test fun `removed content types restore as other and unknown ones stay unset`() {
+        assertEquals(app.stillwater.core.model.ContentRole.OTHER, restoredRole("SHEET_MUSIC"))
+        assertEquals(app.stillwater.core.model.ContentRole.OTHER, restoredRole("CONCERT_PROGRAM"))
+        assertEquals(app.stillwater.core.model.ContentRole.BOOK, restoredRole("BOOK"))
+        assertEquals(null, restoredRole("SOMETHING_NEW"))
     }
 
     @Test fun `a note's text versions survive a round trip`() = runTest {
