@@ -55,7 +55,7 @@ class SandboxToolCoverageTest {
                 fixture.library,
                 OpenLibraryFileAction { _, _ -> emptyList() },
                 plugins,
-                BrowserActions(session, { AiTier.ALLOW }),
+                BrowserActions(session, { _, _ -> AiTier.ALLOW }),
                 AiWorkspace({ _, _ -> PythonResult() }, { error("No network") }),
                 SandboxLibraryCopy(fixture.library, fixture.storage, SandboxLocks()),
             )

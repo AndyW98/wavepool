@@ -120,6 +120,9 @@ import app.stillwater.ui.library.AddVideoSheet
 import app.stillwater.ui.library.VideoGrid
 import app.stillwater.ui.player.PlayerScreen
 import app.stillwater.ui.settings.SettingsScreen
+import app.stillwater.ai.sandbox.SandboxPolicy
+import app.stillwater.ai.sandbox.browserSandbox
+import app.stillwater.ai.sandbox.settings
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -163,6 +166,26 @@ fun StillwaterRoot(
     } else null
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    // #27: where a browser download went; Show opens it in the sandbox's folder (where Copy to library is).
+    val browserDownloads = appContainer().browserDownloads
+    LaunchedEffect(browserDownloads) {
+        browserDownloads.events.collect { event ->
+            launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val saved = event as? app.stillwater.ai.browser.BrowserDownloadEvent.Saved
+                val result = snackbar.showSnackbar(
+                    app.stillwater.ui.browser.browserDownloadMessage(event),
+                    actionLabel = saved?.let { "Show" },
+                    duration = if (saved != null) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short,
+                )
+                if (saved != null && result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    browser.hide()
+                    browserSelected = false
+                    vm.open(Screen.Sandbox(saved.sandbox.id, saved.path.substringBeforeLast('/', "")))
+                }
+            }
+        }
+    }
     BackHandler(enabled = screen != Screen.Library) { vm.back() }
 
     val wide = widthClass != WindowWidthSizeClass.Compact
@@ -182,13 +205,25 @@ fun StillwaterRoot(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val fileState = rememberSaveableStateHolder()
     val homePage by appContainer().aiSettings.browserHomePage.collectAsStateWithLifecycle()
-    val openBrowser = {
-        browser.startForOwner(homePage)?.let {
-            chatFocused = false
-            browserSelected = true
-            chatCollapsed = showChat && !dockChat
+    val sandboxes = appContainer().sandboxes
+    val lastSandbox = appContainer().aiSettings::lastSandboxId
+    val browserScope = rememberCoroutineScope()
+    // #25: the browser opens in a sandbox's own profile: the open chat's, else the last one picked (else Default).
+    val openBrowser: (sandboxId: String?) -> Unit = { sandboxId ->
+        browserScope.launch {
+            val entity = sandboxes.forChat(sandboxId)
+            // #26: with the sandbox's Network off its browser doesn't open, for the owner either: say why.
+            val refusal = SandboxPolicy.ownerBrowserRefusal(entity.name, entity.settings)
+            if (refusal != null) {
+                snackbar.showSnackbar(refusal)
+                return@launch
+            }
+            browser.startForOwner(entity.browserSandbox(), homePage)?.let {
+                chatFocused = false
+                browserSelected = true
+                chatCollapsed = showChat && !dockChat
+            }
         }
-        Unit
     }
     LaunchedEffect(request, browsing) {
         if (browsing && request != handledRequest) {
@@ -241,7 +276,7 @@ fun StillwaterRoot(
                     Column(Modifier.fillMaxSize()) {
                         if (showTabs) CentreTabs(browserSelected && page != null) { selected ->
                             if (!selected) browser.hide()
-                            if (selected && page == null) openBrowser() else browserSelected = selected
+                            if (selected && page == null) openBrowser(lastSandbox()) else browserSelected = selected
                         }
                         val activePage = page
                         if (showBrowser && activePage != null) {

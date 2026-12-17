@@ -181,4 +181,16 @@ class SandboxActivityLogTest {
         db.ai().wipeAll()
         assertTrue(rows("s2").isEmpty())
     }
+
+    @Test fun `a browser download is stored by who started it, with the URL as host and path`() = runBlocking<Unit> {
+        log.record("s1", null, SandboxActivity.BrowserDownload("https://files.example/a/b.pdf?token=abc", byOwner = true, ActivityOutcome.DONE, "Saved Downloads/b.pdf (5 B)"))
+        log.record("s1", null, SandboxActivity.BrowserDownload("https://files.example/c", byOwner = false, ActivityOutcome.REFUSED, "Network is off"))
+        val rows = rows().sortedBy { it.id }
+        assertEquals(listOf(ActivityActor.OWNER, ActivityActor.ASSISTANT), rows.map { it.actor })
+        assertTrue(rows.all { it.kind == ActivityKind.DOWNLOAD && it.action == SandboxActivityLog.BROWSER_DOWNLOAD })
+        assertEquals("files.example/a/b.pdf", rows[0].summary)
+        assertEquals("Saved Downloads/b.pdf (5 B)", rows[0].result)
+        assertEquals(ActivityOutcome.REFUSED, rows[1].outcome)
+        assertEquals("Browser download", app.stillwater.ui.sandbox.actionLabel(rows[0]))
+    }
 }

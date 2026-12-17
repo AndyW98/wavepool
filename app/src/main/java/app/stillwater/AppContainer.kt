@@ -49,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -100,6 +101,10 @@ class AppContainer(context: Context) {
                 pythonEnabled = aiSettings.legacyPythonSandbox, pythonNetwork = aiSettings.legacySandboxNetwork,
             )
         },
+        // #25: its browser profile goes with it. Profiles are main-thread only; one still in use is swept later.
+        onDeleted = { sandbox ->
+            withContext(Dispatchers.Main) { runCatching { browserSession.forget(sandbox.id) } }
+        },
     )
     /** Each sandbox's activity log (#20); records nothing while AI is off. */
     val sandboxActivity = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { aiSettings.enabled.value })
@@ -116,6 +121,8 @@ class AppContainer(context: Context) {
         assistantPlugins.clear()
         aiSettings.forgetLegacySandboxSwitches()
         aiSettings.setLastSandboxId(null)
+        // #25: every sandbox's browser sign-ins. Default comes back under a new profile name in any case.
+        appScope.launch(Dispatchers.Main) { runCatching { browserSession.forgetAll() } }
         partIsolation.cancelAll()
         transcription.cancelAll()
         modelStore.deleteAll()
@@ -324,12 +331,38 @@ class AppContainer(context: Context) {
         else localSource.files(app.stillwater.data.local.FolderFilter.All, title.orEmpty()).first()
             .filter { it.title.equals(title, ignoreCase = true) }
     }
-    /** The assistant's browser; one clean profile per session. Main thread only. */
-    val browserSession = BrowserSession(AndroidWebProfiles()) { profile ->
-        WebViewBrowserPage(appContext, profile)
-    }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
+    /** The assistant's browser; one WebView profile per sandbox (#25). Main thread only. */
+    val browserSession = BrowserSession(
+        AndroidWebProfiles(),
+        pageFactory = { profile -> WebViewBrowserPage(appContext, profile) },
+        onDownload = { sandbox, request -> browserDownloads.start(sandbox, request) },
+    ).also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     private val aiApprovals = AiApprovals(db.ai())
-    private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
+    private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier, aiApprovals::siteAllowsBrowse)
+
+    /** #27: files the browser downloads land in its sandbox's Downloads folder, never the library. */
+    internal val browserDownloads: app.stillwater.ai.browser.BrowserDownloads by lazy {
+        val networkOf: suspend (String) -> app.stillwater.ai.sandbox.SandboxSwitch =
+            { id -> sandboxes.get(id)?.network ?: app.stillwater.ai.sandbox.SandboxSwitch.OFF }
+        app.stillwater.ai.browser.BrowserDownloads(
+            folderOf = { id -> sandboxes.get(id)?.let(sandboxes::folderOf) },
+            network = networkOf,
+            gate = { sandbox, host -> browserActions.gate(app.stillwater.ai.browser.BrowserCall(sandbox) { networkOf(sandbox.id) }, host) },
+            locks = sandboxLocks,
+            fetcher = app.stillwater.ai.browser.OkHttpDownloadFetcher(),
+            record = { id, activity -> sandboxActivity.record(id, null, activity) },
+            tempDir = File(appContext.cacheDir, "browser-downloads"),
+            scope = appScope,
+        )
+    }
+
+    /** #25: deletes browser profiles of sandboxes that no longer exist (or whose deletion failed). Main thread. */
+    suspend fun sweepBrowserProfiles() {
+        val live = withContext(Dispatchers.IO) {
+            db.sandboxes().all().mapTo(HashSet()) { app.stillwater.ai.browser.BrowserSandbox.profileName(it.id, it.createdAt) }
+        }
+        withContext(Dispatchers.Main) { browserSession.sweepLeftovers(live) }
+    }
     /** Copies between a sandbox and this device's library (#19): the file manager and the assistant's copy tools. */
     internal val sandboxCopy = app.stillwater.ai.workspace.SandboxLibraryCopy(
         localLibrary, storage, sandboxLocks,
@@ -340,9 +373,26 @@ class AppContainer(context: Context) {
     )
     val aiAgent = AiAgent(
         aiActions, aiApprovals,
-        currentHost = { browserSession.active.value?.currentHost() },
+        currentHost = { sandboxId -> browserSession.activeFor(sandboxId)?.currentHost() },
         isOffered = { it !is BrowserAction || (aiClient.enabled && browserSession.supported()) },
+        networkApproved = browserSession::networkApproved,
+        approveNetwork = browserSession::approveNetwork,
     )
+
+    /**
+     * #26: ends the browser session as soon as its sandbox's Network is switched off. Runs for
+     * the app's lifetime, from `StillwaterApp`'s start-up work.
+     */
+    suspend fun followBrowserNetwork() {
+        kotlinx.coroutines.flow.combine(sandboxes.observe(), browserSession.sandbox) { list, _ -> list }
+            .collect { list ->
+                withContext(Dispatchers.Main) {
+                    browserSession.enforceNetwork { id ->
+                        list.firstOrNull { it.id == id }?.network?.let { it == app.stillwater.ai.sandbox.SandboxSwitch.OFF } ?: false
+                    }
+                }
+            }
+    }
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
     val watchFolders = app.stillwater.watch.WatchFolders(

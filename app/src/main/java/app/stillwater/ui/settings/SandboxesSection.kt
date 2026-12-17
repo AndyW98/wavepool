@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,7 +50,10 @@ internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var siteRuleError by remember { mutableStateOf<AiSettingsResult.Error?>(null) }
     LaunchedEffect(Unit) { c.sandboxes.ensureDefault() }
+    val settingsVm = aiSettingsViewModel()
+    val browserSupported = remember { c.browserSession.supported() }
 
     SectionLabel("Sandboxes", Modifier.padding(top = 12.dp))
     SettingsCard {
@@ -84,9 +88,12 @@ internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
                     onRename = { renaming = sandbox.id },
                     onActivity = { onOpenActivity(sandbox.id) },
                     onDelete = { deleting = sandbox.id }.takeIf { sandbox.id != Sandboxes.DEFAULT_ID },
+                    browserSupported = browserSupported,
+                    siteRules = { AiSiteRules(settingsVm, sandbox.id, working = false) { siteRuleError = it } },
                 )
             }
         }
+        siteRuleError?.let { Text(it.message, color = Sw.Danger) }
         HorizontalDivider(color = Sw.Hairline)
         TextButton(onClick = { creating = true }) { Text("New sandbox") }
     }
@@ -127,7 +134,7 @@ internal fun deleteSandboxWarning(chats: Int?): String {
         1 -> "the sandbox, its 1 chat and every file in its folder"
         else -> "the sandbox, its $chats chats and every file in its folder"
     }
-    return "This deletes $lost from this device. This can't be undone."
+    return "This deletes $lost from this device, with its browser sign-ins and site exceptions. This can't be undone."
 }
 
 @Composable
@@ -142,10 +149,14 @@ private fun SandboxControls(
     onActivity: () -> Unit,
     /** Null for Default, which can't be deleted. */
     onDelete: (() -> Unit)?,
+    /** Whether this phone's WebView can keep each sandbox's browser apart (#25); without it there is no browser. */
+    browserSupported: Boolean = true,
+    /** This sandbox's site exceptions (#25). */
+    siteRules: @Composable () -> Unit = {},
 ) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SandboxChoice(
-            "Network", "Whether code in this sandbox can reach the internet.",
+            "Network", NETWORK_EXPLANATION,
             SandboxSwitch.entries, sandbox.network, ::switchLabel, onNetwork,
         )
         SandboxChoice(
@@ -158,9 +169,10 @@ private fun SandboxControls(
         )
         AiToggle(
             "Browser", sandbox.browser,
-            subtitle = "Whether the assistant can open web pages in its own browser.",
+            subtitle = browserSubtitle(browserSupported, sandbox.network),
             onChange = onBrowser,
         )
+        siteRules()
         AiToggle(
             ON_DEVICE_ONLY, sandbox.onDeviceOnly,
             subtitle = "Chats here use only the model on this phone, and speech only \"On this device\". " +
@@ -191,6 +203,26 @@ private fun <T> SandboxChoice(
     }
 }
 
+/**
+ * #25: each sandbox's browser has its own sign-ins. Without multi-profile support the browser is refused everywhere,
+ * never run in a profile the sandboxes (or the app's other WebViews) would share.
+ */
+internal fun browserSubtitle(supported: Boolean, network: SandboxSwitch = SandboxSwitch.ON) =
+    "Whether the assistant can open web pages in its own browser. Sign-ins and site exceptions stay in this sandbox." +
+        when {
+            !supported -> " This phone's Android System WebView can't keep sandboxes apart, so the browser is " +
+                "unavailable until it is updated."
+            // #26: the browser follows Network.
+            network == SandboxSwitch.OFF -> " Network is off, so neither you nor the assistant can open the browser here."
+            network == SandboxSwitch.ASK -> " Network is Ask each time, so the assistant asks before each new site in a session."
+            else -> ""
+        }
+
+/** #26: Network covers code's requests and the browser. */
+internal const val NETWORK_EXPLANATION =
+    "Whether code and the browser in this sandbox can reach the internet. Ask each time asks before each request " +
+        "from code, and before the assistant's browser goes to each new site in a session."
+
 internal fun switchLabel(value: SandboxSwitch) = when (value) {
     SandboxSwitch.OFF -> "Off"
     SandboxSwitch.ASK -> "Ask each time"
@@ -206,6 +238,14 @@ internal fun libraryLabel(value: SandboxLibraryAccess) = when (value) {
 /** The name of the #24 switch, also the last part of the summary when it is on. */
 internal const val ON_DEVICE_ONLY = "On-device model only"
 
+/** #26: the browser as the summary shows it; it needs Network too. */
+internal fun browserSummary(sandbox: SandboxEntity): String = when {
+    !sandbox.browser -> "Browser off"
+    sandbox.network == SandboxSwitch.OFF -> "Browser off (no network)"
+    sandbox.network == SandboxSwitch.ASK -> "Browser asks per site"
+    else -> "Browser on"
+}
+
 /**
  * One line under the sandbox's name, e.g. "Network off · Library read only · Code ask each time · Browser on", ending
  * in "· On-device model only" when that is on.
@@ -214,6 +254,6 @@ internal fun sandboxSummary(sandbox: SandboxEntity): String = listOfNotNull(
     "Network ${switchLabel(sandbox.network).lowercase()}",
     "Library ${libraryLabel(sandbox.libraryAccess).lowercase()}",
     "Code ${switchLabel(sandbox.codeExecution).lowercase()}",
-    "Browser ${if (sandbox.browser) "on" else "off"}",
+    browserSummary(sandbox),
     ON_DEVICE_ONLY.takeIf { sandbox.onDeviceOnly },
 ).joinToString(" · ")

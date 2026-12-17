@@ -292,7 +292,9 @@ opens or collapses the assistant pane, which has its own collapse button (→|) 
 
 While the assistant is on, **Files** and **Browser** tabs sit above the library, player and PDF
 reader. Select **Browser** (or **Assistant options → Open browser**) to start a session on your
-home page, with you in control. The home page is Google unless you set **Browser home page** in
+home page, with you in control. The browser opens in the open chat's sandbox (from the **Browser**
+tab, in the sandbox you picked last), and its name shows in the browser's toolbar: see
+[Each sandbox has its own browser](#each-sandbox-has-its-own-browser). The home page is Google unless you set **Browser home page** in
 **Settings → AI**; leave that field empty to go back to Google. The address bar accepts a URL or
 searches DuckDuckGo when you enter search terms.
 
@@ -307,22 +309,68 @@ Use **Open chat** to return to the conversation or respond to an approval reques
 
 Use **Take over** whenever you want to browse yourself. You handle sign-ins, payments, file
 uploads, form POSTs, and robot checks in this mode. **Hand back** returns control to the
-assistant and restores its site checks. If a page offers a download, ask the assistant to add
-the link to **Downloads** for approval.
+assistant and restores its site checks.
+
+### Browser downloads
+
+A file the browser downloads, whether you tapped the link after **Take over** or the assistant clicked
+it, goes into the browser's sandbox folder, in a **Downloads** folder there, and not into your library.
+A snackbar says *Downloading … to <sandbox> › Downloads*, then where it was saved. Tap **Show** to open
+that folder in the file manager ([Browse a sandbox's files](#browse-a-sandboxs-files)), where **⋮ → Copy
+to library** adds it to your library. The assistant can add it with its copy tool too, if the sandbox
+allows that (see [Copy between a sandbox and your library](#copy-between-a-sandbox-and-your-library)).
+
+- A file never replaces another: a name that's taken gets a number, such as `report (2).pdf`. Names
+  the site sends are cleaned up, so a download can't land outside the folder or be hidden.
+- Downloads count towards the sandbox's 256 MiB. One that doesn't fit isn't saved.
+- The sandbox's **Network** applies: with it **Off** the browser doesn't open, so nothing is downloaded.
+  If a download the assistant started moves to another site (a redirect), the assistant must be
+  allowed to go to that site; one you start after **Take over** isn't asked about.
+- Each download, saved or not, is in the sandbox's [activity log](#sandbox-activity).
 
 In **Settings → AI → Approvals**, **Browse** starts at **Allow**, and **Interact** starts at
 **Ask every time**. Browse covers opening, reading, scrolling, and taking a screenshot.
-Interact covers clicking and typing. Use **Site exceptions** to set a tier for a site and its
-subdomains. A parent site's **Never** takes precedence over any allowance for its subdomains.
-For a browser approval, **Always allow on this site** saves a rule for the named site.
+Interact covers clicking and typing. These two tiers apply in every sandbox. **Site exceptions**
+belong to one sandbox: set them under each sandbox in **Settings → AI → Sandboxes** to give a site
+and its subdomains a tier in that sandbox. A parent site's **Never** takes precedence over any
+allowance for its subdomains. For a browser approval, **Always allow on this site** saves a rule
+for the named site in the chat's sandbox only. Site exceptions you made before sandboxes had their
+own are in the **Default** sandbox.
 
-Every browser session starts signed out. Use **End browser session** under **Browser options**
-to clear its cookies and site data. The session also ends when you turn the assistant off or
-leave the library, player and reader, for example to open Settings. Page text returned to the model stays in the chat
+### Each sandbox has its own browser
+
+Each sandbox's browser has its own cookies, sign-ins and other site data, separate from every
+other sandbox and from the Python sandbox. If you sign in to a site in one sandbox, chats in
+another sandbox aren't signed in there, and they never see a page opened for another sandbox.
+Only one page is open at a time: when a chat in another sandbox opens a page, the page you had
+closes first (never while you're in control after **Take over**).
+
+**End browser session** under **Browser options** closes the page and clears its
+sign-ins and site data, so the next session starts clean. The session also ends when you turn the assistant off or leave the library, player
+and reader, for example to open Settings. Deleting a sandbox deletes its browser data and site
+exceptions, and **Delete all AI data** deletes every sandbox's browser data. Page text returned to the model stays in the chat
 history. A connection with **Can see images** can receive a screenshot, and the saved chat
 records that a screenshot was attached.
 
-Browser use requires an Android System WebView version that keeps separate browser profiles.
+### The browser and Network
+
+The browser follows its sandbox's **Network** setting:
+
+- **Off**: the browser doesn't open in that sandbox, for the assistant or for you. The assistant isn't
+  offered its browser tools, and the **Browser** tab and **Open browser** say *Network is off in the …
+  sandbox* instead of opening. Switching **Network** off while that sandbox's page is open ends the
+  browser session.
+- **Ask each time**: the first time in a browser session that the assistant wants to go to a site,
+  an approval card says *This sandbox asks before the browser goes to a new site*. **Allow once**
+  allows that site until the session ends; **Always allow on this site** saves a site exception in the
+  chat's sandbox, so it doesn't ask for that site again. If a link or redirect leads to a new site, the
+  page stays where it is and the assistant asks for the new site. Browsing you do yourself after
+  **Take over** never asks, but the assistant asks before its first action on a site you went to.
+- **On**: the browser works as described above, with only the usual approvals.
+
+Browser use requires an Android System WebView version that keeps separate browser profiles. On an
+older one the browser isn't offered in any sandbox (sandboxes would otherwise share sign-ins), and
+the **Browser** setting of each sandbox says so until Android System WebView is updated.
 
 ## Sandboxes
 
@@ -332,16 +380,18 @@ the AI assistant is on). Tap a sandbox to open its settings.
 
 | Setting | Choices | What it does |
 | --- | --- | --- |
-| **Network** | Off / Ask each time / On | Whether Python in the sandbox can reach the internet. **Ask each time** asks you before each request it makes. |
+| **Network** | Off / Ask each time / On | Whether Python and the browser in the sandbox can reach the internet. **Ask each time** asks you before each request Python makes, and before the assistant's browser goes to each new site (see [The browser and Network](#the-browser-and-network)). |
 | **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library: add links to the download queue, and create notes and rename, move, tag or delete files (see [Change your library](#change-your-library)). |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
-| **Browser** | Off / On | Whether the assistant can open web pages in its own browser. |
+| **Browser** | Off / On | Whether the assistant can open web pages in its own browser. It also needs **Network**. Each sandbox's browser has its own sign-ins for the session, and its **Site exceptions** are listed underneath. |
 | **On-device model only** | Off / On | Whether chats in the sandbox use only the model on this phone, so nothing in them is sent to a cloud model. See [On-device model only](#on-device-model-only). |
 
 New sandboxes start with everything off (including **On-device model only**). The **Default** sandbox, which holds your existing chats, starts
-with what the assistant could already do: **Your library** set to read and write, **Browser** on, and
-**Run code** and **Network** on only if the old **Python sandbox** and **Sandbox network access**
-switches were on before you updated. Those two switches are gone: each sandbox's **Run code** and
+with what the assistant could already do: **Your library** set to read and write, **Browser** on,
+**Run code** on only if the old **Python sandbox** switch was on, and **Network** on if the old
+**Python sandbox** and **Sandbox network access** switches were both on, otherwise **Ask each time** (so
+the browser keeps working and asks before each new site). A Default sandbox you already had keeps its
+settings: if its **Network** is **Off**, its browser doesn't open until you change it. Those two switches are gone: each sandbox's **Run code** and
 **Network** now decide on their own.
 The settings apply to every action the assistant can take in that chat, including on-device models
 and each step of a plugin. An action the sandbox doesn't allow isn't offered to the assistant at all,
@@ -376,7 +426,8 @@ including Default.
 ### Switch a chat's sandbox
 
 The top of each chat shows its sandbox, such as **Sandbox: Default**, with a one-line summary of its
-settings underneath (for example *Network off · Library read and write · Code off · Browser on*). Tap the
+settings underneath (for example *Network ask each time · Library read and write · Code off · Browser asks per site*;
+with **Network** off a sandbox whose **Browser** is on shows *Browser off (no network)*). Tap the
 sandbox name to see every sandbox with its summary and pick another one. The chat moves straight away
 and the new sandbox's settings apply from your next message; the conversation itself stays as it is.
 You can't switch while the assistant is replying. New chats start in the sandbox you picked last
@@ -392,8 +443,8 @@ shows each chat's sandbox under its title.
 - **Rename**: open the sandbox in **Settings → AI → Sandboxes** and tap **Rename**. Default can be
   renamed too.
 - **Delete**: open the sandbox in Settings and tap **Delete sandbox**. Wave Pool asks first and says how
-  many chats it has. Deleting it removes the sandbox, **all of its chats** and **every file in its
-  folder** from this phone, and can't be undone. The Default sandbox can't be deleted.
+  many chats it has. Deleting it removes the sandbox, **all of its chats**, **every file in its
+  folder**, its browser sign-ins and its site exceptions from this phone, and can't be undone. The Default sandbox can't be deleted.
 
 ### Browse a sandbox's files
 
@@ -455,8 +506,8 @@ and what you deleted or copied by hand. Open it with **Activity** in the sandbox
 manager. The newest entries are at the top, grouped by day. Each entry shows:
 
 - the time, who did it (**Assistant** or **You**) and what: a tool, a Python run (with how long it took
-  and how many files it changed), a network request from Python (its method, site and path), or your
-  delete or copy;
+  and how many files it changed), a network request from Python (its method, site and path), a
+  [browser download](#browser-downloads) (its site and path, and where it was saved), or your delete or copy;
 - a short summary of what it was given, such as the file's path;
 - how it ended: **Done**, **Refused by sandbox** (the sandbox's settings don't allow it), **Denied by
   you** (you said no, or set it to **Never**) or **Failed**, with a short result line.

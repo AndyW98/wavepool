@@ -53,7 +53,7 @@ app/src/main/java/app/stillwater/
                       open() returns an OpenTarget (Video | Pdf | External | DownloadOnly)
   peer                protocol, Ktor LAN server, NSD discovery, PeerManager, SharingService
   ai                  AI settings, encrypted keys, provider, action approvals and chat persistence
-  ai/browser          BrowserPage port, clean WebView profiles and per-site policy
+  ai/browser          BrowserPage port, a WebView profile and site rules per sandbox (BrowserSandbox), per-site policy
   ai/sandbox          sandboxes: SandboxEntity/SandboxDao (ai_sandboxes), Sandboxes (folders in filesDir/sandboxes/,
                       Default sandbox seeded from the old Python switches, legacy workspace migration), SandboxPolicy
                       (the one sandbox check on every tool call, wired in AiAgent; unknown tools fail closed), SandboxActivityLog

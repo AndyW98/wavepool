@@ -61,7 +61,7 @@ class AiDataWiperTest {
         assertEquals(1, keys.destroyed)
         assertTrue(dao.observeConnections().first().isEmpty())
         assertTrue(dao.observeChats().first().isEmpty())
-        assertTrue(dao.siteRules().isEmpty())
+        assertTrue(dao.allSiteRules().isEmpty())
         assertTrue(db.sandboxes().all().isEmpty())
         // a new key store generation still encrypts afterwards
         assertEquals("sk2", keys.decrypt(keys.encrypt("sk2", "c2"), "c2"))

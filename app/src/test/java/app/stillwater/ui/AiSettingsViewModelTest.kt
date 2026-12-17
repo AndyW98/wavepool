@@ -85,14 +85,17 @@ class AiSettingsViewModelTest {
         assertTrue(vm.setTier(BrowserCapability.INTERACT.id, AiTier.NEVER) is AiSettingsResult.Success)
         assertEquals(AiTier.ASK, dao.getApproval(BrowserCapability.BROWSE.id)?.tier)
         assertEquals(AiTier.NEVER, dao.getApproval(BrowserCapability.INTERACT.id)?.tier)
-        assertTrue(vm.saveSiteRule("https://example.com/path", BrowserCapability.BROWSE, AiTier.NEVER) is AiSettingsResult.Success)
-        assertTrue(vm.saveSiteRule("sub.example.com", BrowserCapability.BROWSE, AiTier.ALLOW) is AiSettingsResult.Success)
-        assertTrue(vm.saveSiteRule("bad host", BrowserCapability.BROWSE, AiTier.ALLOW) is AiSettingsResult.Error)
-        val rules = vm.siteRules.first()
+        assertTrue(vm.saveSiteRule("work", "https://example.com/path", BrowserCapability.BROWSE, AiTier.NEVER) is AiSettingsResult.Success)
+        assertTrue(vm.saveSiteRule("work", "sub.example.com", BrowserCapability.BROWSE, AiTier.ALLOW) is AiSettingsResult.Success)
+        assertTrue(vm.saveSiteRule("work", "bad host", BrowserCapability.BROWSE, AiTier.ALLOW) is AiSettingsResult.Error)
+        val rules = vm.siteRules("work").first()
         assertEquals(listOf("example.com", "sub.example.com"), rules.map { it.host })
         assertEquals("example.com", overriddenByNever(rules.last(), rules))
         assertTrue(vm.deleteSiteRule(rules.first()) is AiSettingsResult.Success)
-        assertNull(overriddenByNever(rules.last(), vm.siteRules.first()))
+        assertNull(overriddenByNever(rules.last(), vm.siteRules("work").first()))
+        // #25: the rules belong to that sandbox only.
+        assertTrue(vm.siteRules("default").first().isEmpty())
+        assertEquals(setOf("work"), dao.allSiteRules().map { it.sandboxId }.toSet())
     }
 
     @Test fun `save encrypts the key and makes the first connection default`() = runBlocking {

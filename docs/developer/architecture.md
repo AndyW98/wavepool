@@ -303,7 +303,7 @@ cancellation, or a five-minute wait. It exchanges a received code at `/api/v1/au
 AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
 The browser round trip and each key page URL need checking on a device.
 
-Room has seven `ai_*` tables for connections, chats, messages, approval tiers, site exceptions, sandboxes and sandbox activity. The activity-scoped
+Room has seven `ai_*` tables for connections, chats, messages, approval tiers, site exceptions (per sandbox), sandboxes and sandbox activity. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
@@ -467,7 +467,7 @@ It is not a view onto the library: library access is one of its settings
     | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `delete_sandbox_file`, `make_sandbox_folder`, `move_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
     | `LIBRARY_WRITE` + `CODE` | `copy_sandbox_file_to_library` | library Read and write, and Run code On (Ask → `NeedsAsk`) |
     | `LIBRARY_READ` + `CODE` | `copy_library_file_to_sandbox` | library Read only or Read and write, and Run code On (Ask → `NeedsAsk`) |
-    | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
+    | `BROWSER` + `NETWORK` | every `browser_*` (`BrowserAction`, `SandboxPolicy.BROWSER_NEEDS`) | Browser on, and Network On (Ask → `NeedsAsk`, asked once per new host in a browser session: see **Browser and Network (#26)**) |
     | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
     | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
 
@@ -529,8 +529,9 @@ It is not a view onto the library: library access is one of its settings
     is refused. Approval tiers (allow / ask / never) still apply on top.
 - **Activity log** (#20). `ai_sandbox_activity` (`SandboxActivityEntity`, `SandboxActivityDao`, schema v22) holds one
   row per thing done in a sandbox: `sandboxId` (foreign key to `ai_sandboxes`, `ON DELETE CASCADE`), `at`, `actor`
-  (`ASSISTANT`/`OWNER`), `kind` (`TOOL`, `NETWORK`, `PYTHON_RUN`, `FILE`), `chatId` (not a foreign key, so the log
-  outlives a chat; null for the owner), `action` (tool id, HTTP method, `python`, or `delete`/`copy_to_library`/
+  (`ASSISTANT`/`OWNER`), `kind` (`TOOL`, `NETWORK`, `PYTHON_RUN`, `FILE`, `DOWNLOAD` for #27 browser downloads; stored
+  as text, so no schema change), `chatId` (not a foreign key, so the log
+  outlives a chat; null for the owner), `action` (tool id, HTTP method, `python`, `browser_download`, or `delete`/`copy_to_library`/
   `copy_to_sandbox`), `summary`, `outcome` (`DONE`, `REFUSED` by the sandbox, `DENIED` by the owner, `FAILED`),
   `result`, and `durationMs`/`filesChanged` for Python runs. Indexed on `(sandboxId, at)`.
     - **One recording point for tool calls.** `AiAgent.runAction`/`runBrowser` wrap the call and pass a
@@ -616,14 +617,82 @@ System WebView and Mozilla Readability. The shell presents it in the Browser tab
 visibility before the assistant can drive it. The session is available in the library, player and
 reader, with a docked chat on wide layouts and a collapsible sheet on phones.
 
-`BrowserSession` creates a fresh AndroidX WebKit profile for each session. Ending the session
-destroys its WebView and deletes the profile. The app sweeps leftover assistant profiles on
-startup with AI enabled. Browser support requires `MULTI_PROFILE`.
+**Browser per sandbox (#25).** Each sandbox has its own AndroidX WebKit profile,
+`BrowserSandbox.profileName(id, createdAt)` = `sandbox-<id>-<createdAt>`: the creation time makes a
+sandbox recreated under the same id (Default after "Delete all AI data") start clean even if the old
+profile couldn't be deleted yet. `BrowserSession` runs at most one page, for one `BrowserSandbox`
+(`session.sandbox`). `start(sandbox)` reuses that sandbox's page or ends another sandbox's page first,
+then opens a page in the sandbox's profile; `activeFor(sandboxId)` never returns another sandbox's
+page. `end()` destroys the WebView and keeps the profile. `forget(sandboxId)` (from
+`Sandboxes.delete`, through its `onDeleted` hook) and `forgetAll()` ("Delete all AI data") delete
+profiles; a profile still in use is retried on the next start or end, and
+`AppContainer.sweepBrowserProfiles()` deletes, at start-up with AI on, profiles of sandboxes that no
+longer exist and the per-session `assistant-*` profiles from before #25.
+
+The agent resolves the chat's sandbox for every browser call (`ChatSession` → `Sandboxes.browserSandboxForChat`:
+Default for none, null for a deleted sandbox, which refuses the call) and runs the tool inside a
+`BrowserCall` coroutine-context element. `BrowserActions` refuses a call without one, so a page is
+only ever used for its own sandbox. `AiAgent.currentHost(sandboxId)` reads the host of that sandbox's
+page only.
+
+Browser support requires `MULTI_PROFILE`. Without it the browser is refused everywhere: the default
+profile is shared with the app's other WebViews, and clearing it on every sandbox switch could still
+leave state behind (service workers, HTTP cache) or wipe it under another WebView, so refusing is the
+safer fallback. Each sandbox's **Browser** setting says so.
 
 `AiAgent` checks Browse or Interact against the destination for `browser_open` and the committed
-host for other tools. A parent Never rule overrides subdomain allowances. Main-frame cross-host
+host for other tools. Site rules (`ai_site_rules`, keyed by `sandboxId`, `host`, `capability`) apply
+only in their sandbox; "Always allow on this site" writes one for the chat's sandbox. They have no
+foreign key (Default's row is created lazily), so `SandboxDao.delete` deletes them in the same
+transaction. Capability tiers (`ai_approvals`) stay global. A parent Never rule overrides subdomain allowances. Main-frame cross-host
 navigation is gated during assistant control. Form POSTs require Take over, so the owner can
-submit them directly. Download links use the separately approved `queue_download` action.
+submit them directly. Download links are saved in the sandbox (see **Browser downloads (#27)**).
+
+**Browser and Network (#26).** Every `BrowserAction` needs `BROWSER` and `NETWORK`, so with Network Off the
+`browser_*` tools aren't offered and a forced call gets the policy's refusal. The owner can't open the browser
+for such a sandbox either: `SandboxPolicy.ownerBrowserRefusal(name, settings)` is shown in a snackbar from the
+**Browser** tab (`AppShell.openBrowser`) and under the disabled **Open browser** item of the assistant's options
+menu. `AppContainer.followBrowserNetwork()` (started in `StillwaterApp.startBackgroundWork`) watches the
+sandboxes and calls `BrowserSession.enforceNetwork`, which ends the running page when its sandbox's Network is
+now Off.
+
+With Network "Ask each time" the agent asks once per host and session, not per call: `AiAgent.attemptBrowser`
+asks (reason `AiAgent.BROWSER_NETWORK_ASK`, `PendingApproval.canAlwaysAllow = true`) unless the host is in
+`BrowserSession.networkApproved(sandbox, host)` (hosts the owner allowed in this session, kept per profile and
+dropped when that sandbox's session ends or another sandbox's session starts) or the sandbox has a Browse
+site exception of Allow (`AiApprovals.siteAllowsBrowse`). Allow once and Always allow record the host with
+`approveNetwork`; Always allow also writes the site exception (Browse, plus the action's own capability). The
+page's own navigation (links, redirects, back/forward) goes through `BrowserActions.gate`, which reads the
+sandbox's Network again from the `BrowserCall` (`BrowserCall.network`): Off is Never, Ask is Ask (the model is
+told to request the host with `browser_open`) for a host neither approved in the session nor always allowed,
+On is the Browse tier as before. Owner navigation after Take over isn't gated, as before. A host the owner
+visited and then handed back still asks before the assistant's first call on it.
+
+**Browser downloads (#27).** A download never enters the library on its own. `WebViewBrowserPage`'s
+`DownloadListener` builds a `BrowserDownloadRequest` (URL, user agent, Content-Disposition, MIME type, whether the
+owner was in control, the page's allowed host, and a cookie lookup on the sandbox's profile `CookieManager`) and
+calls `BrowserPage.onDownload`; `BrowserSession.start` routes it, only while that page runs, to
+`AppContainer.browserDownloads.start(sandbox, request)`. `BrowserDownloads`:
+
+- refuses it when the sandbox's Network is Off (read again before every request);
+- fetches it with the `DownloadFetcher` port (`OkHttpDownloadFetcher`: GET with the page's user agent; redirects
+  followed by hand, at most 5, never HTTPS → HTTP, each hop's host checked before it is requested and sent only
+  its own cookies) into a temporary file in `cacheDir/browser-downloads/`, at most the sandbox quota. The owner's
+  downloads aren't gated; an assistant download may fetch from the page's host, and from another host only if
+  `BrowserActions.gate` says Allow;
+- names the file with `BrowserDownloads.fileName` (Content-Disposition `filename*` then `filename`, else the URL's
+  last segment, else `download`; only the last segment is kept, reserved and control characters dropped, no
+  leading `.`, the MIME type's extension added when there is none, fitted with `SandboxLibraryCopy.fitName`);
+- moves it in with `SandboxFiles.copyIn("Downloads", …)` under the sandbox's `SandboxLocks` lock (the fetch itself
+  runs without the lock), so the quota applies and a taken name becomes "name (2).ext";
+- records a `SandboxActivity.BrowserDownload` (kind `DOWNLOAD`, action `browser_download`, actor `OWNER` or
+  `ASSISTANT`, the URL as host and path) and emits `BrowserDownloadEvent`s. `AppShell` shows them as snackbars;
+  **Show** on a saved one opens `Screen.Sandbox(id, "Downloads")`, where **Copy to library** is. At most two
+  downloads run at once. The assistant's tool result for a download says it is being saved under `Downloads/`
+  (`BrowserActions.DOWNLOAD_SAVED`); it can add it to the library with `copy_sandbox_file_to_library`.
+
+Tests: `BrowserDownloadsTest` (fake fetcher), `OkHttpDownloadFetcherTest` (MockWebServer),
+`BrowserSessionTest`. The WebView listener, real cookies and a device download need checking on a device.
 
 Browser tool responses label page content as untrusted. The transcript stores tool text and a
 screenshot marker. Image bytes stay in the live model request.

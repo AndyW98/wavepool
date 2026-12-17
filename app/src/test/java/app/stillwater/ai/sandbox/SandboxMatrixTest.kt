@@ -16,6 +16,7 @@ import app.stillwater.ai.agent.assistantActionRegistry
 import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.browser.BrowserCapability
+import app.stillwater.ai.browser.BrowserSandbox
 import app.stillwater.ai.browser.BrowserSession
 import app.stillwater.ai.browser.PageModel
 import app.stillwater.ai.browser.WebProfiles
@@ -122,7 +123,7 @@ class SandboxMatrixTest {
             fixture.library,
             OpenLibraryFileAction { _, _ -> error("Nothing may run in this test") },
             plugins,
-            BrowserActions(session, { AiTier.ALLOW }),
+            BrowserActions(session, { _, _ -> AiTier.ALLOW }),
             AiWorkspace({ _, _ -> error("Nothing may run in this test") }, { error("No network") }),
             SandboxLibraryCopy(fixture.library, fixture.storage, SandboxLocks()),
         )
@@ -142,7 +143,12 @@ class SandboxMatrixTest {
     /** The documented table, independent of [SandboxPolicy]. */
     private fun expect(id: String, s: SandboxSettings): Expect = when {
         id in pluginSteps -> if (pluginSteps.getValue(id).any { expect(it, s) == Expect.DENY }) Expect.DENY else Expect.ALLOW
-        id.startsWith("browser_") -> if (s.browser) Expect.ALLOW else Expect.DENY
+        // #26: the browser needs Network too; Ask each time asks (once per new host in a session).
+        id.startsWith("browser_") -> when {
+            !s.browser || s.network == SandboxSwitch.OFF -> Expect.DENY
+            s.network == SandboxSwitch.ASK -> Expect.ASK
+            else -> Expect.ALLOW
+        }
         id == "search_library" || id == "open_library_file" ->
             if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else Expect.ALLOW
         id == "queue_download" || id in LIBRARY_WRITE_TOOLS -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
@@ -161,6 +167,14 @@ class SandboxMatrixTest {
         SandboxSwitch.ASK -> Expect.ASK
         SandboxSwitch.ON -> Expect.ALLOW
     }
+
+    /** Why the pure policy asks: Run code's question, or (#26) Network's for the browser. */
+    private fun askReason(action: AiAction) =
+        if (action is BrowserAction) "this sandbox asks before using the network" else "this sandbox asks before running code"
+
+    /** What the approval card says: for the browser, that it asks before each new site. */
+    private fun promptReason(action: AiAction) =
+        if (action is BrowserAction) AiAgent.BROWSER_NETWORK_ASK else "this sandbox asks before running code"
 
     private fun SandboxVerdict.expect() = when (this) {
         SandboxVerdict.Allowed -> Expect.ALLOW
@@ -188,7 +202,7 @@ class SandboxMatrixTest {
             when (verdict) {
                 is SandboxVerdict.Denied ->
                     if (action is AiActionSequence) assertTrue(verdict.reason, verdict.reason.startsWith("${action.id} step "))
-                is SandboxVerdict.NeedsAsk -> assertEquals("this sandbox asks before running code", verdict.reason)
+                is SandboxVerdict.NeedsAsk -> assertEquals(askReason(action), verdict.reason)
                 SandboxVerdict.Allowed -> Unit
             }
         }
@@ -228,7 +242,10 @@ class SandboxMatrixTest {
         for (settings in COMBINATIONS) {
             val provider = ForcingProvider(ids)
             val prompts = mutableListOf<Pair<String, String?>>()
-            val events = agent.run(provider, "model", emptyList(), true, { settings }, canSeeImages = true) { approval ->
+            val events = agent.run(
+                provider, "model", emptyList(), true, { settings }, canSeeImages = true,
+                browserSandbox = { BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0)) },
+            ) { approval ->
                 prompts += approval.action.id to approval.sandboxReason
                 Decision.DENY
             }.toList()
@@ -251,7 +268,7 @@ class SandboxMatrixTest {
                     }
                     Expect.ASK -> {
                         assertEquals("${action.id} $where", shown(DENIED), result)
-                        expectedPrompts += action.id to "this sandbox asks before running code"
+                        expectedPrompts += action.id to promptReason(action)
                     }
                     Expect.ALLOW -> {
                         assertEquals("${action.id} $where", shown(DENIED), result)
@@ -294,7 +311,10 @@ class SandboxMatrixTest {
             for (settings in COMBINATIONS) {
                 offered.clear()
                 val prompts = mutableListOf<Pair<String, String?>>()
-                agent.run(recording, "model", emptyList(), true, { settings }) { approval ->
+                agent.run(
+                    recording, "model", emptyList(), true, { settings },
+                    browserSandbox = { BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0)) },
+                ) { approval ->
                     prompts += approval.action.id to approval.sandboxReason
                     Decision.DENY
                 }.toList()
@@ -308,7 +328,7 @@ class SandboxMatrixTest {
                 for (action in allowed) {
                     val shown = if (action is BrowserAction) PageModel.untrusted(DENIED) else DENIED
                     assertEquals("${action.id} $where", shown, results.getValue("call_${action.id}"))
-                    expectedPrompts += action.id to if (expect(action.id, settings) == Expect.ASK) "this sandbox asks before running code" else null
+                    expectedPrompts += action.id to if (expect(action.id, settings) == Expect.ASK) promptReason(action) else null
                 }
                 assertEquals(where, expectedPrompts, prompts)
                 recording.requests.clear()
