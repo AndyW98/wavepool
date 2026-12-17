@@ -2,6 +2,9 @@ package app.stillwater.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -47,8 +50,15 @@ class SandboxesSectionTest {
 
     private fun sandbox(id: String): SandboxEntity? = runBlocking { container.sandboxes.get(id) }
 
-    private fun awaitText(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitText(text: String) {
+        try {
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: ComposeTimeoutException) {
+            val roots = compose.onAllNodes(isRoot()).fetchSemanticsNodes().size
+            val tree = (0 until roots).joinToString("\n") { compose.onAllNodes(isRoot())[it].printToString() }
+            throw AssertionError("Never saw \"$text\". Screen:\n$tree", e)
+        }
+    }
 
     /**
      * Clicks through the semantics action rather than an injected touch: on slow CI runners a touch could land
