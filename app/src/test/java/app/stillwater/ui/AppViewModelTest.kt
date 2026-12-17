@@ -202,9 +202,9 @@ class AppViewModelTest {
         val ids = runBlocking { listOf("a", "b").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
         await { vm.videos.first { it?.size == 2 } }
         vm.toggleSelect(ids[0]); vm.toggleSelect(ids[1])
-        vm.setSelectedRole(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM)
-        assertEquals("Marked 2 files as concert programme", await { vm.messages.first() })
-        runBlocking { assertTrue(ids.all { c.localLibrary.get(it)!!.role == app.stillwater.core.model.ContentRole.CONCERT_PROGRAM }) }
+        vm.setSelectedRole(app.stillwater.core.model.ContentRole.OTHER)
+        assertEquals("Marked 2 files as other", await { vm.messages.first() })
+        runBlocking { assertTrue(ids.all { c.localLibrary.get(it)!!.role == app.stillwater.core.model.ContentRole.OTHER }) }
         vm.toggleSelect(ids[0]); vm.setSelectedRole(null)
         assertEquals("File type cleared", await { vm.messages.first() })
         runBlocking { assertEquals(null, c.localLibrary.get(ids[0])!!.role) }
@@ -335,85 +335,6 @@ class AppViewModelTest {
                 ),
             )
         }
-    }
-
-    private fun insertScore(id: String, title: String, kind: app.stillwater.core.model.FileKind, mime: String?) = runBlocking {
-        c.db.localFiles().insert(
-            app.stillwater.data.db.LocalFileEntity(
-                id = id, title = title, titleIsExplicit = true,
-                origin = app.stillwater.core.model.Origin.LOCAL_FILE,
-                storageMode = app.stillwater.core.model.StorageMode.MANAGED,
-                input = "content://x/$id", sourceUrl = null, location = "library/unsorted/$id", folderId = null,
-                sizeBytes = 5, mimeType = mime, thumbnailPath = null, addedAt = 1,
-                status = app.stillwater.core.model.IngestStatus.READY, progress = null, error = null, kind = kind,
-            ),
-        )
-    }
-
-    @Test fun `add to concert ticks and unticks concerts for the selected scores, and leaves other files out`() {
-        insertScore("s1", "Overture", app.stillwater.core.model.FileKind.PDF, "application/pdf")
-        insertScore("s2", "Finale", app.stillwater.core.model.FileKind.OTHER, app.stillwater.score.MusicXml.MIME)
-        insertScore("v1", "Clip", app.stillwater.core.model.FileKind.VIDEO, "video/mp4")
-        val gala = runBlocking { c.concerts.create("Gala")!! }
-        await { vm.videos.first { it?.size == 3 } }
-        vm.toggleSelect("s1"); vm.toggleSelect("s2"); vm.toggleSelect("v1")
-        vm.openAddToConcert()
-        assertEquals("Left out 1 file: only sheet music goes in a concert", await { vm.messages.first() })
-        assertEquals(setOf("s1", "s2"), vm.addToConcert.value!!.toSet())
-        assertTrue("the selection is cleared", vm.selection.value.isEmpty())
-
-        vm.setConcertMembership(gala, true)
-        assertEquals(setOf("s1", "s2"), await { vm.concertMemberships.first { it[gala]?.size == 2 } }.getValue(gala))
-        runBlocking { assertTrue("new pieces wait in Unordered", c.concerts.piecesNow(gala).none { it.ordered }) }
-        vm.setConcertMembership(gala, false)
-        await { vm.concertMemberships.first { it[gala].isNullOrEmpty() } }
-
-        vm.createConcertForSelection("Recital")
-        val recital = await { vm.concertChoices.first { l -> l.any { it.name == "Recital" } } }.single { it.name == "Recital" }
-        assertEquals(setOf("s1", "s2"), await { vm.concertMemberships.first { it[recital.id]?.size == 2 } }.getValue(recital.id))
-        assertEquals("one library row per score: nothing copied", 3, runBlocking { c.db.localFiles().allIds().size })
-        vm.closeAddToConcert()
-        assertEquals(null, vm.addToConcert.value)
-
-        vm.toggleSelect("v1")
-        vm.openAddToConcert()
-        assertEquals("Only sheet music (PDF or MusicXML) can be added to a concert", await { vm.messages.first() })
-        assertEquals(null, vm.addToConcert.value)
-    }
-
-    @Test fun `start concert opens the first piece in the reader, and next pieces replace it`() {
-        insertScore("p1", "Overture", app.stillwater.core.model.FileKind.PDF, "application/pdf")
-        insertScore("x2", "Finale", app.stillwater.core.model.FileKind.OTHER, app.stillwater.score.MusicXml.MIME)
-        val gala = runBlocking { c.concerts.create("Gala")!!.also { c.concerts.add(it, listOf("p1", "x2"), ordered = true) } }
-        val empty = runBlocking { c.concerts.create("Empty")!! }
-        vm.open(Screen.Concerts)
-        vm.open(Screen.Concert(empty))
-        vm.startConcert(empty)
-        assertEquals("Put pieces in the performance order first", await { vm.messages.first() })
-        vm.back()
-        vm.open(Screen.Concert(gala))
-        vm.startConcert(gala)
-        val first = await { vm.screen.first { it is Screen.Reader } } as Screen.Reader
-        assertEquals("p1", first.fileId)
-        assertEquals(0, first.run!!.index)
-        vm.playConcertPiece(first.run!!.next()!!)
-        assertEquals("MusicXML opens in the score viewer", "x2", (vm.screen.value as Screen.Score).fileId)
-        vm.back()
-        assertEquals("leaving returns to the concert", Screen.Concert(gala), vm.screen.value)
-    }
-
-    @Test fun `concerts for the checkboxes list upcoming first, then past, by the injected day`() {
-        viewModels.clear()
-        vm = ViewModelProvider.create(viewModels, viewModelFactory {
-            initializer { AppViewModel(c) { java.time.LocalDate.of(2026, 12, 2) } }
-        })[AppViewModel::class]
-        runBlocking {
-            c.concerts.create("Spring", java.time.LocalDate.of(2027, 4, 1))
-            c.concerts.create("Autumn", java.time.LocalDate.of(2026, 10, 1))
-            c.concerts.create("Someday")
-            c.concerts.create("Winter", java.time.LocalDate.of(2026, 12, 20))
-        }
-        assertEquals(listOf("Winter", "Spring", "Someday", "Autumn"), await { vm.concertChoices.first { it.size == 4 } }.map { it.name })
     }
 
     @Test fun `tapping a file Wave Pool can't show never hands it to another app`() {

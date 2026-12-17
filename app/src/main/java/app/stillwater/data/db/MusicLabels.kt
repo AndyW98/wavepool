@@ -14,8 +14,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * What a music label describes (#68). Groups are collections the musician makes; instruments and genres are
- * metadata that can be filtered on. They're kept apart from content type (sheet music, book…), file format and
- * concerts: a score can carry any number of each.
+ * metadata that can be filtered on. They're kept apart from content type (sheet music, book…), file format: a score can carry any number of each.
  */
 enum class MusicLabelKind { GROUP, INSTRUMENT, GENRE }
 

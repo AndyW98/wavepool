@@ -63,8 +63,8 @@ class LibraryExtrasTest {
         assertEquals(null, lib.get(a)!!.role)
         lib.setRole(listOf(a, b), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
         assertEquals(app.stillwater.core.model.ContentRole.SHEET_MUSIC, lib.get(b)!!.role)
-        lib.setRole(listOf(a), app.stillwater.core.model.ContentRole.CONCERT_PROGRAM)
-        assertEquals(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM, lib.get(a)!!.role)
+        lib.setRole(listOf(a), app.stillwater.core.model.ContentRole.OTHER)
+        assertEquals(app.stillwater.core.model.ContentRole.OTHER, lib.get(a)!!.role)
         lib.setRole(listOf(b), null)
         assertEquals(null, lib.get(b)!!.role)
         lib.setRole(emptyList(), app.stillwater.core.model.ContentRole.BOOK) // no-op

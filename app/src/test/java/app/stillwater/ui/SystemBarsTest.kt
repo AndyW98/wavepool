@@ -24,13 +24,12 @@ class SystemBarsTest {
         override fun show() { visible = true }
     }
 
-    private enum class Where { READER_CONCERT, PLAYER_FULLSCREEN, SCORE }
+    private enum class Where { PLAYER_FULLSCREEN, SCORE }
 
     private fun host(bars: FakeBars, where: () -> Where) {
         compose.setContent {
             CompositionLocalProvider(LocalSystemBarsController provides { bars }) {
                 when (where()) {
-                    Where.READER_CONCERT -> SystemBars(hidden = true)
                     Where.PLAYER_FULLSCREEN -> SystemBars(hidden = true)
                     Where.SCORE -> SystemBars(hidden = false)
                 }
@@ -38,22 +37,11 @@ class SystemBarsTest {
         }
     }
 
-    @Test fun `bars hide while concert mode or fullscreen is on`() {
+    @Test fun `bars hide while fullscreen is on`() {
         val bars = FakeBars()
-        host(bars) { Where.READER_CONCERT }
+        host(bars) { Where.PLAYER_FULLSCREEN }
         compose.waitForIdle()
         assertEquals(false, bars.visible)
-    }
-
-    @Test fun `going from concert mode straight to the score shows the bars again`() {
-        val bars = FakeBars()
-        var where by mutableStateOf(Where.READER_CONCERT)
-        host(bars) { where }
-        compose.waitForIdle()
-        assertEquals(false, bars.visible)
-        where = Where.SCORE
-        compose.waitForIdle()
-        assertEquals(true, bars.visible)
     }
 
     @Test fun `going from video fullscreen straight to the score shows the bars again`() {
@@ -74,7 +62,7 @@ class SystemBarsTest {
         assertEquals(true, bars.visible)
     }
 
-    @Test fun `turning concert mode off or leaving the screen restores the bars`() {
+    @Test fun `turning fullscreen off or leaving the screen restores the bars`() {
         val bars = FakeBars()
         var on by mutableStateOf(true)
         var present by mutableStateOf(true)

@@ -198,9 +198,9 @@ class ChatViewModelTest {
 
     @Test fun `search matches titles and conversation text literally`() = runBlocking {
         val dao = db.ai()
-        dao.createChat(AiChatEntity("other", "Concert", connection.id, 2, 2))
+        dao.createChat(AiChatEntity("other", "Lecture", connection.id, 2, 2))
         dao.insertMessage(AiMessageEntity("prompt", "chat", AiRole.USER, "Find 100% of the score", null, 3))
-        assertEquals(listOf("other"), vm.searchChats("CONCERT").first().map { it.id })
+        assertEquals(listOf("other"), vm.searchChats("LECTURE").first().map { it.id })
         assertEquals(listOf("chat"), vm.searchChats("100%").first().map { it.id })
         assertTrue(vm.searchChats("_").first().isEmpty())
     }

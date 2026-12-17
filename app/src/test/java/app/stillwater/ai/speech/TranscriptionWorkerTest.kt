@@ -84,7 +84,7 @@ class TranscriptionWorkerTest {
         TranscriptionWorker.root(context).deleteRecursively()
     }
 
-    private suspend fun recording(title: String = "Concert"): String {
+    private suspend fun recording(title: String = "Lecture"): String {
         val id = c.localLibrary.ingest(IngestRequest.File("content://docs/$title", keepInPlace = true, title = title))
         c.db.localFiles().setStatus(id, IngestStatus.READY, null)
         c.db.localFiles().moveTo(id, null, "content://docs/$title")
@@ -108,10 +108,10 @@ class TranscriptionWorkerTest {
         }
         val row = c.db.localFiles().get(notes.single())!!.file
         assertEquals(row.error, IngestStatus.READY, row.status)
-        assertEquals("Concert — transcript", row.title)
+        assertEquals("Lecture — transcript", row.title)
         assertEquals(app.stillwater.core.model.FileKind.MARKDOWN, row.kind)
         assertEquals(
-            "# Concert — transcript\n\n[00:02] Hello.\n\n[00:32] Hello.\n",
+            "# Lecture — transcript\n\n[00:02] Hello.\n\n[00:32] Hello.\n",
             c.storage.resolve(row.location!!).readText(),
         )
     }

@@ -16,7 +16,7 @@ class TranscriptNoteTest {
 
     @Test fun `the note has a heading and one timed paragraph per segment`() {
         val note = TranscriptNote.markdown(
-            "Concert",
+            "Lecture",
             listOf(
                 TranscriptSegment(0, 4_000, " Welcome, everyone."),
                 TranscriptSegment(4_000, 5_000, "   "),
@@ -24,10 +24,10 @@ class TranscriptNoteTest {
             ),
         )
         assertEquals(
-            "# Concert — transcript\n\n[00:00] Welcome, everyone.\n\n[01:05] First, the adagio.\n",
+            "# Lecture — transcript\n\n[00:00] Welcome, everyone.\n\n[01:05] First, the adagio.\n",
             note,
         )
-        assertEquals("Concert — transcript", TranscriptNote.title("Concert"))
+        assertEquals("Lecture — transcript", TranscriptNote.title("Lecture"))
     }
 
     @Test fun `a recording without speech says so`() {

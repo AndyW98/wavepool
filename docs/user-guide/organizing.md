@@ -23,19 +23,18 @@ videos**: they move to *Unsorted*.
   screen to tick existing tags or type new ones. Each tag appears in the sidebar / chips with a count;
   **⋮** renames or deletes it (deleting a tag never deletes videos).
 
-## File types: sheet music, books and programmes
+## File types: sheet music and books
 
-A PDF could be a score, a book or a concert programme, and Wave Pool can't tell which from the file.
-When you add PDFs, it asks once for the batch: **Sheet music**, **Book**, **Concert programme** or
-**Other PDF**. Choose **Skip** to decide later. To change it, select files and choose **⋮ → File type…**
+A PDF could be a score, a book or something else, and Wave Pool can't tell which from the file.
+When you add PDFs, it asks once for the batch: **Sheet music**, **Book** or **Other PDF**. Choose **Skip** to decide later. To change it, select files and choose **⋮ → File type…**
 (or **Not set** to make them unclassified again).
 
 The type decides what the reader offers:
 
-- **Sheet music**: recordings, **Convert to MusicXML** and **Concert Mode**. Converted MusicXML
+- **Sheet music**: recordings and **Convert to MusicXML**. Converted MusicXML
   drafts and photographed scores are marked as sheet music automatically.
 - **Book**: the reader without the music tools.
-- **Concert programme** and **Other PDF**: the plain reader.
+- **Other PDF**: the plain reader.
 - **Unclassified** (skipped) files keep every feature, as before.
 
 The **Sheet music** filter lists only files marked as sheet music. File types are kept in backups.
@@ -58,8 +57,6 @@ such as Flute and Clarinet are one tap away. Nothing is required, and labels can
 
 The genres start as Video Game Music, Classical, Jazz, Film/TV, Pop and Other; rename, hide or delete any of them.
 Labels are kept in backups. Your other devices don't see them yet.
-
-To put scores in a programme, select them and choose **⋮ → Add to concert…**; see [Concerts](concerts.md).
 
 ## Sort, filter and view
 
@@ -84,7 +81,7 @@ searching: results are shown under each device's name.
 | Your files | Another device's files |
 |---|---|
 | **Move**, **Delete** (with confirmation) | **Download to this device** |
-| ⋮: Select all, Mark watched / unwatched, Add to / remove from favourites, **Add tag…**, **Add to concert…** | ⋮: Select all, Mark watched / unwatched |
+| ⋮: Select all, Mark watched / unwatched, Add to / remove from favourites, **Add tag…** | ⋮: Select all, Mark watched / unwatched |
 
 **Back**, ✕, or switching folder/source clears the selection.
 

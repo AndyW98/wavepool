@@ -119,68 +119,6 @@ class PdfReaderViewModel<S>(
     private var savedPage: Int? = null
     private var saveJob: Job? = null
 
-    // ---- Concert Mode ----
-
-    private val _concert = MutableStateFlow(false)
-    private val _concertControls = MutableStateFlow(false)
-
-    /** Concert Mode: chrome hidden, screen kept on, no drawing. Lasts for this reader session only. */
-    val concertMode: StateFlow<Boolean> = _concert.asStateFlow()
-
-    /** The controls summoned from the edge handle while in Concert Mode (they hide again on their own). */
-    val concertControlsShown: StateFlow<Boolean> = _concertControls.asStateFlow()
-
-    /** Where practice was when Concert Mode started: the page to come back to, and the only one saved meanwhile. */
-    private var practicePage: Int? = null
-
-    private val _pageJumps = MutableStateFlow(0)
-
-    /**
-     * Bumped when the page moves without the reader scrolling there (entering or leaving Concert Mode): the pages
-     * are laid out again at [ReaderState.Ready.currentPage].
-     */
-    val pageJumps: StateFlow<Int> = _pageJumps.asStateFlow()
-
-    /**
-     * Concert Mode always starts the score at page one (#77). The practice page is kept: concert page turns are never
-     * saved, and leaving Concert Mode goes back to it. Before the document is open, it opens at page one instead.
-     */
-    fun enterConcertMode() {
-        _concertControls.value = false
-        if (_concert.value) return
-        _concert.value = true
-        val ready = _state.value as? ReaderState.Ready ?: return
-        practicePage = ready.currentPage
-        if (ready.currentPage != 0) {
-            _state.value = ready.copy(currentPage = 0)
-            _pageJumps.value++
-        }
-    }
-
-    /** Leaves Concert Mode, back on the page practice was on. */
-    fun exitConcertMode() {
-        _concertControls.value = false
-        if (!_concert.value) return
-        _concert.value = false
-        val back = practicePage ?: return
-        practicePage = null
-        val ready = _state.value as? ReaderState.Ready ?: return
-        val page = back.coerceIn(0, ready.pageCount - 1)
-        if (page != ready.currentPage) {
-            _state.value = ready.copy(currentPage = page)
-            _pageJumps.value++
-        }
-    }
-    fun showConcertControls() { if (_concert.value) _concertControls.value = true }
-    fun hideConcertControls() { _concertControls.value = false }
-
-    /** Back in Concert Mode: closes the summoned controls, then leaves the mode. False when not in it. */
-    fun backInConcertMode(): Boolean {
-        if (!_concert.value) return false
-        if (_concertControls.value) _concertControls.value = false else exitConcertMode()
-        return true
-    }
-
     // ---- versions and drawing ----
 
     /** Which version to show: the newest (until the list first arrives), the original, or a chosen one. */
@@ -273,16 +211,13 @@ class PdfReaderViewModel<S>(
 
     init { load() }
 
-    fun addStroke(page: Int, stroke: S) { if (!_concert.value) addStrokeNow(page, stroke) }
-
-    private fun addStrokeNow(page: Int, stroke: S) = edit { it.copy(strokes = it.strokes + (page to it.strokes[page].orEmpty() + stroke)) }
+    fun addStroke(page: Int, stroke: S) = edit { it.copy(strokes = it.strokes + (page to it.strokes[page].orEmpty() + stroke)) }
 
     /**
      * Erases what [hit] matches on [page]: unsaved strokes first; if none, the saved strokes of the version on
      * screen and its ancestors, recorded as erasures (saved layers themselves never change).
      */
     fun erase(page: Int, hit: (S) -> Boolean) {
-        if (_concert.value) return
         val drawn = _draft.value.strokes[page].orEmpty()
         if (drawn.any(hit)) {
             edit { d ->
@@ -549,10 +484,7 @@ class PdfReaderViewModel<S>(
                     ReaderState.Error("This PDF has no pages", canRetry = false)
                 } else {
                     savedPage = t.lastPage
-                    val practice = t.lastPage.coerceIn(0, d.pageCount - 1)
-                    // Asked for Concert Mode before the document opened (a concert's next piece): page one (#77).
-                    if (_concert.value) practicePage = practice
-                    ReaderState.Ready(d.pageCount, if (_concert.value) 0 else practice)
+                    ReaderState.Ready(d.pageCount, t.lastPage.coerceIn(0, d.pageCount - 1))
                 }
             } catch (e: CancellationException) {
                 // The reader went away mid-load: give back a copy nobody will read.
@@ -584,7 +516,6 @@ class PdfReaderViewModel<S>(
         this.target = target
         aspect = SQRT_2
         savedPage = null
-        practicePage = null
         load()
     }
 
@@ -598,8 +529,6 @@ class PdfReaderViewModel<S>(
         val page = index.coerceIn(0, ready.pageCount - 1)
         if (page == ready.currentPage) return
         _state.value = ready.copy(currentPage = page)
-        // Concert page turns aren't where practice was (#77): nothing is saved until Concert Mode ends.
-        if (_concert.value) return
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(SAVE_DEBOUNCE_MS)
@@ -768,7 +697,6 @@ class PdfReaderViewModel<S>(
         if (closed) return
         closed = true
         readerOpen.value = null
-        exitConcertMode() // "this reader session only": reopening the file must not start hidden and full screen
         saveJob?.cancel()
         idleSave?.cancel()
         // Leaving with unsaved ink keeps it as an unnamed version.

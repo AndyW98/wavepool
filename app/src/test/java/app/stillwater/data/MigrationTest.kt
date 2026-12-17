@@ -192,7 +192,7 @@ class MigrationTest {
         }
     }
 
-    @Test fun `v16 files and labels survive, and the concert tables start empty`() {
+    @Test fun `v16 folders and labels survive`() {
         helper.createDatabase(DB, 16).apply {
             execSQL("INSERT INTO folders (id, name, createdAt) VALUES (1, 'Scores', 0)")
             execSQL("INSERT INTO music_labels (id, kind, name, hidden) VALUES (99, 'GROUP', 'Recital', 0)")
@@ -201,8 +201,28 @@ class MigrationTest {
         helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
             db.query("SELECT name FROM folders").use { c -> assertTrue(c.moveToFirst()); assertEquals("Scores", c.getString(0)) }
             db.query("SELECT name FROM music_labels WHERE id = 99").use { c -> assertTrue(c.moveToFirst()); assertEquals("Recital", c.getString(0)) }
-            for (t in listOf("concerts", "concert_pieces")) {
-                db.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToFirst(); assertEquals(t, 0, c.getInt(0)) }
+        }
+    }
+
+    @Test fun `v17 drops the concert tables, keeps their files, and turns concert programmes into other`() {
+        helper.createDatabase(DB, 17).apply {
+            for ((id, role) in listOf("p1" to "'CONCERT_PROGRAM'", "s1" to "'SHEET_MUSIC'", "n1" to "NULL")) {
+                execSQL(
+                    "INSERT INTO local_files (id, title, titleIsExplicit, origin, storageMode, input, addedAt, status, kind, role) " +
+                        "VALUES ('$id', '$id', 1, 'LOCAL_FILE', 'MANAGED', 'content://x/$id', 0, 'READY', 'PDF', $role)",
+                )
+            }
+            execSQL("INSERT INTO concerts (id, name, createdAt) VALUES (1, 'Winter concert', 0)")
+            execSQL("INSERT INTO concert_pieces (concertId, fileId, position, ordered) VALUES (1, 's1', 0, 1)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT id, role FROM local_files ORDER BY id").use { c ->
+                val rows = buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) }
+                assertEquals(listOf("n1" to null, "p1" to "OTHER", "s1" to "SHEET_MUSIC"), rows)
+            }
+            db.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('concerts', 'concert_pieces')").use { c ->
+                c.moveToFirst(); assertEquals(0, c.getInt(0))
             }
         }
     }
@@ -250,5 +270,5 @@ class MigrationTest {
 
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 17 }
+        const val LATEST = 18 }
 }

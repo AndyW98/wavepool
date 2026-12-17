@@ -44,7 +44,7 @@ class ScoreRecorderTest {
         lib = TestLibrary(tmp.newFolder("library"))
         store = TakeStore(tmp.newFolder("in-progress"))
         val folder = lib.library.createFolder("Scores")
-        val id = lib.add(IngestRequest.File("file:///Concert.pdf", keepInPlace = false, folderId = folder))
+        val id = lib.add(IngestRequest.File("file:///Etude.pdf", keepInPlace = false, folderId = folder))
         score = checkNotNull(lib.library.get(id))
         recorder = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
     }

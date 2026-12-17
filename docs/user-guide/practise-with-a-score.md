@@ -3,7 +3,7 @@
 When you open a MusicXML score, a bar under the music lets you hear it played back and practise
 with a metronome. It works offline and never needs AI. Playback is optional: leave the bar alone
 and the score is just a score. The score always shows the system bars and a **Back** button at the top;
-it never goes full screen (Concert Mode is for PDFs).
+it never goes full screen.
 
 ## Play it back
 
@@ -70,8 +70,8 @@ a cursor moves across the page in time with it.
 - **Pages turn by themselves** when the music reaches a line that isn't on screen, in every layout. In
   **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. Your own
   turns always win: turn early with the pedal and Wave Pool never turns you back.
-- **×** hides the play bar for this score. **⋮ → Play along (MusicXML)** brings it back. It's hidden in
-  Concert Mode and while you draw (the music keeps playing).
+- **×** hides the play bar for this score. **⋮ → Play along (MusicXML)** brings it back. It's hidden
+  while you draw (the music keeps playing).
 
 ### When Wave Pool isn't sure
 

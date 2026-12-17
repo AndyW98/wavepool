@@ -46,31 +46,9 @@ choice on this device.
 
 Pedals and keyboard keys turn in these layouts too (including **Swap directions**), and so do taps when
 you aren't drawing: tap the left side to go back, anywhere else to go forward. While drawing, use the pedal
-or keys. Pinch to zoom as usual. Drawing works in every layout and lands on the page you draw on, and
-**Concert Mode** uses the layout you chose. Outside Concert Mode, your place is saved as the page you are on (the left page in
-two-page mode, the page you are finishing in half-page mode).
-
-## Concert Mode
-
-For a performance, open the reader's **⋮ menu** and choose **Concert Mode**. The score goes to
-page one, and everything else gets out of the way:
-
-- The top bar, drawing tools, annotation handle and banners are hidden, and the system bars go too (swipe in from the
-  screen edge to see them for a moment).
-- The screen stays on.
-- Drawing is off, so a stray stylus or finger can't mark the score.
-- Pedals, keyboards, swiping and scrolling still turn pages.
-
-A small handle sits at the top edge of the screen. Tap it to bring back the title and **Exit Concert
-Mode**; they hide again after a few seconds. The Back button also leaves Concert Mode (it closes the
-controls first, if they are showing) before it does anything else. Concert Mode is for this reading
-session only: the next time you open a score it is off.
-
-Leaving Concert Mode takes you back to the page you were practising on. Page turns during the
-performance are never saved as your place, so practice always resumes where you left it.
-
-To play several scores in a row, make a [concert](concerts.md): **Start concert** opens each piece in
-Concert Mode at page one, and turning past the last page opens the next one.
+or keys. Pinch to zoom as usual. Drawing works in every layout and lands on the page you draw on. Your
+place is saved as the page you are on (the left page in two-page mode, the page you are finishing in
+half-page mode).
 
 ## It remembers your page
 
@@ -82,7 +60,7 @@ this device and for one you read from another device (the place is stored on *th
 Wave Pool can read a PDF to you with the voice on your phone. Nothing is sent anywhere, and it works
 offline once the voice is installed.
 It's offered for books and for PDFs with no file type set, not for sheet music or programmes
-(see [file types](organizing.md#file-types-sheet-music-books-and-programmes)).
+(see [file types](organizing.md#file-types-sheet-music-and-books)).
 
 1. Turn on AI in **Settings → AI** and set up **Read aloud** there (a one-time voice download).
 2. In the reader, open **⋮ → Read aloud**. Reading starts at the page you are on.

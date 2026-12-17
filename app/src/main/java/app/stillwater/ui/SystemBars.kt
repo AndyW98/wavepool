@@ -35,7 +35,7 @@ private fun windowSystemBars(view: View): SystemBarsController? {
 }
 
 /**
- * The one place a screen asks for the system bars to be hidden (Concert Mode, video fullscreen) or shown. Bars are
+ * The one place a screen asks for the system bars to be hidden (video fullscreen) or shown. Bars are
  * shown again whenever the effect leaves the composition or [hidden] turns false, whatever route led there, so a
  * screen that is left (or an activity state that was restored) can never keep the next screen full screen.
  * A screen with `hidden = false` also guarantees the bars are visible on entry.
