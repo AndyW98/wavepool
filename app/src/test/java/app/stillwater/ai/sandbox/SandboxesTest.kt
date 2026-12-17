@@ -97,7 +97,7 @@ class SandboxesTest {
         assertNull(legacy.getString(Sandboxes.LEGACY_KEY, null))
     }
 
-    @Test fun `new sandboxes start with everything off and an empty folder of their own`() = runBlocking {
+    @Test fun `new sandboxes start with everything off and an empty folder of their own`() = runBlocking<Unit> {
         val work = sandboxes.create("  Work ")
         assertEquals("s1", work.id)
         assertEquals("Work", work.name)
