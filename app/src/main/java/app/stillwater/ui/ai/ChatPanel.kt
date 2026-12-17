@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.createSavedStateHandle
 import app.stillwater.ai.agent.AiContext
 import app.stillwater.ai.agent.ChatExport
 import app.stillwater.ai.agent.ChatSession
@@ -97,12 +98,16 @@ internal fun ChatPanel(
     modifier: Modifier,
     docked: Boolean,
     focused: Boolean,
-    onFocus: () -> Unit,
-    onDismiss: () -> Unit,
+    /** Full-screen ⇄ companion; null on the chat home, which is always full screen (#89). */
+    onFocus: (() -> Unit)?,
+    /** Closes (or collapses) the companion chat; null on the chat home, which back leaves instead. */
+    onDismiss: (() -> Unit)?,
     browserSupported: Boolean,
     /** Opens the browser in a sandbox's profile (#25): the chat's `sandboxId`, null for Default. */
     onOpenBrowser: (sandboxId: String?) -> Unit,
     onOpenSettings: () -> Unit = {},
+    /** The chat home's navigation (#89), at the end of the header. */
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
@@ -110,6 +115,7 @@ internal fun ChatPanel(
             sandboxFor = container.sandboxes::settingsForChat,
             sandboxes = container.sandboxes,
             activityLog = container.sandboxActivity,
+            drafts = createSavedStateHandle(),
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -148,12 +154,14 @@ internal fun ChatPanel(
 
     val openBrowser: ((String?) -> Unit)? = onOpenBrowser.takeIf { browserSupported }
     val corner = app.stillwater.ui.shell.PanelCorner
-    val shape = RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
+    val home = onFocus == null && onDismiss == null
+    val shape = if (home) RoundedCornerShape(0.dp)
+        else RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
     Surface(color = Sw.Card, contentColor = Sw.Text, modifier = modifier, shape = shape) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ChatContents(
                 vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
-                openBrowser, docked && !focused, focused, onFocus, onOpenSettings,
+                openBrowser, docked && !focused, focused, onFocus, onOpenSettings, actions,
             )
         }
     }
@@ -161,8 +169,9 @@ internal fun ChatPanel(
 
 @Composable
 private fun ChatContents(
-    vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier,
-    onOpenBrowser: ((sandboxId: String?) -> Unit)?, docked: Boolean, focused: Boolean, onFocus: () -> Unit, onOpenSettings: () -> Unit,
+    vm: ChatViewModel, target: ChatTarget?, onDismiss: (() -> Unit)?, modifier: Modifier,
+    onOpenBrowser: ((sandboxId: String?) -> Unit)?, docked: Boolean, focused: Boolean, onFocus: (() -> Unit)?, onOpenSettings: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
     val session by vm.selected.collectAsStateWithLifecycle()
@@ -182,10 +191,12 @@ private fun ChatContents(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Assistant", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { history = true }) { Text("Chats") }
-            val focusLabel = if (focused) "Return to companion chat" else "Full-screen chat"
-            ChatIconTooltip(focusLabel) {
-                IconButton(onClick = onFocus) {
-                    Icon(if (focused) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, focusLabel)
+            if (onFocus != null) {
+                val focusLabel = if (focused) "Return to companion chat" else "Full-screen chat"
+                ChatIconTooltip(focusLabel) {
+                    IconButton(onClick = onFocus) {
+                        Icon(if (focused) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, focusLabel)
+                    }
                 }
             }
             Box {
@@ -206,10 +217,13 @@ private fun ChatContents(
                     )
                 }
             }
-            IconButton(onClick = onDismiss) {
-                Icon(if (docked) Icons.AutoMirrored.Rounded.LastPage else Icons.Rounded.Close,
-                    if (docked) "Collapse assistant sidebar" else "Close assistant", tint = Sw.TextDim)
+            if (onDismiss != null) {
+                IconButton(onClick = onDismiss) {
+                    Icon(if (docked) Icons.AutoMirrored.Rounded.LastPage else Icons.Rounded.Close,
+                        if (docked) "Collapse assistant sidebar" else "Close assistant", tint = Sw.TextDim)
+                }
             }
+            actions()
         }
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
@@ -219,7 +233,16 @@ private fun ChatContents(
                 }
             }
         } else {
-            TextButton(onClick = { vm.newChat() }) { Text("New chat") }
+            Column(
+                Modifier.fillMaxWidth().weight(1f).padding(top = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (chats.isEmpty()) {
+                    Text("Ask about your library, notes and files.", style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim)
+                }
+                TextButton(onClick = { vm.newChat() }) { Text("New chat") }
+            }
         }
     }
     if (history) ChatHistoryDialog(vm, chat?.id, onDismiss = { history = false })
@@ -281,7 +304,10 @@ private fun ChatConversation(
     val stagedPage = selectedPage?.let { visiblePage ->
         pageImage?.let { bytes -> PdfAttachment(visiblePage.pageNumber) { bytes } }
     }
-    var text by rememberSaveable(chat.id) { mutableStateOf("") }
+    // The draft lives in the view model too, so it follows the chat between the home and a file's companion
+    // chat and survives process death (#89).
+    var text by rememberSaveable(chat.id) { mutableStateOf(vm.draft(chat.id)) }
+    LaunchedEffect(chat.id) { snapshotFlow { text }.collect { vm.setDraft(chat.id, it) } }
     fun sendMessage(words: String, clearDraft: Boolean): kotlinx.coroutines.Job {
         val stagedFrames = frames
         return vm.send(session, words, target, stagedPage, bufferedFrames = stagedFrames) {
