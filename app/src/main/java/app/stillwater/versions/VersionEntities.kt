@@ -65,7 +65,7 @@ data class RemoteFileVersionEntity(
 )
 data class FileHashEntity(@PrimaryKey val fileId: String, val sha256: String)
 
-/** A directed link between two local files, e.g. a recording of a score. */
+/** A directed link between two local files, e.g. a recording of a document. */
 @Entity(
     tableName = "file_links",
     primaryKeys = ["fromId", "toId", "relation"],

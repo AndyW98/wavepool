@@ -796,7 +796,7 @@ private fun LibraryPane(
             title = { Text("Share recordings too?") },
             text = {
                 Text(
-                    (if (prompt.fileIds.size == 1) "This score has " else "These scores have ") +
+                    (if (prompt.fileIds.size == 1) "This file has " else "These files have ") +
                         "${prompt.recordingCount} recording${if (prompt.recordingCount == 1) "" else "s"}. Audio is only shared if you choose to.",
                     style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim,
                 )
@@ -805,7 +805,7 @@ private fun LibraryPane(
             dismissButton = {
                 androidx.compose.foundation.layout.Row {
                     TextButton(onClick = { vm.answerSharePrompt(null) }) { Text("Cancel") }
-                    TextButton(onClick = { vm.answerSharePrompt(false) }) { Text(prompt.scoreOnlyLabel) }
+                    TextButton(onClick = { vm.answerSharePrompt(false) }) { Text(prompt.fileOnlyLabel) }
                 }
             },
         )

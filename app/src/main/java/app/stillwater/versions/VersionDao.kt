@@ -72,7 +72,7 @@ interface VersionDao {
     @Query("SELECT fromId FROM file_links WHERE toId = :toId AND relation = :relation")
     suspend fun linkedFrom(toId: String, relation: String): List<String>
 
-    /** A score's READY recordings (newest first), each followed by its READY isolated parts and transcripts. */
+    /** A file's READY recordings (newest first), each followed by its READY isolated parts and transcripts. */
     @Query("""
         SELECT x.id, x.title, x.partOf FROM (
             SELECT f.id AS id, f.title AS title, NULL AS partOf, f.id AS grp, f.addedAt AS addedAt, 0 AS ord
@@ -97,5 +97,5 @@ interface VersionDao {
 /** How many versions a local file has. */
 data class VersionCount(val fileId: String, val count: Int)
 
-/** A recording of a score, or (when [partOf] is the recording's id) one isolated part or transcript of it. */
+/** A recording of a file, or (when [partOf] is the recording's id) one isolated part or transcript of it. */
 data class RecordingEntry(val id: String, val title: String, val partOf: String? = null)

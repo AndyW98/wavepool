@@ -39,7 +39,7 @@ class TakeRecorder(
     private val unprocessedSupported: () -> Boolean = { false },
     private val meterIntervalMs: Long = 100,
 ) {
-    private data class Session(val score: LocalFile, val take: PendingTake)
+    private data class Session(val file: LocalFile, val take: PendingTake)
 
     private val recording = MutableStateFlow<Recording?>(null)
     val state = recording.asStateFlow()
@@ -64,34 +64,34 @@ class TakeRecorder(
     }
 
     @MainThread
-    fun start(score: LocalFile, microphoneAllowed: Boolean, background: Boolean = false) {
+    fun start(file: LocalFile, microphoneAllowed: Boolean, background: Boolean = false) {
         if (active != null) return
         messages.value = null
         if (!microphoneAllowed) {
-            messages.value = RecordingMessage(score.id, "Allow the microphone to record")
+            messages.value = RecordingMessage(file.id, "Allow the microphone to record")
             return
         }
         soundCheck?.stop() // the microphone belongs to the take
         var take: PendingTake? = null
         try {
             // The marker is on disk before the microphone opens, so a crash at any point can be recovered.
-            val begun = store.begin(score.id, score.title, score.folderId, clock())
+            val begun = store.begin(file.id, file.title, file.folderId, clock())
             take = begun
             val setup = startTake(begun.audio)
             if (setup == null) {
                 store.discard(begun)
-                messages.value = RecordingMessage(score.id, "Couldn't start recording")
+                messages.value = RecordingMessage(file.id, "Couldn't start recording")
                 return
             }
-            active = Session(score, begun)
-            notices(score.id, setup)
+            active = Session(file, begun)
+            notices(file.id, setup)
         } catch (_: Exception) {
             take?.let(store::discard)
-            messages.value = RecordingMessage(score.id, "Couldn't start recording")
+            messages.value = RecordingMessage(file.id, "Couldn't start recording")
             return
         }
         val started = elapsedClock()
-        recording.value = Recording(score.id, title = score.title, background = background)
+        recording.value = Recording(file.id, title = file.title, background = background)
         meterState.value = MeterState()
         metering = scope.launch {
             while (true) {
@@ -160,7 +160,7 @@ class TakeRecorder(
     /** Stops the microphone immediately. The returned job submits and links the finished recording. */
     @MainThread
     fun stop(fileId: String): Job? {
-        val session = active?.takeIf { it.score.id == fileId } ?: return null
+        val session = active?.takeIf { it.file.id == fileId } ?: return null
         active = null
         finishing.update { it + 1 } // before the state clears, so `busy` never dips between recording and saving
         // A recorder that fails to finalise still leaves the raw AAC on disk, which is kept: audio is never dropped here.

@@ -2,7 +2,7 @@ package app.stillwater.recording
 
 /**
  * On launch, finds takes the previous run never finished (the app was killed, crashed or lost power mid-take) and
- * rescues them into the library, linked to their score, then says what it did. Nothing is dropped silently: a take
+ * rescues them into the library, linked to their file, then says what it did. Nothing is dropped silently: a take
  * with audio is kept until the library has it, and an empty one is reported before it is removed.
  */
 class RecordingRecovery(private val store: TakeStore, private val ingest: TakeIngest) {

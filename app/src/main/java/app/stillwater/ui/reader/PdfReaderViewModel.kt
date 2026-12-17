@@ -144,7 +144,7 @@ class PdfReaderViewModel<S>(
             }
         }.onEach { list ->
                 // "Newest" is decided once, when the list first arrives: a version showing up later (another
-                // device's) never switches the score or the parent of what is being drawn.
+                // device's) never switches the document or the parent of what is being drawn.
                 if (choice.value == Choice.Newest) {
                     choice.value = VersionTree.newest(list)?.let { Choice.Pick(it.id, it) } ?: Choice.Original
                 }

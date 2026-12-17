@@ -49,7 +49,7 @@ object LevelMath {
     private const val FULL_SCALE = 32768f
 }
 
-/** What to tell the player about the level they have been playing at. */
+/** What to tell the person about the level they have been recording at. */
 enum class LevelAdvice { NONE, TOO_QUIET, GOOD, CLIPPING }
 
 /**

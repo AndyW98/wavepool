@@ -31,7 +31,7 @@ data class InkToolbarState(val open: Boolean = false) {
 }
 
 /**
- * Whether ink is live: the toolbar is open on a score that can be drawn on and shown.
+ * Whether ink is live: the toolbar is open on a document that can be drawn on and shown.
  */
 fun inkActive(
     hasInk: Boolean, canDraw: Boolean, state: InkToolbarState, needsDevice: Boolean, inkLoading: Boolean,
