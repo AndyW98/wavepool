@@ -111,6 +111,7 @@ class AppContainer(context: Context) {
         assistantPlugins.clear()
         aiSettings.setSandboxNetworkEnabled(false)
         aiSettings.setSandboxEnabled(false)
+        aiSettings.setLastSandboxId(null)
         partIsolation.cancelAll()
         transcription.cancelAll()
         modelStore.deleteAll()

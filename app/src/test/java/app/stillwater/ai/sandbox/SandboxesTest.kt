@@ -216,4 +216,23 @@ class SandboxesTest {
         sandboxes.delete(work.id)
         assertNull(observed.first())
     }
+
+    @Test fun `a chat moves between sandboxes and chats are counted per sandbox`() = runBlocking<Unit> {
+        sandboxes.ensureDefault()
+        val work = sandboxes.create("Work")
+        db.ai().createChat(chat("a", null))
+        db.ai().createChat(chat("b", work.id))
+        assertEquals(1, db.ai().countChatsInSandbox(work.id))
+
+        db.ai().setChatSandbox("a", work.id)
+        assertEquals(work.id, db.ai().getChat("a")?.sandboxId)
+        assertEquals(2, db.ai().countChatsInSandbox(work.id))
+
+        db.ai().setChatSandbox("b", null)
+        assertNull(db.ai().getChat("b")?.sandboxId)
+        assertEquals(1, db.ai().countChatsInSandbox(work.id))
+
+        sandboxes.delete(work.id)
+        assertEquals(listOf("b"), db.ai().observeChats().first().map { it.id })
+    }
 }

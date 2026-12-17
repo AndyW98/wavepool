@@ -101,6 +101,7 @@ internal fun ChatPanel(
     val vm: ChatViewModel = viewModel {
         ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent,
             sandboxFor = { id -> container.sandboxes.forChat(id).settings },
+            sandboxes = container.sandboxes,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -115,7 +116,10 @@ internal fun ChatPanel(
             }
         }
     }
-    LaunchedEffect(vm) { vm.selectRecent() }
+    LaunchedEffect(vm) {
+        vm.prepareSandboxes()
+        vm.selectRecent()
+    }
     // An on-device model stays loaded only while the chat is open and the app is in the foreground.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -278,6 +282,7 @@ private fun ChatConversation(
     var delete by remember { mutableStateOf(false) }
     var rename by rememberSaveable { mutableStateOf(false) }
     var collection by rememberSaveable { mutableStateOf(false) }
+    var newSandbox by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -340,6 +345,11 @@ private fun ChatConversation(
                 }
             }
         }
+        val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
+        ChatSandboxBar(
+            chat, sandboxes, enabled = !busy && !voiceActive,
+            onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true }, onOpenSettings = onOpenSettings,
+        )
         val selectedFiles = remember(chat.collectionJson) { chat.collectionIds() }
         if (selectedFiles.isNotEmpty()) {
             TextButton(enabled = !busy && !voiceActive, onClick = { collection = true }) {
@@ -440,6 +450,10 @@ private fun ChatConversation(
     if (rename) EditChatTextDialog("Rename chat", chat.title, "Title", "Save", singleLine = true, onDismiss = { rename = false }) {
         vm.rename(chat.id, it)
         rename = false
+    }
+    if (newSandbox) EditChatTextDialog("New sandbox", "", "Name", "Create", singleLine = true, onDismiss = { newSandbox = false }) {
+        vm.createSandbox(chat.id, it)
+        newSandbox = false
     }
     if (collection) ChatCollectionDialog(chat.collectionIds().toSet(), onDismiss = { collection = false }) {
         vm.setCollection(chat.id, it)

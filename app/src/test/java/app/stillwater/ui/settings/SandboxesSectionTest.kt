@@ -6,8 +6,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
 import app.stillwater.ai.sandbox.SandboxSwitch
@@ -17,6 +20,8 @@ import app.stillwater.ui.theme.StillwaterTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -80,5 +85,61 @@ class SandboxesSectionTest {
 
         compose.onNodeWithText("Work").performClick()
         compose.onNodeWithText("Your library").assertDoesNotExist()
+    }
+
+    @Test fun `sandboxes are created and renamed here, and Default can't be deleted`() {
+        show()
+        awaitText("Default")
+        compose.onNodeWithText("Delete sandbox").assertDoesNotExist()
+
+        compose.onNodeWithText("New sandbox").performClick()
+        compose.onNodeWithText("Name").performTextInput("Work")
+        compose.onNodeWithText("Create").performClick()
+        compose.waitUntil(5_000) { runBlocking { container.sandboxes.all() }.any { it.name == "Work" } }
+        awaitText("Delete sandbox")
+
+        compose.onNodeWithText("Rename").performClick()
+        compose.onNodeWithText("Name").performTextReplacement("Taxes")
+        compose.onNodeWithText("Save").performClick()
+        awaitText("Taxes")
+        compose.onNodeWithText("Work").assertDoesNotExist()
+    }
+
+    @Test fun `deleting a sandbox asks first and says what is lost`() {
+        val work = runBlocking { container.sandboxes.create("Work") }
+        runBlocking {
+            container.sandboxes.ensureDefault()
+            container.db.ai().createChat(AiChatEntity("c1", "One", null, 1, 1, sandboxId = work.id))
+            container.db.ai().createChat(AiChatEntity("c2", "Two", null, 1, 1, sandboxId = work.id))
+        }
+        show()
+        awaitText("Work")
+        compose.onNodeWithText("Work").performClick()
+        compose.onNodeWithText("Delete sandbox").performClick()
+        awaitText("Delete Work?")
+        awaitText(deleteSandboxWarning(2))
+
+        compose.onNodeWithText("Cancel").performClick()
+        assertNotNull(sandbox(work.id))
+
+        compose.onNodeWithText("Delete sandbox").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitUntil(5_000) { sandbox(work.id) == null }
+        assertNull(runBlocking { container.db.ai().getChat("c1") })
+    }
+
+    @Test fun `the delete warning names the chats and files`() {
+        assertEquals(
+            "This deletes the sandbox, its 2 chats and every file in its folder from this device. This can't be undone.",
+            deleteSandboxWarning(2),
+        )
+        assertEquals(
+            "This deletes the sandbox, its 1 chat and every file in its folder from this device. This can't be undone.",
+            deleteSandboxWarning(1),
+        )
+        assertEquals(
+            "This deletes the sandbox and every file in its folder (it has no chats) from this device. This can't be undone.",
+            deleteSandboxWarning(0),
+        )
     }
 }
