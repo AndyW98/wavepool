@@ -33,6 +33,7 @@ import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
+import app.stillwater.ui.components.SwSettingRow
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
@@ -212,11 +213,7 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
 internal fun AiToggle(
     label: String, checked: Boolean, enabled: Boolean = true, subtitle: String? = null, onChange: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.titleSmall)
-            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted) }
-        }
+    SwSettingRow(label, subtitle = subtitle) {
         Switch(checked, onChange, enabled = enabled, modifier = Modifier.semantics { contentDescription = label })
     }
 }

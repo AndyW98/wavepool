@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import app.stillwater.ui.components.SwSegmented
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -46,11 +46,7 @@ internal fun ApprovalTiers(label: String, selected: AiTier, working: Boolean, se
 
 @Composable
 private fun TierChips(selected: AiTier, working: Boolean, select: (AiTier) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        AiTier.entries.forEach { tier ->
-            FilterChip(selected = selected == tier, enabled = !working, onClick = { select(tier) }, label = { Text(tier.label()) })
-        }
-    }
+    SwSegmented(AiTier.entries, selected, select, label = { it.label() }, enabled = !working)
 }
 
 @Composable
@@ -113,14 +109,10 @@ private fun SiteRuleEditor(
                     singleLine = true, enabled = !saving, label = { Text("Site address") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BrowserCapability.entries.forEach { item ->
-                        FilterChip(
-                            selected = item == capability, onClick = { capability = item },
-                            enabled = !saving, label = { Text(item.label()) },
-                        )
-                    }
-                }
+                SwSegmented(
+                    BrowserCapability.entries, capability, { capability = it }, label = { it.label() },
+                    enabled = !saving, contentDescription = "What the assistant may do",
+                )
                 TierChips(tier, saving) { tier = it }
                 error?.let { Text(it, color = Sw.Danger, style = MaterialTheme.typography.bodySmall) }
             }

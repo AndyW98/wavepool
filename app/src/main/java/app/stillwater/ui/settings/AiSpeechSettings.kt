@@ -1,9 +1,6 @@
 package app.stillwater.ui.settings
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,6 +31,8 @@ import app.stillwater.ai.speech.voiceChoices
 import app.stillwater.ai.speech.voiceTestSample
 import app.stillwater.ui.components.ModelSetupButton
 import app.stillwater.ui.components.ProgressButton
+import app.stillwater.ui.components.SwMenuItem
+import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
 
@@ -98,15 +97,7 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
 private fun SpeechChoice(
     label: String, selected: SpeechBackend, options: List<SpeechBackend>, enabled: Boolean, onChange: (SpeechBackend) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        TextButton(enabled = enabled, onClick = { expanded = true }) { Text("$label · ${selected.label}") }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { backend ->
-                DropdownMenuItem(text = { Text(backend.label) }, onClick = { expanded = false; onChange(backend) })
-            }
-        }
-    }
+    SwSelect(options, selected, onChange, optionLabel = { it.label }, label = label, enabled = enabled)
 }
 
 /**
@@ -141,7 +132,7 @@ private fun OnDeviceSpeechNote(useCase: UseCase, action: (@Composable (ModelStat
 /** One row per voice, by its readable name. */
 @Composable
 internal fun VoiceMenuItems(choices: List<KokoroVoice>, onPick: (String) -> Unit) {
-    choices.forEach { option -> DropdownMenuItem(text = { Text(option.label) }, onClick = { onPick(option.id) }) }
+    choices.forEach { option -> SwMenuItem(option.label, onClick = { onPick(option.id) }) }
 }
 
 private enum class VoiceTest { Idle, Loading, Speaking }
@@ -181,11 +172,8 @@ internal fun OnDeviceVoicePicker(
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
 
-    Box {
-        TextButton(onClick = { expanded = true }, enabled = enabled) { Text("Voice · ${parseKokoroVoice(voice).label}") }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            VoiceMenuItems(voiceChoices(modelVoices)) { expanded = false; onSelect(it) }
-        }
+    SwSelect(parseKokoroVoice(voice).label, expanded, { expanded = it }, label = "Voice", enabled = enabled) {
+        VoiceMenuItems(voiceChoices(modelVoices)) { expanded = false; onSelect(it) }
     }
     if (ready) {
         ProgressButton(
@@ -222,13 +210,10 @@ private fun SpeechConnection(
     var expanded by remember { mutableStateOf(false) }
     val name = if (selectedId == null) "Chat connection"
         else connections.firstOrNull { it.id == selectedId }?.name ?: "Connection unavailable"
-    Box {
-        TextButton(enabled = enabled, onClick = { expanded = true }) { Text("$label · $name") }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("Use chat connection") }, onClick = { onChange(null); expanded = false })
-            connections.filter { it.providerType == AiProviderType.OPENAI_COMPATIBLE }.forEach { option ->
-                DropdownMenuItem(text = { Text(option.name) }, onClick = { onChange(option.id); expanded = false })
-            }
+    SwSelect(name, expanded, { expanded = it }, label = label, enabled = enabled) {
+        SwMenuItem("Use chat connection", selected = selectedId == null, onClick = { onChange(null); expanded = false })
+        connections.filter { it.providerType == AiProviderType.OPENAI_COMPATIBLE }.forEach { option ->
+            SwMenuItem(option.name, selected = option.id == selectedId, onClick = { onChange(option.id); expanded = false })
         }
     }
 }

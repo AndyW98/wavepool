@@ -62,6 +62,9 @@ import app.stillwater.ai.sandbox.SandboxPolicy
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.components.SwMenu
+import app.stillwater.ui.components.SwMenuItem
+import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.theme.Sw
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -189,20 +192,15 @@ private fun ChatContents(
                 IconButton(onClick = { options = true }) {
                     Icon(Icons.Rounded.MoreVert, "Assistant options", tint = Sw.TextDim)
                 }
-                DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                SwMenu(expanded = options, onDismissRequest = { options = false }) {
                     // #26: the sandbox the browser would open in; with its Network off the browser can't open.
                     val browserSandboxId = if (chat != null) chat.sandboxId else vm.lastSandboxId()
                     val browserBox = sandboxes.firstOrNull { it.id == (browserSandboxId ?: Sandboxes.DEFAULT_ID) }
                         ?: sandboxes.firstOrNull { it.id == Sandboxes.DEFAULT_ID }
                     val networkRefusal = browserBox?.let { SandboxPolicy.ownerBrowserRefusal(it.name, it.settings) }
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text("Open browser")
-                                val why = if (onOpenBrowser == null) BrowserActions.UNSUPPORTED else networkRefusal
-                                if (why != null) Text(why, style = MaterialTheme.typography.bodySmall)
-                            }
-                        },
+                    SwMenuItem(
+                        "Open browser",
+                        supporting = if (onOpenBrowser == null) BrowserActions.UNSUPPORTED else networkRefusal,
                         enabled = onOpenBrowser != null && networkRefusal == null,
                         onClick = { options = false; onOpenBrowser?.invoke(if (chat != null) chat.sandboxId else vm.lastSandboxId()) },
                     )
@@ -321,27 +319,19 @@ private fun ChatConversation(
             Column(Modifier.weight(1f)) {
                 Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 if (connections.isNotEmpty()) {
-                    Box {
-                        TextButton(enabled = !busy && !voiceActive, onClick = { picker = true }) {
-                            Text(
-                                connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    SwSelect(
+                        connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
+                        picker, { picker = it }, enabled = !busy && !voiceActive,
+                    ) {
+                        connections.forEach { choice ->
+                            val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
+                            SwMenuItem(
+                                "${choice.name} · ${choice.model}",
+                                supporting = if (allowed) null else "Not in this sandbox: on-device model only",
+                                selected = choice.id == connection?.id,
+                                enabled = allowed,
+                                onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
                             )
-                        }
-                        DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
-                            connections.forEach { choice ->
-                                val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("${choice.name} · ${choice.model}")
-                                            if (!allowed) Text("Not in this sandbox: on-device model only", style = MaterialTheme.typography.bodySmall)
-                                        }
-                                    },
-                                    enabled = allowed,
-                                    onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
-                                )
-                            }
                         }
                     }
                     if (onDeviceOnly && connection == null) {
@@ -361,16 +351,16 @@ private fun ChatConversation(
             }
             Box {
                 IconButton(enabled = !busy && !voiceActive, onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Chat options") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Rename chat") }, onClick = { menu = false; rename = true })
-                    DropdownMenuItem(text = { Text(if (chat.pinned) "Unpin chat" else "Pin chat") }, onClick = {
+                SwMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    SwMenuItem("Rename chat", onClick = { menu = false; rename = true })
+                    SwMenuItem(if (chat.pinned) "Unpin chat" else "Pin chat", onClick = {
                         menu = false
                         vm.pin(chat.id, !chat.pinned)
                     })
-                    DropdownMenuItem(text = { Text("Files in context") }, onClick = { menu = false; collection = true })
-                    DropdownMenuItem(text = { Text("Chat instructions") }, onClick = { menu = false; instructions = true })
-                    DropdownMenuItem(text = { Text("Export") }, onClick = { menu = false; export = true })
-                    DropdownMenuItem(text = { Text("Delete chat") }, onClick = { menu = false; delete = true })
+                    SwMenuItem("Files in context", onClick = { menu = false; collection = true })
+                    SwMenuItem("Chat instructions", onClick = { menu = false; instructions = true })
+                    SwMenuItem("Export", onClick = { menu = false; export = true })
+                    SwMenuItem("Delete chat", onClick = { menu = false; delete = true })
                 }
             }
         }
@@ -528,7 +518,7 @@ private fun ContextWheel(
                 strokeWidth = 3.dp,
             )
         }
-        DropdownMenu(expanded = details, onDismissRequest = { details = false }) {
+        SwMenu(expanded = details, onDismissRequest = { details = false }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val format = java.text.NumberFormat.getIntegerInstance()
                 Text("Context usage", style = MaterialTheme.typography.titleSmall)
@@ -602,12 +592,9 @@ private fun ChatMessage(
                             Icon(Icons.Rounded.MoreVert, "Message options", Modifier.size(18.dp))
                         }
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Branch in new chat") }, onClick = { menu = false; onFork() })
-                        if (onRegenerate != null) DropdownMenuItem(
-                            text = { Text("Regenerate in new chat") },
-                            onClick = { menu = false; onRegenerate() },
-                        )
+                    SwMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        SwMenuItem("Branch in new chat", onClick = { menu = false; onFork() })
+                        if (onRegenerate != null) SwMenuItem("Regenerate in new chat", onClick = { menu = false; onRegenerate() })
                     }
                 }
             }

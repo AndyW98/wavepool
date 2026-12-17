@@ -7,11 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +27,8 @@ import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ui.settings.sandboxSummary
+import app.stillwater.ui.components.SwMenuItem
+import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.theme.Sw
 
 /** The sandbox a chat belongs to: a null `sandboxId` (or one no longer listed) is Default. */
@@ -55,34 +53,19 @@ internal fun ChatSandboxBar(
     val current = chatSandbox(chat, sandboxes) ?: return
     var open by remember { mutableStateOf(false) }
     Column {
-        Box {
-            TextButton(enabled = enabled, onClick = { open = true }) {
-                Text("Sandbox: ${current.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Rounded.ExpandMore, null, Modifier.padding(start = 2.dp).size(18.dp))
+        SwSelect(current.name, open, { open = it }, label = "Sandbox", separator = ": ", enabled = enabled) {
+            sandboxes.forEach { sandbox ->
+                SwMenuItem(
+                    sandbox.name, supporting = sandboxSummary(sandbox), selected = sandbox.id == current.id,
+                    onClick = {
+                        open = false
+                        if (sandbox.id != current.id) onPick(sandbox.id)
+                    },
+                )
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                sandboxes.forEach { sandbox ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(sandbox.name)
-                                Text(sandboxSummary(sandbox), style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
-                            }
-                        },
-                        leadingIcon = {
-                            if (sandbox.id == current.id) Icon(Icons.Rounded.Check, "Current sandbox", tint = Sw.Accent)
-                            else Spacer(Modifier.size(24.dp))
-                        },
-                        onClick = {
-                            open = false
-                            if (sandbox.id != current.id) onPick(sandbox.id)
-                        },
-                    )
-                }
-                HorizontalDivider(color = Sw.Hairline)
-                DropdownMenuItem(text = { Text("New sandbox…") }, onClick = { open = false; onNew() })
-                DropdownMenuItem(text = { Text("Sandbox settings") }, onClick = { open = false; onOpenSettings() })
-            }
+            HorizontalDivider(color = Sw.Hairline)
+            SwMenuItem("New sandbox…", onClick = { open = false; onNew() })
+            SwMenuItem("Sandbox settings", onClick = { open = false; onOpenSettings() })
         }
         Text(
             sandboxSummary(current), Modifier.padding(start = 12.dp, bottom = 4.dp),
