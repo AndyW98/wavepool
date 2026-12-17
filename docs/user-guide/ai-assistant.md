@@ -328,6 +328,30 @@ shows each chat's sandbox under its title.
   many chats it has. Deleting it removes the sandbox, **all of its chats** and **every file in its
   folder** from this phone, and can't be undone. The Default sandbox can't be deleted.
 
+### Browse a sandbox's files
+
+While the AI assistant is on, the file manager lists your sandboxes under **Sandboxes**, below your
+folders and tags in the sidebar (on a phone, open **☰**; on screens without the sidebar, each sandbox
+is a chip at the end of the folder chips). Tap a sandbox to see its folder:
+
+- **Folders** come first, then files with their sizes. Tap a folder to open it; **Back** goes up one
+  level. The header shows where you are and how much of the sandbox's 256 MiB is used. Tap
+  **Refresh** to see files the assistant saved while the folder was open.
+- **Text files** (such as `.md`, `.txt`, `.csv`, `.json` or `.py`) open read-only inside Wave Pool,
+  up to their first 512 KiB. Other files (PDFs, images, videos and anything else) open in another app
+  through Android's **Open with** chooser: Wave Pool's own reader, player and image viewer only show
+  library files for now.
+- **⋮** on a file offers **Open with…** and **Share…** (the other app gets read-only access to that
+  one file) and **Delete**. On a folder it offers **Delete**, which removes the folder and everything
+  in it.
+- **Delete** always asks first and can't be undone. If the assistant is working in that sandbox at the
+  time, the delete waits until its current step has finished.
+
+Sandbox files stay separate from your library: they don't appear in **All files**, folders, search or
+on your other devices, and the assistant's library tools don't see them. Names starting with `.` are
+kept for Wave Pool's own use and aren't shown. Turning the AI assistant off hides the Sandboxes section
+and closes any sandbox you had open; the files stay where they are.
+
 ## Python workspace and plugins
 
 Set a sandbox's **Run code** to **On** or **Ask each time** (see [Sandboxes](#sandboxes)) to let
