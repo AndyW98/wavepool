@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -187,10 +188,12 @@ class BrowserActionsTest {
         assertEquals(0, page.clicks)
     }
 
-    @Test fun `downloads receive the queue hint and hidden pages cannot be driven`() = runTest {
+    @Test fun `downloads are reported as saved to the sandbox and hidden pages cannot be driven`() = runTest {
         session.start(box)
         page.state.value = page.state.value.copy(download = "https://example.com/music.zip")
-        assertTrue(tool("click").call("""{"element":1}""").contains("This link is a download: use queue_download"))
+        val result = tool("click").call("""{"element":1}""")
+        assertTrue(result, result.contains("saved in this sandbox's folder under Downloads/, not in the library"))
+        assertFalse(result, result.contains("queue_download"))
         canReveal = false
         assertTrue(tool("open").call("""{"url":"https://other.example/"}""").contains("visible"))
         assertEquals("example.com", page.currentHost())

@@ -70,7 +70,12 @@ class BrowserCall(
  * all (see [supported]): the default profile is shared with the app's other WebViews and is never used.
  * Call from the main thread.
  */
-class BrowserSession(private val profiles: WebProfiles, private val pageFactory: (profileName: String) -> BrowserPage) {
+class BrowserSession(
+    private val profiles: WebProfiles,
+    /** #27: saves a download the running page offered into its sandbox's folder (`BrowserDownloads.start`). */
+    private val onDownload: (BrowserSandbox, BrowserDownloadRequest) -> Unit = { _, _ -> },
+    private val pageFactory: (profileName: String) -> BrowserPage,
+) {
     private val _active = MutableStateFlow<BrowserPage?>(null)
     val active: StateFlow<BrowserPage?> = _active.asStateFlow()
     private val _sandbox = MutableStateFlow<BrowserSandbox?>(null)
@@ -161,6 +166,8 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
             page.onStopped = { if (_active.value === page) end() }
             page.ownerInControl = { ownerInControl.value }
             page.assistantVisible = { visible.value != null && _active.value === page }
+            // #27: only while this page runs, into the sandbox it runs in now.
+            page.onDownload = { request -> _sandbox.value?.takeIf { _active.value === page }?.let { onDownload(it, request) } }
             _sandbox.value = sandbox
             _active.value = page
         }

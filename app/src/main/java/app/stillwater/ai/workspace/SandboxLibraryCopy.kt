@@ -143,7 +143,7 @@ internal class SandboxLibraryCopy(
         }
 
         /** Shortens [name]'s base until "base (999).ext" fits [SandboxLimits.MAX_NAME_BYTES]. */
-        private fun fitName(name: String): String {
+        internal fun fitName(name: String): String {
             val dot = name.lastIndexOf('.').takeIf { it > 0 }
             var base = dot?.let { name.substring(0, it) } ?: name
             val ext = dot?.let { name.substring(it) }.orEmpty()

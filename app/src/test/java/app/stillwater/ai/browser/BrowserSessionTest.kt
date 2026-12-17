@@ -44,6 +44,7 @@ class BrowserSessionTest {
         override fun destroy() { destroyed = true }
         val ownerOpened = mutableListOf<String>()
         override fun ownerOpen(url: String) { if (ownerInControl()) ownerOpened += url }
+        override var onDownload: (BrowserDownloadRequest) -> Unit = {}
     }
 
     private val pages = mutableListOf<FakePage>()
@@ -264,5 +265,21 @@ class BrowserSessionTest {
         assertNull(session.sandbox.value)
         assertTrue(pages.single().destroyed)
         assertFalse(session.networkApproved(work, "example.com"))
+    }
+
+    @Test fun `a download the page offers goes to the sandbox the page runs in, and only while it runs`() {
+        val downloads = mutableListOf<Pair<BrowserSandbox, String>>()
+        val session = BrowserSession(FakeProfiles(), onDownload = { box, request -> downloads += box to request.url }) {
+            FakePage(it).also(pages::add)
+        }
+        session.start(work)
+        val workPage = pages.single()
+        workPage.onDownload(BrowserDownloadRequest("https://example.com/a.pdf"))
+        assertEquals(listOf(work to "https://example.com/a.pdf"), downloads)
+
+        session.start(default) // Work's page ends
+        workPage.onDownload(BrowserDownloadRequest("https://example.com/late.pdf"))
+        pages.last().onDownload(BrowserDownloadRequest("https://example.com/b.pdf"))
+        assertEquals(listOf(work to "https://example.com/a.pdf", default to "https://example.com/b.pdf"), downloads)
     }
 }

@@ -139,7 +139,7 @@ internal class BrowserActions(
 
     private fun PageState.result(): BrowserResult = BrowserResult(when {
         notice != null -> notice
-        download != null -> "This link is a download: use queue_download\n$download"
+        download != null -> DOWNLOAD_SAVED
         challenge -> PageModel.ROBOT_CHECK
         !ready -> PageModel.PAGE_CHANGED
         else -> listOf(title, url, PageModel.formatElements(elements)).filter(String::isNotBlank).joinToString("\n")
@@ -168,6 +168,11 @@ internal class BrowserActions(
 
     companion object {
         const val OWNER_DRIVING = "The owner is using the browser."
+
+        /** #27: what a page that turned out to be a download returns: the file goes to the sandbox, not the library. */
+        const val DOWNLOAD_SAVED = "This link is a download. It is being saved in this sandbox's folder under " +
+            "${BrowserDownloads.FOLDER}/, not in the library: list_sandbox_files shows it once it is saved, and " +
+            "copy_sandbox_file_to_library adds it to the library."
         const val UNSUPPORTED = "Browser use needs a newer Android System WebView"
         const val NO_SANDBOX = "The browser runs only for a chat in a sandbox."
         const val NETWORK_OFF = "Network access is off in this sandbox, so the browser can't be used."
