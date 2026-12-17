@@ -319,14 +319,14 @@ own are in the **Default** sandbox.
 
 ### Each sandbox has its own browser
 
-Each sandbox's browser keeps its own cookies, sign-ins and other site data, separate from every
+Each sandbox's browser has its own cookies, sign-ins and other site data, separate from every
 other sandbox and from the Python sandbox. If you sign in to a site in one sandbox, chats in
 another sandbox aren't signed in there, and they never see a page opened for another sandbox.
 Only one page is open at a time: when a chat in another sandbox opens a page, the page you had
 closes first (never while you're in control after **Take over**).
 
-**End browser session** under **Browser options** closes the page; the sandbox keeps its sign-ins
-for next time. The session also ends when you turn the assistant off or leave the library, player
+**End browser session** under **Browser options** closes the page and clears its
+sign-ins and site data, so the next session starts clean. The session also ends when you turn the assistant off or leave the library, player
 and reader, for example to open Settings. Deleting a sandbox deletes its browser data and site
 exceptions, and **Delete all AI data** deletes every sandbox's browser data. Page text returned to the model stays in the chat
 history. A connection with **Can see images** can receive a screenshot, and the saved chat
@@ -347,7 +347,7 @@ the AI assistant is on). Tap a sandbox to open its settings.
 | **Network** | Off / Ask each time / On | Whether Python in the sandbox can reach the internet. **Ask each time** asks you before each request it makes. |
 | **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library: add links to the download queue, and create notes and rename, move, tag or delete files (see [Change your library](#change-your-library)). |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
-| **Browser** | Off / On | Whether the assistant can open web pages in its own browser. Each sandbox's browser keeps its own sign-ins, and its **Site exceptions** are listed underneath. |
+| **Browser** | Off / On | Whether the assistant can open web pages in its own browser. Each sandbox's browser has its own sign-ins for the session, and its **Site exceptions** are listed underneath. |
 | **On-device model only** | Off / On | Whether chats in the sandbox use only the model on this phone, so nothing in them is sent to a cloud model. See [On-device model only](#on-device-model-only). |
 
 New sandboxes start with everything off (including **On-device model only**). The **Default** sandbox, which holds your existing chats, starts

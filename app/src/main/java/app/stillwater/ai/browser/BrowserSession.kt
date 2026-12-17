@@ -56,8 +56,9 @@ class BrowserCall(val sandbox: BrowserSandbox) : AbstractCoroutineContextElement
 
 /**
  * The assistant's browser: at most one page at a time, in the WebView profile of the sandbox it was started for
- * ([BrowserSandbox.profile]). Starting the browser for another sandbox ends the running page first; the
- * profiles stay, so each sandbox keeps its own sign-ins. Without multi-profile support there is no browser at
+ * ([BrowserSandbox.profile]). Starting the browser for another sandbox ends the running page first. A
+ * session starts clean: its profile is deleted when the page ends, so sign-ins never outlast a session or
+ * cross sandboxes. Without multi-profile support there is no browser at
  * all (see [supported]): the default profile is shared with the app's other WebViews and is never used.
  * Call from the main thread.
  */
@@ -139,16 +140,18 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         return page
     }
 
-    /** Ends the running page. Its sandbox's profile (and sign-ins) stay until the sandbox is deleted. */
+    /** Ends the running page and deletes its profile, so the next session in that sandbox starts clean. */
     fun end() {
         hide()
         val page = _active.value
+        val profile = _sandbox.value?.profile
         _active.value = null
         _sandbox.value = null
         ownerInControl.value = false
         try {
             page?.destroy()
         } finally {
+            if (profile != null && profiles.supported()) delete(profile)
             retryDeletes()
         }
     }

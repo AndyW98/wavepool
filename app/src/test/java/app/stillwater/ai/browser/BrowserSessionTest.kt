@@ -13,12 +13,15 @@ import org.junit.Test
 class BrowserSessionTest {
     private class FakeProfiles(var isSupported: Boolean = true, vararg existing: String) : WebProfiles {
         val profiles = existing.toMutableList()
+        /** Every successful create and delete, in order. */
+        val log = mutableListOf<String>()
         override fun supported() = isSupported
-        override fun create(name: String) { profiles += name }
+        override fun create(name: String) { profiles += name; log += "create $name" }
         var failDelete = false
         override fun delete(name: String) {
             check(!failDelete) { "Profile still shutting down" }
             profiles -= name
+            log += "delete $name"
         }
         override fun names() = profiles.toList()
     }
@@ -48,7 +51,7 @@ class BrowserSessionTest {
     private val default = BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 5))
     private val work = BrowserSandbox("work-id", "Work", BrowserSandbox.profileName("work-id", 7))
 
-    @Test fun `a page runs in its sandbox's profile, which outlives the page`() {
+    @Test fun `a page runs in its sandbox's profile, which is deleted when the page ends`() {
         val profiles = FakeProfiles()
         val session = session(profiles)
         val page = session.start(work)!!
@@ -64,13 +67,17 @@ class BrowserSessionTest {
         session.ownerInControl.value = true
         session.end()
         assertTrue(pages.single().destroyed)
-        assertEquals("sign-ins stay with the sandbox", listOf("sandbox-work-id-7"), profiles.profiles)
+        assertEquals("sign-ins end with the session", emptyList<String>(), profiles.profiles)
         assertNull(session.active.value)
         assertNull(session.sandbox.value)
         assertFalse(session.ownerInControl.value)
 
         session.start(work)
-        assertEquals("the next page uses the same profile", "sandbox-work-id-7", pages.last().profile)
+        assertEquals("the next page runs in the sandbox's profile again", "sandbox-work-id-7", pages.last().profile)
+        assertEquals(
+            "made afresh after the old one was deleted",
+            listOf("create sandbox-work-id-7", "delete sandbox-work-id-7", "create sandbox-work-id-7"), profiles.log,
+        )
     }
 
     @Test fun `profiles are keyed by sandbox id and creation time`() {
@@ -78,7 +85,7 @@ class BrowserSessionTest {
         assertTrue(BrowserSandbox.profileName("default", 5) != BrowserSandbox.profileName("default", 6))
     }
 
-    @Test fun `another sandbox never gets the running page`() {
+    @Test fun `another sandbox never gets the running page or its profile`() {
         val profiles = FakeProfiles()
         val session = session(profiles)
         val workPage = session.start(work)!!
@@ -91,7 +98,11 @@ class BrowserSessionTest {
         assertEquals("sandbox-default-5", pages.last().profile)
         assertNull(session.activeFor("work-id"))
         assertSame(defaultPage, session.activeFor("default"))
-        assertEquals(listOf("sandbox-work-id-7", "sandbox-default-5"), profiles.profiles)
+        assertEquals("the ended page's profile is gone", listOf("sandbox-default-5"), profiles.profiles)
+        assertEquals(
+            "the work profile is deleted before the default one is made",
+            listOf("create sandbox-work-id-7", "delete sandbox-work-id-7", "create sandbox-default-5"), profiles.log,
+        )
     }
 
     @Test fun `forgetting a sandbox ends its page and deletes only its profile`() {
@@ -100,11 +111,40 @@ class BrowserSessionTest {
         session.start(default)
         session.forget("work-id")
         assertEquals("another sandbox's page keeps running", default, session.sandbox.value)
+        assertFalse(pages.single().destroyed)
+        assertEquals(
+            "only the forgotten sandbox's profiles go", listOf("sandbox-work-idx-1", "other", "sandbox-default-5"), profiles.profiles,
+        )
         session.start(work)
+        assertTrue("the default page ended, and its profile with it", pages.first().destroyed)
+        assertEquals(listOf("sandbox-work-idx-1", "other", "sandbox-work-id-7"), profiles.profiles)
         session.forget("work-id")
         assertNull(session.active.value)
         assertTrue(pages.last().destroyed)
-        assertEquals(listOf("sandbox-work-idx-1", "other", "sandbox-default-5"), profiles.profiles)
+        assertEquals(listOf("sandbox-work-idx-1", "other"), profiles.profiles)
+    }
+
+    @Test fun `a profile that can't be deleted when its page ends is deleted later`() {
+        val profiles = FakeProfiles()
+        val session = session(profiles)
+        session.start(work)
+        profiles.failDelete = true
+        session.end()
+        assertEquals("still in use: kept for now", listOf("sandbox-work-id-7"), profiles.profiles)
+        profiles.failDelete = false
+        session.start(work)
+        assertEquals(
+            "deleted before the sandbox's next session, which starts clean",
+            listOf("create sandbox-work-id-7", "delete sandbox-work-id-7", "create sandbox-work-id-7"), profiles.log,
+        )
+
+        profiles.failDelete = true
+        session.start(default)
+        assertEquals("sandbox-default-5", pages.last().profile)
+        assertEquals(listOf("sandbox-work-id-7", "sandbox-default-5"), profiles.profiles)
+        profiles.failDelete = false
+        session.end()
+        assertEquals("the next end retries it too", emptyList<String>(), profiles.profiles)
     }
 
     @Test fun `a profile still in use is deleted later`() {
@@ -154,14 +194,14 @@ class BrowserSessionTest {
         assertEquals("That element is gone — call browser_elements again", StaleElementException().message)
     }
 
-    @Test fun `a page that stops ends its session`() {
+    @Test fun `a page that stops ends its session and deletes its profile`() {
         val profiles = FakeProfiles()
         val session = session(profiles)
         session.start(default)
         pages.single().onStopped()
         assertNull(session.active.value)
         assertTrue(pages.single().destroyed)
-        assertEquals(listOf("sandbox-default-5"), profiles.profiles)
+        assertEquals(emptyList<String>(), profiles.profiles)
     }
 
     @Test fun `the page always sees whether the owner has taken over`() {

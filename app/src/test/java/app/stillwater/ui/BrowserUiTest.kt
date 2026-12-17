@@ -2,11 +2,16 @@ package app.stillwater.ui
 
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
 import app.stillwater.ai.agent.Decision
@@ -53,16 +58,22 @@ class BrowserUiTest {
             container.aiSettings.setBrowserHomePage("en.wikipedia.org")
         }
         compose.onNodeWithText("Files").assertIsSelected()
-        compose.onNodeWithText("Browser").performClick()
-        compose.onNodeWithText("Browser").assertIsSelected()
+        compose.onNodeWithText("Browser").performSemanticsAction(SemanticsActions.OnClick)
+        // Opening looks up (and on first use creates) the sandbox in Room, off the main thread: wait for it.
+        awaitSelected("Browser")
         compose.runOnIdle {
             assertEquals(listOf("https://en.wikipedia.org/"), fixture.page.ownerOpened)
             assertTrue(fixture.session.ownerInControl.value)
+            assertEquals(1, fixture.profiles.size)
         }
-        compose.onNodeWithContentDescription("Browser options").performClick()
-        compose.onNodeWithText("End browser session").performClick()
-        compose.onNodeWithText("Files").assertIsSelected()
-        compose.runOnIdle { assertTrue(fixture.page.destroyed) }
+        compose.onNodeWithContentDescription("Browser options").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("End browser session").performSemanticsAction(SemanticsActions.OnClick)
+        awaitSelected("Files")
+        compose.runOnIdle {
+            assertTrue(fixture.page.destroyed)
+            assertTrue("ending the session deletes its profile", fixture.profiles.isEmpty())
+            assertEquals(1, fixture.deleted.size)
+        }
         compose.runOnIdle { container.aiSettings.setBrowserHomePage("") }
     }
 
@@ -86,7 +97,8 @@ class BrowserUiTest {
         compose.runOnIdle { locked.value = true }
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(fixture.profiles.isNotEmpty())
+            assertTrue("locking hides the browser but keeps the session", fixture.profiles.isNotEmpty())
+            assertTrue(fixture.deleted.isEmpty())
             locked.value = false
         }
         compose.onNodeWithText("Browser").assertIsSelected()
@@ -112,8 +124,10 @@ class BrowserUiTest {
         compose.runOnIdle { container.aiSettings.setEnabled(false) }
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.runOnIdle {
-            assertEquals("the sandbox keeps its browser profile (#25)", 1, fixture.profiles.size)
-            assertTrue(fixture.profiles.single().startsWith("sandbox-default-"))
+            assertTrue("the session's profile is deleted when it ends", fixture.profiles.isEmpty())
+            assertEquals(1, fixture.created.size)
+            assertTrue("the session ran in its sandbox's profile (#25)", fixture.created.single().startsWith("sandbox-default-"))
+            assertEquals(fixture.created, fixture.deleted)
             assertTrue(fixture.page.destroyed)
             assertFalse(fixture.session.ownerInControl.value)
         }
@@ -132,6 +146,14 @@ class BrowserUiTest {
         compose.onNodeWithText("Browser").assertIsSelected()
         compose.onNodeWithText("Open chat").assertExists()
         compose.onNodeWithContentDescription("Close assistant").assertDoesNotExist()
+    }
+
+    private fun awaitSelected(text: String) {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText(text).fetchSemanticsNodes()
+                .any { it.config.getOrNull(SemanticsProperties.Selected) == true }
+        }
+        compose.onNodeWithText(text).assertIsSelected()
     }
 
     @Test fun `the owner address bar accepts addresses and encodes search text`() {
@@ -163,11 +185,13 @@ class BrowserUiTest {
 
 internal class BrowserFixture {
     val profiles = mutableListOf<String>()
+    val created = mutableListOf<String>()
+    val deleted = mutableListOf<String>()
     val page = FakePage()
     val session = BrowserSession(object : WebProfiles {
         override fun supported() = true
-        override fun create(name: String) { profiles += name }
-        override fun delete(name: String) { profiles -= name }
+        override fun create(name: String) { profiles += name; created += name }
+        override fun delete(name: String) { profiles -= name; deleted += name }
         override fun names() = profiles.toList()
     }) { page }
 
