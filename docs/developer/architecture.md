@@ -529,8 +529,9 @@ It is not a view onto the library: library access is one of its settings
     is refused. Approval tiers (allow / ask / never) still apply on top.
 - **Activity log** (#20). `ai_sandbox_activity` (`SandboxActivityEntity`, `SandboxActivityDao`, schema v22) holds one
   row per thing done in a sandbox: `sandboxId` (foreign key to `ai_sandboxes`, `ON DELETE CASCADE`), `at`, `actor`
-  (`ASSISTANT`/`OWNER`), `kind` (`TOOL`, `NETWORK`, `PYTHON_RUN`, `FILE`), `chatId` (not a foreign key, so the log
-  outlives a chat; null for the owner), `action` (tool id, HTTP method, `python`, or `delete`/`copy_to_library`/
+  (`ASSISTANT`/`OWNER`), `kind` (`TOOL`, `NETWORK`, `PYTHON_RUN`, `FILE`, `DOWNLOAD` for #27 browser downloads; stored
+  as text, so no schema change), `chatId` (not a foreign key, so the log
+  outlives a chat; null for the owner), `action` (tool id, HTTP method, `python`, `browser_download`, or `delete`/`copy_to_library`/
   `copy_to_sandbox`), `summary`, `outcome` (`DONE`, `REFUSED` by the sandbox, `DENIED` by the owner, `FAILED`),
   `result`, and `durationMs`/`filesChanged` for Python runs. Indexed on `(sandboxId, at)`.
     - **One recording point for tool calls.** `AiAgent.runAction`/`runBrowser` wrap the call and pass a
@@ -645,7 +646,7 @@ only in their sandbox; "Always allow on this site" writes one for the chat's san
 foreign key (Default's row is created lazily), so `SandboxDao.delete` deletes them in the same
 transaction. Capability tiers (`ai_approvals`) stay global. A parent Never rule overrides subdomain allowances. Main-frame cross-host
 navigation is gated during assistant control. Form POSTs require Take over, so the owner can
-submit them directly. Download links use the separately approved `queue_download` action.
+submit them directly. Download links are saved in the sandbox (see **Browser downloads (#27)**).
 
 **Browser and Network (#26).** Every `BrowserAction` needs `BROWSER` and `NETWORK`, so with Network Off the
 `browser_*` tools aren't offered and a forced call gets the policy's refusal. The owner can't open the browser
@@ -666,6 +667,32 @@ sandbox's Network again from the `BrowserCall` (`BrowserCall.network`): Off is N
 told to request the host with `browser_open`) for a host neither approved in the session nor always allowed,
 On is the Browse tier as before. Owner navigation after Take over isn't gated, as before. A host the owner
 visited and then handed back still asks before the assistant's first call on it.
+
+**Browser downloads (#27).** A download never enters the library on its own. `WebViewBrowserPage`'s
+`DownloadListener` builds a `BrowserDownloadRequest` (URL, user agent, Content-Disposition, MIME type, whether the
+owner was in control, the page's allowed host, and a cookie lookup on the sandbox's profile `CookieManager`) and
+calls `BrowserPage.onDownload`; `BrowserSession.start` routes it, only while that page runs, to
+`AppContainer.browserDownloads.start(sandbox, request)`. `BrowserDownloads`:
+
+- refuses it when the sandbox's Network is Off (read again before every request);
+- fetches it with the `DownloadFetcher` port (`OkHttpDownloadFetcher`: GET with the page's user agent; redirects
+  followed by hand, at most 5, never HTTPS → HTTP, each hop's host checked before it is requested and sent only
+  its own cookies) into a temporary file in `cacheDir/browser-downloads/`, at most the sandbox quota. The owner's
+  downloads aren't gated; an assistant download may fetch from the page's host, and from another host only if
+  `BrowserActions.gate` says Allow;
+- names the file with `BrowserDownloads.fileName` (Content-Disposition `filename*` then `filename`, else the URL's
+  last segment, else `download`; only the last segment is kept, reserved and control characters dropped, no
+  leading `.`, the MIME type's extension added when there is none, fitted with `SandboxLibraryCopy.fitName`);
+- moves it in with `SandboxFiles.copyIn("Downloads", …)` under the sandbox's `SandboxLocks` lock (the fetch itself
+  runs without the lock), so the quota applies and a taken name becomes "name (2).ext";
+- records a `SandboxActivity.BrowserDownload` (kind `DOWNLOAD`, action `browser_download`, actor `OWNER` or
+  `ASSISTANT`, the URL as host and path) and emits `BrowserDownloadEvent`s. `AppShell` shows them as snackbars;
+  **Show** on a saved one opens `Screen.Sandbox(id, "Downloads")`, where **Copy to library** is. At most two
+  downloads run at once. The assistant's tool result for a download says it is being saved under `Downloads/`
+  (`BrowserActions.DOWNLOAD_SAVED`); it can add it to the library with `copy_sandbox_file_to_library`.
+
+Tests: `BrowserDownloadsTest` (fake fetcher), `OkHttpDownloadFetcherTest` (MockWebServer),
+`BrowserSessionTest`. The WebView listener, real cookies and a device download need checking on a device.
 
 Browser tool responses label page content as untrusted. The transcript stores tool text and a
 screenshot marker. Image bytes stay in the live model request.

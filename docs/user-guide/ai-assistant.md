@@ -305,8 +305,24 @@ Use **Open chat** to return to the conversation or respond to an approval reques
 
 Use **Take over** whenever you want to browse yourself. You handle sign-ins, payments, file
 uploads, form POSTs, and robot checks in this mode. **Hand back** returns control to the
-assistant and restores its site checks. If a page offers a download, ask the assistant to add
-the link to **Downloads** for approval.
+assistant and restores its site checks.
+
+### Browser downloads
+
+A file the browser downloads, whether you tapped the link after **Take over** or the assistant clicked
+it, goes into the browser's sandbox folder, in a **Downloads** folder there, and not into your library.
+A snackbar says *Downloading … to <sandbox> › Downloads*, then where it was saved. Tap **Show** to open
+that folder in the file manager ([Browse a sandbox's files](#browse-a-sandboxs-files)), where **⋮ → Copy
+to library** adds it to your library. The assistant can add it with its copy tool too, if the sandbox
+allows that (see [Copy between a sandbox and your library](#copy-between-a-sandbox-and-your-library)).
+
+- A file never replaces another: a name that's taken gets a number, such as `report (2).pdf`. Names
+  the site sends are cleaned up, so a download can't land outside the folder or be hidden.
+- Downloads count towards the sandbox's 256 MiB. One that doesn't fit isn't saved.
+- The sandbox's **Network** applies: with it **Off** the browser doesn't open, so nothing is downloaded.
+  If a download the assistant started moves to another site (a redirect), the assistant must be
+  allowed to go to that site; one you start after **Take over** isn't asked about.
+- Each download, saved or not, is in the sandbox's [activity log](#sandbox-activity).
 
 In **Settings → AI → Approvals**, **Browse** starts at **Allow**, and **Interact** starts at
 **Ask every time**. Browse covers opening, reading, scrolling, and taking a screenshot.
@@ -486,8 +502,8 @@ and what you deleted or copied by hand. Open it with **Activity** in the sandbox
 manager. The newest entries are at the top, grouped by day. Each entry shows:
 
 - the time, who did it (**Assistant** or **You**) and what: a tool, a Python run (with how long it took
-  and how many files it changed), a network request from Python (its method, site and path), or your
-  delete or copy;
+  and how many files it changed), a network request from Python (its method, site and path), a
+  [browser download](#browser-downloads) (its site and path, and where it was saved), or your delete or copy;
 - a short summary of what it was given, such as the file's path;
 - how it ended: **Done**, **Refused by sandbox** (the sandbox's settings don't allow it), **Denied by
   you** (you said no, or set it to **Never**) or **Failed**, with a short result line.
