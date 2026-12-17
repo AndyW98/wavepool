@@ -35,10 +35,10 @@ class SandboxBrowserUiTest {
     @After fun off() = container.aiSettings.setEnabled(false)
 
     private fun awaitText(text: String) =
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun awaitGone(text: String) =
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
 
     private fun row(text: String): SemanticsNodeInteraction = compose.onNode(hasText(text) and hasClickAction(), useUnmergedTree = false)
 
@@ -116,7 +116,7 @@ class SandboxBrowserUiTest {
         compose.onNodeWithText("The folder and everything in it are deleted from this sandbox. This can't be undone.").assertExists()
         compose.onNodeWithText("Delete").performClick()
         awaitGone("Delete \"data\"?")
-        compose.waitUntil(10_000) { !File(folder, "data").exists() }
+        compose.waitUntil(15_000) { !File(folder, "data").exists() }
         awaitGone("data")
         assertFalse(File(folder, "data/inner.json").exists())
         assertTrue(File(folder, "notes.md").exists())

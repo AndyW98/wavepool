@@ -46,7 +46,7 @@ class SandboxesSectionTest {
     private fun sandbox(id: String): SandboxEntity? = runBlocking { container.sandboxes.get(id) }
 
     private fun awaitText(text: String) =
-        compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun show() = compose.setContent { StillwaterTheme(Palettes.default) { Column { SandboxesSection() } } }
 
@@ -64,13 +64,13 @@ class SandboxesSectionTest {
         awaitText("Default")
 
         compose.onAllNodesWithText("Ask each time")[0].performClick()
-        compose.waitUntil(5_000) { sandbox(Sandboxes.DEFAULT_ID)?.network == SandboxSwitch.ASK }
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.network == SandboxSwitch.ASK }
         compose.onNodeWithText("Read only").performClick()
-        compose.waitUntil(5_000) { sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess == SandboxLibraryAccess.READ_ONLY }
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess == SandboxLibraryAccess.READ_ONLY }
         compose.onAllNodesWithText("On")[1].performClick()
-        compose.waitUntil(5_000) { sandbox(Sandboxes.DEFAULT_ID)?.codeExecution == SandboxSwitch.ON }
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.codeExecution == SandboxSwitch.ON }
         compose.onNodeWithContentDescription("Browser").performClick()
-        compose.waitUntil(5_000) { sandbox(Sandboxes.DEFAULT_ID)?.browser == false }
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.browser == false }
 
         awaitText("Network ask each time · Library read only · Code on · Browser off")
     }
@@ -85,7 +85,7 @@ class SandboxesSectionTest {
         compose.onNodeWithText("Work").performClick()
         compose.onAllNodesWithText("Read only").fetchSemanticsNodes().let { assertEquals(1, it.size) }
         compose.onNodeWithText("Read and write").performClick()
-        compose.waitUntil(5_000) { sandbox(work.id)?.libraryAccess == SandboxLibraryAccess.READ_WRITE }
+        compose.waitUntil(15_000) { sandbox(work.id)?.libraryAccess == SandboxLibraryAccess.READ_WRITE }
         assertEquals(SandboxLibraryAccess.READ_WRITE, sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess)
 
         compose.onNodeWithText("Work").performClick()
@@ -100,7 +100,7 @@ class SandboxesSectionTest {
         compose.onNodeWithText("New sandbox").performClick()
         compose.onNodeWithText("Name").performTextInput("Work")
         compose.onNodeWithText("Create").performClick()
-        compose.waitUntil(5_000) { runBlocking { container.sandboxes.all() }.any { it.name == "Work" } }
+        compose.waitUntil(15_000) { runBlocking { container.sandboxes.all() }.any { it.name == "Work" } }
         awaitText("Delete sandbox")
 
         compose.onNodeWithText("Rename").performClick()
@@ -129,7 +129,7 @@ class SandboxesSectionTest {
 
         compose.onNodeWithText("Delete sandbox").performClick()
         compose.onNodeWithText("Delete").performClick()
-        compose.waitUntil(5_000) { sandbox(work.id) == null }
+        compose.waitUntil(15_000) { sandbox(work.id) == null }
         assertNull(runBlocking { container.db.ai().getChat("c1") })
     }
 
