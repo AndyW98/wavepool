@@ -13,6 +13,7 @@ import app.stillwater.ai.browser.StaleElementException
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.provider.AiEvent
+import app.stillwater.ai.provider.ContextCut
 import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
@@ -39,6 +40,8 @@ enum class Decision { ALLOW_ONCE, ALWAYS_ALLOW, DENY }
 sealed interface AgentEvent {
     data class Text(val delta: String) : AgentEvent
     data class Context(val images: Int, val tools: Int, val reportedTokens: Long? = null) : AgentEvent
+    /** This round's request was cut to fit the model's context (on-device chat, #23). */
+    data class ContextFitted(val cut: ContextCut) : AgentEvent
     data class ActionStarted(val id: String) : AgentEvent
     data class ActionResult(val id: String, val text: String) : AgentEvent
     data class NeedsApproval(val approval: PendingApproval) : AgentEvent
@@ -109,6 +112,7 @@ class AiAgent(
                     }
                     is AiEvent.ToolCalls -> calls = event.calls
                     is AiEvent.InputUsage -> emit(context.copy(reportedTokens = event.tokens))
+                    is AiEvent.Fitted -> emit(AgentEvent.ContextFitted(event.cut))
                     is AiEvent.Failed -> failure = event.message
                     AiEvent.Done -> Unit
                 }

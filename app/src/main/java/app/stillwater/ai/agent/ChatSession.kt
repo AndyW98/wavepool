@@ -7,6 +7,7 @@ import app.stillwater.ai.data.AiDao
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiMessage
+import app.stillwater.ai.provider.ContextCut
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.provider.AiToolCall
 import app.stillwater.ai.sandbox.SandboxActivity
@@ -76,6 +77,10 @@ class ChatSession(
     val messages = dao.observeMessages(chatId)
     private val _pendingApproval = MutableStateFlow<PendingApproval?>(null)
     val pendingApproval = _pendingApproval.asStateFlow()
+    private val _contextCut = MutableStateFlow<ContextCut?>(null)
+
+    /** What the latest request left out or shortened to fit the model's context (#23); null when nothing was cut. */
+    val contextCut = _contextCut.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -158,6 +163,7 @@ class ChatSession(
                 return
             }
             dao.stopDrafts(chatId, STREAMING)
+            _contextCut.value = null
             val stored = messages.first()
             val retrying = stored.any { it.id == turn.userId }
             val at = maxOf(System.currentTimeMillis(), stored.lastOrNull()?.createdAt ?: 0L)
@@ -206,7 +212,12 @@ class ChatSession(
                         draft = next
                     }
                     is AgentEvent.Failed -> _error.value = event.message
-                    is AgentEvent.Context -> _requestContext.value = RequestContext(connection.id, connection.model, event)
+                    is AgentEvent.Context -> {
+                        _requestContext.value = RequestContext(connection.id, connection.model, event)
+                        // Each round's request is fitted again: show what the latest one cut, if anything.
+                        _contextCut.value = null
+                    }
+                    is AgentEvent.ContextFitted -> _contextCut.value = event.cut
                     AgentEvent.Done -> completed = true
                     is AgentEvent.ActionStarted, is AgentEvent.ActionResult, is AgentEvent.NeedsApproval -> Unit
                 }
