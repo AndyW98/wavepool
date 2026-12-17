@@ -42,8 +42,11 @@ data class AiConnectionEntity(
 
 @Entity(
     tableName = "ai_chats",
-    foreignKeys = [ForeignKey(AiConnectionEntity::class, ["id"], ["connectionId"], onDelete = ForeignKey.SET_NULL)],
-    indices = [Index("connectionId")],
+    foreignKeys = [
+        ForeignKey(AiConnectionEntity::class, ["id"], ["connectionId"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(app.stillwater.ai.sandbox.SandboxEntity::class, ["id"], ["sandboxId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("connectionId"), Index("sandboxId")],
 )
 data class AiChatEntity(
     @PrimaryKey val id: String,
@@ -55,6 +58,8 @@ data class AiChatEntity(
     val systemPrompt: String? = null,
     @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
     val collectionJson: String? = null,
+    /** The sandbox this chat belongs to; null means the Default sandbox. Deleting a sandbox deletes its chats. */
+    val sandboxId: String? = null,
 )
 
 @Entity(

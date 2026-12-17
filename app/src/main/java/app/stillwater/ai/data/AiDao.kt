@@ -173,9 +173,11 @@ interface AiDao {
     @Query("DELETE FROM ai_connections") suspend fun deleteAllConnections()
     @Query("DELETE FROM ai_approvals") suspend fun deleteAllApprovals()
     @Query("DELETE FROM ai_site_rules") suspend fun deleteAllSiteRules()
+    @Query("DELETE FROM ai_sandboxes") suspend fun deleteAllSandboxes()
 
     @Transaction
     suspend fun wipeAll() {
         deleteAllMessages(); deleteAllChats(); deleteAllConnections(); deleteAllApprovals(); deleteAllSiteRules()
+        deleteAllSandboxes() // after the chats that reference them; Default is recreated on next use
     }
 }

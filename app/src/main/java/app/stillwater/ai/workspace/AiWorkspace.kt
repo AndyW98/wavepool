@@ -1,6 +1,5 @@
 package app.stillwater.ai.workspace
 
-import android.content.Context
 import app.stillwater.ai.actions.AiAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -8,18 +7,44 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 
-internal class AiWorkspace(context: Context, private val runner: PythonRunner) {
-    private val prefs = context.getSharedPreferences("assistant_workspace", Context.MODE_PRIVATE)
+/**
+ * The assistant's small text workspace, kept as real files in the current sandbox's folder
+ * ([folder], today always the Default sandbox). It still accepts at most 16 small UTF-8 text files
+ * with flat names; anything else in the folder is ignored.
+ */
+internal class AiWorkspace(private val folder: suspend () -> File, private val runner: PythonRunner) {
     private val lock = Mutex()
 
-    fun clear() { prefs.edit().clear().apply() }
+    private suspend fun files(): Map<String, String> = withContext(Dispatchers.IO) {
+        folder().listFiles().orEmpty()
+            .filter { it.isFile && validWorkspaceName(it.name) }
+            .sortedBy { it.name }
+            .take(MAX_FILES)
+            .associate { it.name to it.readText() }
+    }
 
-    private fun files(): Map<String, String> =
-        prefs.getString("files", null)?.let { Json.decodeFromString(it) } ?: emptyMap()
-
-    private suspend fun save(files: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
-        validWorkspace(files) && prefs.edit().putString("files", Json.encodeToString(files)).commit()
+    /**
+     * Writes [files] (each via a temp file) and deletes the names in [previous] that are no longer present.
+     * Files the workspace didn't read are never deleted.
+     */
+    private suspend fun save(files: Map<String, String>, previous: Set<String>): Boolean = withContext(Dispatchers.IO) {
+        if (!validWorkspace(files)) return@withContext false
+        val dir = folder().apply { mkdirs() }
+        try {
+            for ((name, text) in files) {
+                val target = File(dir, name)
+                if (target.isFile && target.readText() == text) continue
+                val temp = File(dir, ".$name.tmp")
+                temp.writeText(text)
+                if (!temp.renameTo(target)) { temp.delete(); return@withContext false }
+            }
+            (previous - files.keys).forEach { File(dir, it).delete() }
+            true
+        } catch (_: java.io.IOException) {
+            false
+        }
     }
 
     private suspend fun run(code: String, files: Map<String, String>): String {
@@ -36,7 +61,7 @@ internal class AiWorkspace(context: Context, private val runner: PythonRunner) {
             append(it.take(MAX_FILE_BYTES))
         } }
         val updated = result.files ?: return "Python did not return workspace files."
-        if (!save(updated)) return "The workspace could not save the output. It accepts up to 16 small UTF-8 text files."
+        if (!save(updated, files.keys)) return "The workspace could not save the output. It accepts up to 16 small UTF-8 text files."
         return result.output.take(MAX_FILE_BYTES).ifBlank { "Python finished." }
     }
 
@@ -59,7 +84,8 @@ internal class AiWorkspace(context: Context, private val runner: PythonRunner) {
             val (name, text) = Json.decodeFromString<TextFile>(args)
             require(validWorkspaceName(name))
             lock.withLock {
-                if (save(files() + (name to text))) "Saved $name."
+                val current = files()
+                if (save(current + (name to text), current.keys)) "Saved $name."
                 else "The workspace could not save this file. It accepts up to 16 small UTF-8 text files."
             }
         },
@@ -89,9 +115,10 @@ private fun action(actionId: String, label: String, schema: String, execute: sus
     }
 
 private const val MAX_FILE_BYTES = 16 * 1024
+private const val MAX_FILES = 16
 private fun String.sizeInBytes() = encodeToByteArray().size
 private val workspaceName = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 internal fun validWorkspaceName(name: String) = workspaceName.matches(name)
 internal fun validWorkspace(files: Map<String, String>) =
-    files.size <= 16 && files.keys.all(::validWorkspaceName) &&
+    files.size <= MAX_FILES && files.keys.all(::validWorkspaceName) &&
         files.values.all { it.sizeInBytes() <= MAX_FILE_BYTES } && files.values.sumOf { it.sizeInBytes() } <= 64 * 1024

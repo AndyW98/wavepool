@@ -92,14 +92,20 @@ class AppContainer(context: Context) {
     val aiClient = AiClient(aiSettings, http, aiKeyStore, ::localChatProvider)
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
-    internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext, aiSettings))
+    /** Assistant sandboxes: rows in `ai_sandboxes`, folders under `filesDir/sandboxes/`. */
+    val sandboxes = app.stillwater.ai.sandbox.Sandboxes(
+        dao = db.sandboxes(),
+        root = File(appContext.filesDir, "sandboxes"),
+        legacyWorkspace = appContext.getSharedPreferences("assistant_workspace", Context.MODE_PRIVATE),
+    )
+    internal val aiWorkspace = AiWorkspace(sandboxes::defaultFolder, WebViewPythonRunner(appContext, aiSettings))
     internal val assistantPlugins = AssistantPlugins(appContext)
     val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { deleteLocalAiData() }
 
     /** The on-device part of "Delete all AI data" (the wiper deletes the database rows and keys). */
     internal fun deleteLocalAiData() {
         aiExportDirectory.deleteRecursively()
-        aiWorkspace.clear()
+        sandboxes.deleteAllFiles()
         assistantPlugins.clear()
         aiSettings.setSandboxNetworkEnabled(false)
         aiSettings.setSandboxEnabled(false)

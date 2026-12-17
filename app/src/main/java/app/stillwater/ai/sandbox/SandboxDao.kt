@@ -1,0 +1,37 @@
+package app.stillwater.ai.sandbox
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SandboxDao {
+    @Query("SELECT * FROM ai_sandboxes ORDER BY createdAt, id")
+    fun observeAll(): Flow<List<SandboxEntity>>
+
+    @Query("SELECT * FROM ai_sandboxes ORDER BY createdAt, id")
+    suspend fun all(): List<SandboxEntity>
+
+    @Query("SELECT * FROM ai_sandboxes WHERE id = :id")
+    suspend fun get(id: String): SandboxEntity?
+
+    /** Inserts unless a sandbox with this id exists; returns -1 when it was ignored. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(sandbox: SandboxEntity): Long
+
+    @Insert
+    suspend fun insert(sandbox: SandboxEntity)
+
+    @Update
+    suspend fun update(sandbox: SandboxEntity)
+
+    @Query("UPDATE ai_sandboxes SET name = :name, updatedAt = :at WHERE id = :id")
+    suspend fun rename(id: String, name: String, at: Long)
+
+    /** Deletes the row; its chats go with it (foreign key cascade). */
+    @Query("DELETE FROM ai_sandboxes WHERE id = :id")
+    suspend fun delete(id: String)
+}

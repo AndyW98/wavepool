@@ -49,7 +49,9 @@ class AiDataWiperTest {
                 model = "m", encryptedKey = keys.encrypt("sk", "c1"), isDefault = true, createdAt = 1,
             ),
         )
+        db.sandboxes().insert(app.stillwater.ai.sandbox.SandboxEntity("s1", "Work", "s1", createdAt = 1, updatedAt = 1))
         dao.createChat(AiChatEntity(id = "chat1", connectionId = "c1", title = "t", createdAt = 1, updatedAt = 1))
+        dao.createChat(AiChatEntity(id = "chat2", connectionId = null, title = "w", createdAt = 1, updatedAt = 1, sandboxId = "s1"))
         dao.setSiteRule(app.stillwater.ai.data.AiSiteRuleEntity("example.com", "browser.browse", app.stillwater.ai.data.AiTier.NEVER))
         var cancelled = 0
 
@@ -60,6 +62,7 @@ class AiDataWiperTest {
         assertTrue(dao.observeConnections().first().isEmpty())
         assertTrue(dao.observeChats().first().isEmpty())
         assertTrue(dao.siteRules().isEmpty())
+        assertTrue(db.sandboxes().all().isEmpty())
         // a new key store generation still encrypts afterwards
         assertEquals("sk2", keys.decrypt(keys.encrypt("sk2", "c2"), "c2"))
     }

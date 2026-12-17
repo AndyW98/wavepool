@@ -278,7 +278,41 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v19 chats survive, belong to the Default sandbox, and go with a deleted sandbox`() {
+        helper.createDatabase(DB, 19).apply {
+            execSQL(
+                """INSERT INTO ai_connections (id, name, providerType, baseUrl, model, encryptedKey, canSeeImages, canUseTools, isDefault, createdAt)
+                   VALUES ('c1', 'Local', 'ON_DEVICE', '', 'm', NULL, 0, 1, 1, 0)""",
+            )
+            execSQL("INSERT INTO ai_chats (id, title, connectionId, createdAt, updatedAt, pinned) VALUES ('chat', 'Saved', 'c1', 0, 0, 1)")
+            execSQL("INSERT INTO ai_messages (id, chatId, role, content, toolCallJson, createdAt) VALUES ('m1', 'chat', 'USER', 'hi', NULL, 0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT title, connectionId, pinned, sandboxId FROM ai_chats").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Saved", c.getString(0)); assertEquals("c1", c.getString(1)); assertEquals(1, c.getInt(2))
+                assertTrue("null means the Default sandbox", c.isNull(3))
+            }
+            db.query("SELECT COUNT(*) FROM ai_messages").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM ai_sandboxes").use { c -> c.moveToFirst(); assertEquals("Default is created on first use", 0, c.getInt(0)) }
+            // Column defaults keep a new sandbox's settings off.
+            db.execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('s1', 'Work', 's1', 0, 0)")
+            db.query("SELECT network, libraryAccess, codeExecution, browser FROM ai_sandboxes").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("OFF", c.getString(0)); assertEquals("NONE", c.getString(1))
+                assertEquals("OFF", c.getString(2)); assertEquals(0, c.getInt(3))
+            }
+            db.execSQL("PRAGMA foreign_keys = ON")
+            db.execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, sandboxId) VALUES ('work', 'Work chat', 0, 0, 's1')")
+            db.execSQL("DELETE FROM ai_sandboxes WHERE id = 's1'")
+            db.query("SELECT id FROM ai_chats").use { c ->
+                assertEquals(1, c.count); c.moveToFirst(); assertEquals("chat", c.getString(0))
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 19 }
+        const val LATEST = 20 }
 }

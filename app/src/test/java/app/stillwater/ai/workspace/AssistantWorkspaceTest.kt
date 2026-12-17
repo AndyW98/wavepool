@@ -5,15 +5,19 @@ import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ai.plugins.AssistantPlugins
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AssistantWorkspaceTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
+    @get:Rule val temp = TemporaryFolder()
 
     @Test fun `workspace accepts flat text names and enforces its size limits`() {
         assertTrue(validWorkspace(mapOf("report.py" to "print(1)")))
@@ -26,7 +30,8 @@ class AssistantWorkspaceTest {
     @Test fun `saved scripts receive workspace files and preserve only validated output`() = runBlocking {
         var captured: PythonInput? = null
         var result = PythonResult(output = "42", files = mapOf("output.txt" to "42"))
-        val workspace = AiWorkspace(context) { input -> captured = input; result }
+        val folder = temp.newFolder("default")
+        val workspace = AiWorkspace({ folder }) { input -> captured = input; result }
         val actions = workspace.actions.associateBy { it.id }
         assertEquals("Saved demo.py.", actions.getValue("write_sandbox_file").run("""{"name":"demo.py","text":"print(42)"}"""))
         assertEquals("42", actions.getValue("run_python").run("""{"name":"demo.py"}"""))
@@ -34,6 +39,46 @@ class AssistantWorkspaceTest {
         result = PythonResult(files = mapOf("../outside.txt" to "bad"))
         assertTrue(actions.getValue("run_python").run("""{"code":"print(1)"}""").contains("could not save"))
         assertEquals("42", actions.getValue("read_sandbox_file").run("""{"name":"output.txt"}"""))
+        assertFalse(File(folder.parentFile, "outside.txt").exists())
+    }
+
+    @Test fun `the workspace is the sandbox folder on disk`() = runBlocking {
+        val folder = temp.newFolder("sandbox")
+        File(folder, "existing.txt").writeText("from disk")
+        File(folder, ".hidden").writeText("ignored")
+        File(folder, "nested").mkdirs()
+        File(folder, "nested/inner.txt").writeText("ignored")
+        var result = PythonResult()
+        var captured: PythonInput? = null
+        val workspace = AiWorkspace({ folder }) { input -> captured = input; result }
+        val actions = workspace.actions.associateBy { it.id }
+
+        assertEquals("existing.txt", actions.getValue("list_sandbox_files").run("{}"))
+        assertEquals("from disk", actions.getValue("read_sandbox_file").run("""{"name":"existing.txt"}"""))
+        assertEquals("Saved notes.md.", actions.getValue("write_sandbox_file").run("""{"name":"notes.md","text":"# Notes"}"""))
+        assertEquals("# Notes", File(folder, "notes.md").readText())
+
+        // Python's returned files replace the ones it was given: kept, changed, added and removed.
+        result = PythonResult(output = "done", files = mapOf("notes.md" to "# Changed", "new.csv" to "a,b"))
+        assertEquals("done", actions.getValue("run_python").run("""{"code":"pass"}"""))
+        assertEquals(mapOf("existing.txt" to "from disk", "notes.md" to "# Notes"), captured!!.files)
+        assertEquals("# Changed", File(folder, "notes.md").readText())
+        assertEquals("a,b", File(folder, "new.csv").readText())
+        assertFalse(File(folder, "existing.txt").exists())
+        assertTrue("files the workspace doesn't manage are left alone", File(folder, ".hidden").exists())
+        assertTrue(File(folder, "nested/inner.txt").exists())
+        assertEquals(setOf(".hidden", "nested", "new.csv", "notes.md"), folder.list()!!.toSet())
+    }
+
+    @Test fun `the 16 file limit still applies to the sandbox folder`() = runBlocking {
+        val folder = temp.newFolder("full")
+        for (i in 1..16) File(folder, "f$i.txt").writeText("$i")
+        val workspace = AiWorkspace({ folder }) { PythonResult() }
+        val write = workspace.actions.single { it.id == "write_sandbox_file" }
+        assertTrue(write.run("""{"name":"extra.txt","text":"x"}""").contains("could not save"))
+        assertFalse(File(folder, "extra.txt").exists())
+        assertEquals("Saved f1.txt.", write.run("""{"name":"f1.txt","text":"changed"}"""))
+        assertEquals("changed", File(folder, "f1.txt").readText())
     }
 
     @Test fun `plugins register disabled and follow both owner approval and sandbox availability`() = runBlocking {
