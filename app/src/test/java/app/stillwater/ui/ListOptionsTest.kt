@@ -88,7 +88,7 @@ class ListOptionsTest {
         assertEquals(false, r.isReadable(app.stillwater.core.model.ContentRole.SHEET_MUSIC))
         assertEquals(false, r.isMusic(app.stillwater.core.model.ContentRole.BOOK))
         assertEquals(true, r.isReadable(app.stillwater.core.model.ContentRole.BOOK))
-        assertEquals(false, r.isMusic(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM))
+        assertEquals(false, r.isMusic(app.stillwater.core.model.ContentRole.OTHER))
         assertEquals(false, r.isReadable(app.stillwater.core.model.ContentRole.OTHER))
     }
 

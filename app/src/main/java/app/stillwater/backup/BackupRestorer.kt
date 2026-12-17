@@ -143,16 +143,6 @@ class BackupRestorer(
         db.musicLabels().link(m.musicLinks.filter { it.fileId in present }.mapNotNull { link ->
             labelMap[link.labelId]?.let { app.stillwater.data.db.FileMusicLabelEntity(link.fileId, it) }
         })
-        // Concerts (#28, #64): matched by name, so restoring twice doesn't duplicate them; pieces only for files present.
-        val concertMap = HashMap<Long, Long>()
-        for (c in m.concerts) {
-            val name = c.name.trim().ifEmpty { continue }
-            concertMap[c.id] = db.concerts().byName(name)?.id
-                ?: db.concerts().insert(app.stillwater.data.db.ConcertEntity(name = name, date = c.date, venue = c.venue, notes = c.notes, createdAt = c.createdAt))
-        }
-        db.concerts().insertPieces(m.concertPieces.filter { it.fileId in present }.mapNotNull { p ->
-            concertMap[p.concertId]?.let { app.stillwater.data.db.ConcertPieceEntity(it, p.fileId, p.position, p.ordered) }
-        })
         for (link in m.links) {
             if (link.fromId in present && link.toId in present) {
                 db.versions().link(FileLinkEntity(link.fromId, link.toId, link.relation))

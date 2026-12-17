@@ -162,33 +162,6 @@ class PagedPagesUiTest {
         waitForPages("1", "2")
     }
 
-    /** Playing a concert (#28): the pedal on the last spread reports the edge (the next piece), never mid-piece. */
-    @Test fun pedalPastTheLastPageReportsTheEdge() {
-        val edges = mutableListOf<Triple<Boolean, Int, Int>>()
-        val f = tmp.newFile("doc.pdf").apply { writeBytes("%PDF-1.4 fake".toByteArray()) }
-        val target = OpenTarget.Pdf(Uri.fromFile(f).toString(), "Doc", 0, false)
-        val vm = PdfReaderViewModel<String>(target, Pages(3), onPage = {})
-        compose.setContent {
-            val ready = vm.state.collectAsStateWithLifecycle().value as? ReaderState.Ready
-            DisposableEffect(vm) { vm.reopen(target); onDispose { vm.close() } }
-            Box(Modifier.size(700.dp, 400.dp)) {
-                if (ready != null) PagedPages(vm, ready, null, InkLayer<String>(), null, false, ReadingMode.TWO_UP, HalfDividers.None,
-                    onEdge = { forward, page, count -> edges += Triple(forward, page, count) }) { _, _ -> }
-            }
-        }
-        waitForPages("1", "2")
-        press(Key.PageUp)
-        assertEquals("back on page one reports the start", listOf(Triple(false, 0, 3)), edges)
-        press(Key.PageDown)
-        waitForPages("3")
-        assertEquals(1, edges.size)
-        press(Key.PageDown)
-        assertEquals(Triple(true, 2, 3), edges.last())
-        val run = app.stillwater.concerts.ConcertRun(1, listOf(app.stillwater.concerts.SetlistPiece("a", "A"), app.stillwater.concerts.SetlistPiece("b", "B")))
-        assertEquals("b", edges.last().let { (fw, p, n) -> run.afterTurn(fw, p, n) }!!.current.fileId)
-        assertEquals(null, edges.first().let { (fw, p, n) -> run.afterTurn(fw, p, n) })
-    }
-
     @Test fun reopensOnTheSpreadHoldingTheLastPage() {
         show(5, ReadingMode.TWO_UP, last = 3)
         waitForPages("3", "4")

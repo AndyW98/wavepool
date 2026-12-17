@@ -192,9 +192,8 @@ The Room database is the source of truth; files follow it.
 | Table | Holds |
 |---|---|
 | `folders` | This device's folders. |
-| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: sheet music, book, concert programme, other; null = unclassified, which keeps every feature; #65). |
+| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: sheet music, book, other; null = unclassified, which keeps every feature; #65). |
 | `music_labels`, `file_music_labels` | Music groups, instruments and genres (`MusicLabelKind`) and which local files carry them (#68). Unique per kind and name; deleting a label or a file removes only the link. Starter genres are seeded once (`MusicLabelDefaults`: on create and in the 15→16 migration spec). Not shared with peers yet. |
-| `concerts`, `concert_pieces` | Concerts (#28, #64): name, optional ISO `date`, venue, notes; and their pieces, which link local files (`(concertId, fileId)` primary key, so a score is in a concert at most once, never copied). `ordered` pieces form the performance order by `position`; the rest wait in Unordered. Cascade on both sides: deleting a concert or a file removes only the link. Added in database 17. Not shared with peers. |
 | `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
 | `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
 | `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
@@ -206,7 +205,8 @@ The Room database is the source of truth; files follow it.
 Local and remote rows live in different tables and are never combined into one list. Schema
 changes use Room auto-migrations, except 8 → 9 (`MIGRATION_8_9`, hand-written because it moves
 columns into the details tables); schemas are exported to `app/schemas/` and checked by
-`MigrationTest`.
+`MigrationTest`. 17 → 18 (`RemoveConcerts` spec) drops the old Stillwater `concerts` and `concert_pieces`
+tables (#4) and turns the removed `CONCERT_PROGRAM` content type into `OTHER`.
 
 ## Peers
 
@@ -260,7 +260,7 @@ each staged file once it's ingested, and a restore purges leftovers older than a
 `DocumentTreeTarget` read the old folder layout (restore only from the UI). `filesDir/models/` is never
 exported because the exporter walks database rows, not directories.
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
-playback state, tags and favourites re-attach. Music labels and concerts (`concerts`, `concertPieces`) are matched by name, so restoring twice
+playback state, tags and favourites re-attach. Music labels are matched by kind and name, so restoring twice
 doesn't duplicate them; their links come back only for files present after the restore.
 
 ## AI assistant
@@ -458,7 +458,7 @@ microphone through a `Recorder` port (see [Recording](#recording)).
 
 `recording/` holds one microphone session per install, started from **Reader options → Record this
 score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
-`ScoreRecordingIndicator`). Nothing in it touches Concert Mode, setlists or the database schema.
+`ScoreRecordingIndicator`). Nothing in it touches the database schema.
 
 - **Profiles and sources (#26).** `RecordingQuality` (`STANDARD`, `HIGH`, remembered by
   `RecordingPrefs`) maps through `RecordingProfiles.candidates` to AAC profiles (sample rate,
@@ -597,20 +597,7 @@ bytes. External apps and exports still receive the original archive.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
 - Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Score, Settings, Downloads,
-  Storage, Concerts, Concert).
-- Concerts (#28, #64, `concerts/`, `ui/concerts/`): `ConcertLibrary` (Room facade), pure `Setlist.kt`
-  (`ConcertSchedule` upcoming/past split with an injected day, `ProgrammeOrder` for the editor's one list with a
-  divider between the performance order and Unordered, `ConcertRun` for a concert being played). Concerts are
-  reached from a **Concerts** row in the folders sidebar and drawer (a chip when the sidebar is hidden), this device
-  only; no new top-level navigation. **Add to concert…** in the selection menu opens `AddToConcertSheet`
-  (tri-state checkboxes, New concert inline; new pieces go to Unordered). **Start concert** pushes
-  `Screen.Reader`/`Screen.Score` with a `ConcertRun` snapshot; next/previous piece `replaceTop`, so Back or
-  **End concert** returns to the concert. The reader gets a `ConcertSetlist`: it enters Concert Mode, shows the
-  piece controls in the summoned edge controls, and turns that can't move (`pageTurnKeys`/`PagedPages`
-  `onEdge`) go through `ConcertRun.afterTurn` (forward on the last page = next piece; back never leaves a piece).
-- Concert Mode (#77): `PdfReaderViewModel.enterConcertMode` keeps the practice page, shows page 0 and bumps
-  `pageJumps` (the pages are laid out again under `key(pageJumps)`); page turns in Concert Mode are not saved, and
-  `exitConcertMode`/`close` go back to (and only ever save) the practice page.
+  Storage).
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into

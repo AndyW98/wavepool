@@ -3,7 +3,7 @@
 Open a PDF score in the reader. Wave Pool keeps your notes in separate ink layers and saves each
 version with its date, device, and optional name. The PDF you added stays intact.
 
-![A sheet-music PDF with the ink toolbar and the selected Concert version on a tablet](../assets/screens/tablet-reader-ink.png){ .screen }
+![A sheet-music PDF with the ink toolbar and a selected version on a tablet](../assets/screens/tablet-reader-ink.png){ .screen }
 
 ## Draw and save a version
 
@@ -36,7 +36,7 @@ arrow at the end of the toolbar, to hide it and turn drawing off. The toolbar fl
 opening or closing it never moves, resizes or rezooms the score, and it stays put while you draw.
 
 Choose which edge carries the handle in **Settings > Library & playback > Annotation toolbar**:
-**Left**, **Right** (the default) or **Both**. Concert Mode hides the handle and keeps drawing off.
+**Left**, **Right** (the default) or **Both**.
 
 Wave Pool doesn't open the toolbar when you pull a stylus out of its holder. Android has no standard
 event for that, so use the handle.
@@ -66,7 +66,7 @@ Recording starts from a menu, so there is no record button in the way while you 
 1. Open a score in **This device**, then **Reader options → Record this score…**.
 2. Optional: tap **Sound check** and play. A level meter shows the loudest moment (the tick holds
    the peak) and a thinner bar the average. Nothing is saved. Wave Pool tells you if it is too
-   quiet or too loud, so you can move the phone or lower the volume before the concert.
+   quiet or too loud, so you can move the phone or lower the volume before you start.
 3. Choose the **Quality**: **High** (stereo, 48 kHz, 256 kbps AAC where the microphone allows;
    about 110 MB an hour) or **Standard** (mono, 44.1 kHz, 128 kbps; about 55 MB an hour).
 4. Choose the **Input** (Android 9 or later): **Automatic**, the phone's microphone, a USB
@@ -100,8 +100,6 @@ it is added to your library and linked to the score. Nothing records until you t
   goes and is recovered the next time you open Wave Pool.
 - Holding the phone with the screen off is the long-take case; long takes can still be limited by your
   phone's battery settings. Allow Wave Pool to run unrestricted if a take is cut short.
-
-In Concert Mode nothing about recording appears on screen.
 
 ### If the app closes during a take
 

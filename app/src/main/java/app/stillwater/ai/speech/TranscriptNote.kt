@@ -2,7 +2,7 @@ package app.stillwater.ai.speech
 
 /** The Markdown note a recording's transcript becomes (pure, so it's tested without an engine). */
 object TranscriptNote {
-    /** "Concert — transcript". */
+    /** "Lecture — transcript". */
     fun title(recordingTitle: String): String = "$recordingTitle — transcript"
 
     /**

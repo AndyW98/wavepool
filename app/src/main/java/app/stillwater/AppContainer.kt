@@ -157,9 +157,6 @@ class AppContainer(context: Context) {
         onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
     )
 
-    /** Concerts and their programmes (#28, #64): links to library files, never copies. */
-    val concerts = app.stillwater.concerts.ConcertLibrary(db.concerts())
-
     /** Overridable so tests can swap in fakes. */
     var audioCodec: app.stillwater.audio.AudioCodec = app.stillwater.audio.AndroidAudioCodec(appContext.contentResolver)
     var partSeparator: () -> app.stillwater.isolation.PartSeparator = ::modelPartSeparator

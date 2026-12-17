@@ -84,8 +84,6 @@ import org.json.JSONObject
 @Composable
 fun ScoreScreen(
     fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit, handleSystemBack: Boolean = true,
-    /** Playing a concert (#28): the piece controls above the score. */
-    setlist: app.stillwater.ui.concerts.ConcertSetlist? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -167,7 +165,7 @@ fun ScoreScreen(
         }
     }
 
-    // The score is never a full-screen mode: whatever hid the bars before (Concert Mode, video fullscreen), show them.
+    // The score is never a full-screen mode: whatever hid the bars before (video fullscreen), show them.
     SystemBars(hidden = false)
     Column(Modifier.fillMaxSize().background(Sw.Content).windowInsetsPadding(WindowInsets.safeDrawing)) {
         ScoreTopBar(
@@ -186,7 +184,6 @@ fun ScoreScreen(
                 }
             },
         )
-        setlist?.let { app.stillwater.ui.concerts.SetlistControls(title, it) }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.White /* paper behind the engraving */)) {
             editor?.let { e ->
                 val sel = e.selectedNote()

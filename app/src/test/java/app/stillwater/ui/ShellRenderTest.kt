@@ -99,7 +99,7 @@ class ShellRenderTest {
         val db = c.db
         val trips = db.folders().insert(FolderEntity(name = "Trips", createdAt = 0))
         db.folders().insert(FolderEntity(name = "Family", createdAt = 0))
-        db.folders().insert(FolderEntity(name = "Concerts", createdAt = 0))
+        db.folders().insert(FolderEntity(name = "Projects", createdAt = 0))
         db.peers().upsert(PeerEntity("a", "Living-room Tablet", 0))
         db.peers().upsert(PeerEntity("b", "Old Pixel", 0))
         val colors = listOf(0xFF2B5876 to 0xFF4E4376, 0xFF134E5E to 0xFF71B280, 0xFF614385 to 0xFF516395,
@@ -215,41 +215,6 @@ class ShellRenderTest {
     @Test fun tabletLibrary() {
         render("tablet-library", WindowWidthSizeClass.Expanded)
         compose.onNodeWithContentDescription("AI assistant").assertDoesNotExist()
-    }
-
-    /** Concerts (#28, #64): a few scores in two concerts, one past. */
-    private fun seedConcerts(): Long = runBlocking {
-        val scores = listOf("s1" to "Bach – Suite No. 1", "s2" to "Elgar – Salut d'amour", "s3" to "Fauré – Après un rêve",
-            "s4" to "Piazzolla – Libertango")
-        scores.forEach { (id, title) ->
-            c.db.localFiles().insert(
-                LocalFileEntity(
-                    id = id, title = title, titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
-                    input = "", sourceUrl = null, location = "library/unsorted/$id.pdf", folderId = null,
-                    sizeBytes = 1_000_000L, mimeType = "application/pdf", thumbnailPath = null,
-                    addedAt = 1_764_300_000_000L, status = IngestStatus.READY, progress = null, error = null, kind = FileKind.PDF,
-                ),
-            )
-        }
-        val winter = c.concerts.create("Winter recital", java.time.LocalDate.now().plusDays(18), venue = "St Mary's Hall")!!
-        c.concerts.add(winter, listOf("s2", "s1", "s3"), ordered = true)
-        c.concerts.add(winter, listOf("s4"), ordered = false)
-        c.concerts.create("Spring chamber evening")
-        c.concerts.create("Autumn gala", java.time.LocalDate.now().minusDays(60), venue = "Town hall")!!
-            .also { c.concerts.add(it, listOf("s1", "s4"), ordered = true) }
-        winter
-    }
-
-    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletConcerts() {
-        seedConcerts()
-        render("tablet-concerts", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Autumn gala") { it.open(Screen.Concerts) }
-    }
-
-    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletConcertProgramme() {
-        val id = seedConcerts()
-        render("tablet-concert-programme", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Libertango") { it.open(Screen.Concert(id)) }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
@@ -415,7 +380,7 @@ class ShellRenderTest {
             )
             dao.insert(row("q1", "Mountain timelapse", IngestStatus.PENDING, null, null))
             dao.insert(row("p1", "Cooking: fresh pasta", IngestStatus.PAUSED, 0.18f, null))
-            dao.insert(row("f1", "Old concert upload", IngestStatus.FAILED, null, "Video unavailable. This video is private"))
+            dao.insert(row("f1", "Old talk upload", IngestStatus.FAILED, null, "Video unavailable. This video is private"))
         }
         it.open(Screen.Downloads)
     }
@@ -585,7 +550,7 @@ class ShellRenderTest {
         }
         val nodes = listOf(
             app.stillwater.versions.VersionNode("v1", null, "Lesson notes", "Pixel Tablet", 1_764_300_000_000L, true, true),
-            app.stillwater.versions.VersionNode("v2", app.stillwater.versions.VersionRef.Local("v1"), "Concert", "Pixel Tablet", 1_764_400_000_000L, true, true),
+            app.stillwater.versions.VersionNode("v2", app.stillwater.versions.VersionRef.Local("v1"), "Final", "Pixel Tablet", 1_764_400_000_000L, true, true),
         )
         val versions = object : app.stillwater.versions.Versions<String> {
             override fun observe(fileId: String) = kotlinx.coroutines.flow.flowOf(nodes)

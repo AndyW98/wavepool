@@ -41,7 +41,7 @@ class BackgroundRecordingTest {
     @Before fun setup() = runBlocking {
         lib = TestLibrary(tmp.newFolder("library"))
         store = TakeStore(tmp.newFolder("in-progress"))
-        val id = lib.add(IngestRequest.File("file:///Concert.pdf", keepInPlace = false, folderId = lib.library.createFolder("Scores")))
+        val id = lib.add(IngestRequest.File("file:///Etude.pdf", keepInPlace = false, folderId = lib.library.createFolder("Scores")))
         score = checkNotNull(lib.library.get(id))
         recorder = ScoreRecorder(mic, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
     }

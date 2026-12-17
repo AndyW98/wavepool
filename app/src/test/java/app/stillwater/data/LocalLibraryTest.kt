@@ -188,21 +188,21 @@ class LocalLibraryTest {
 
     @Test fun `a part is copied in, titled after its recording and linked part_of`() = runTest {
         val folder = library.createFolder("Rehearsals")
-        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, folderId = folder, title = "Concert"))
+        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, folderId = folder, title = "Lecture"))
         val m4a = tmp.newFile("clarinet.m4a").apply { writeText("audio") }
 
         val part = library.addPart(recording, m4a, "clarinet")
         pipeline.process(part)
 
         val row = db.localFiles().get(part)!!.file
-        assertEquals("Concert \u2014 clarinet", row.title)
+        assertEquals("Lecture \u2014 clarinet", row.title)
         assertEquals(folder, row.folderId)
         assertEquals(StorageMode.MANAGED, row.storageMode)
         assertEquals(listOf(part), db.versions().linkedFrom(recording, "part_of"))
     }
 
     @Test fun `adding a part leaves a linked recording's location unchanged`() = runTest {
-        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = true, title = "Concert"))
+        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = true, title = "Lecture"))
         val before = db.localFiles().get(recording)!!.file.location
         val m4a = tmp.newFile("flute.m4a").apply { writeText("audio") }
 

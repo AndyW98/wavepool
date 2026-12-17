@@ -205,7 +205,7 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
         /** One isolation at a time in this process, shared with other on-device model jobs: each loads a large model. */
         internal val isolating: Mutex get() = OnDeviceJobs.oneAtATime
 
-        /** Work folders live outside the cache (a 2-hour concert needs gigabytes) and outside backups. */
+        /** Work folders live outside the cache (a 2-hour recording needs gigabytes) and outside backups. */
         fun root(context: Context) = File(context.noBackupFilesDir, ROOT)
 
         /** Work folder named for the job, the separator and its model, so a changed model never reuses stale chunks. */
