@@ -97,6 +97,11 @@ class AppContainer(context: Context) {
         dao = db.sandboxes(),
         root = File(appContext.filesDir, "sandboxes"),
         legacyWorkspace = appContext.getSharedPreferences("assistant_workspace", Context.MODE_PRIVATE),
+        defaultSettings = {
+            app.stillwater.ai.sandbox.Sandboxes.seedDefault(
+                pythonEnabled = aiSettings.sandboxEnabled.value, pythonNetwork = aiSettings.sandboxNetworkEnabled.value,
+            )
+        },
     )
     internal val aiWorkspace = AiWorkspace(sandboxes::defaultFolder, WebViewPythonRunner(appContext, aiSettings))
     internal val assistantPlugins = AssistantPlugins(appContext)

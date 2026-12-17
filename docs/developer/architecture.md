@@ -309,7 +309,12 @@ It is not a view onto the library: library access is one of its settings
   `createdAt`, `updatedAt`, and the settings `network` and `codeExecution` (`SandboxSwitch`:
   `OFF`/`ASK`/`ON`), `libraryAccess` (`SandboxLibraryAccess`: `NONE`/`READ_ONLY`/`READ_WRITE`) and
   `browser` (boolean). Every setting defaults to off or none, in the entity and as SQL column defaults.
-  The settings are only stored so far; nothing enforces them yet (the policy check comes later).
+  The settings are only stored and edited so far; nothing enforces them yet (the policy check is #12,
+  Python following its sandbox #14). `SandboxSettings` is the four settings as one value
+  (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser`
+  update one column and `updatedAt`; `Sandboxes.observe(id)` follows one sandbox.
+- **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
+  is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its four controls.
 - **Folders** live in `filesDir/sandboxes/<folder>/` (app-private, not the library). `folder` is one path
   segment matching `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`; `Sandboxes.folderOf` refuses anything else. New
   sandboxes use their UUID id as the folder name. The database is the source of truth; folders follow it.
@@ -320,6 +325,17 @@ It is not a view onto the library: library access is one of its settings
   so there is one code path. The first call also moves the pre-sandbox workspace (a JSON map in the
   `assistant_workspace` preferences) into Default's folder as real files, never overwriting a file
   that exists, and then removes the preference. Default can't be deleted.
+- **Default's settings are seeded once**, when `ensureDefault` inserts the row, from the
+  `defaultSettings` lambda (`AppContainer` passes `Sandboxes.seedDefault` over the global
+  `AiSettings.sandboxEnabled`/`sandboxNetworkEnabled`), so enforcing per-sandbox settings doesn't take
+  away what the assistant could do before: code execution `ON` if the Python sandbox was on (`ON`, not
+  `ASK`, because each run already has its own approval), network `ON` if sandbox network access was also
+  on, library `READ_WRITE` (search and open were always offered, and so was `queue_download`, which writes
+  to the library and keeps its Ask approval), browser on (always offered while AI is on, where WebView
+  supports it). With the globals at their defaults (new installs, and after "Delete all AI data", which
+  resets them before Default is recreated) Default is: network off, library read and write, code off,
+  browser on. An existing Default row is never re-seeded. Every other new sandbox starts all off. The
+  global switches stay until #12/#14 move enforcement to the sandbox.
 - **Workspace actions.** `AiWorkspace` (`list/read/write_sandbox_file`, `run_python`) reads and writes the
   Default sandbox's folder (`Sandboxes::defaultFolder`) and keeps its old limits: at most 16 UTF-8 files with
   flat names, 16 KiB each, 64 KiB in total. Other entries in the folder (hidden files, subfolders) are

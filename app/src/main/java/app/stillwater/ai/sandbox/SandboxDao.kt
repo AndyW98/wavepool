@@ -18,6 +18,9 @@ interface SandboxDao {
     @Query("SELECT * FROM ai_sandboxes WHERE id = :id")
     suspend fun get(id: String): SandboxEntity?
 
+    @Query("SELECT * FROM ai_sandboxes WHERE id = :id")
+    fun observe(id: String): Flow<SandboxEntity?>
+
     /** Inserts unless a sandbox with this id exists; returns -1 when it was ignored. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(sandbox: SandboxEntity): Long
@@ -30,6 +33,18 @@ interface SandboxDao {
 
     @Query("UPDATE ai_sandboxes SET name = :name, updatedAt = :at WHERE id = :id")
     suspend fun rename(id: String, name: String, at: Long)
+
+    @Query("UPDATE ai_sandboxes SET network = :network, updatedAt = :at WHERE id = :id")
+    suspend fun setNetwork(id: String, network: SandboxSwitch, at: Long)
+
+    @Query("UPDATE ai_sandboxes SET libraryAccess = :access, updatedAt = :at WHERE id = :id")
+    suspend fun setLibraryAccess(id: String, access: SandboxLibraryAccess, at: Long)
+
+    @Query("UPDATE ai_sandboxes SET codeExecution = :codeExecution, updatedAt = :at WHERE id = :id")
+    suspend fun setCodeExecution(id: String, codeExecution: SandboxSwitch, at: Long)
+
+    @Query("UPDATE ai_sandboxes SET browser = :browser, updatedAt = :at WHERE id = :id")
+    suspend fun setBrowser(id: String, browser: Boolean, at: Long)
 
     /** Deletes the row; its chats go with it (foreign key cascade). */
     @Query("DELETE FROM ai_sandboxes WHERE id = :id")
