@@ -17,8 +17,6 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
 4. When it finishes, **"‹title› (MusicXML)"** appears in the same folder as the score, linked to it. The
    dialog lists anything that looked wrong, such as a measure whose notes don't add up to the time
    signature. **Open** shows the draft in Wave Pool's score viewer, the same as tapping it in your library (see below).
-5. Back on the PDF, a play bar appears under the pages: you can now play along on the original page
-   (see [Play along on the original page](practise-with-a-score.md#play-along-on-the-original-page)).
 
 While converting, Wave Pool also notes where each line, bar and note is on the page, by looking for bar
 lines and noteheads in each straightened line and matching them to the music the AI read. This needs no

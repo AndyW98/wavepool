@@ -94,12 +94,6 @@ reader needs the whole file on this device.
   the reader's top bar (it reads **Downloaded** once the copy is in your library), or long-press it
   in the list and tap ⬇.
 
-## Play along with a converted score
-
-If you converted the PDF with **Convert to MusicXML**, a play bar under the pages plays the music while a
-cursor follows it on the page, and the pages turn as it goes. See
-[Play along on the original page](practise-with-a-score.md#play-along-on-the-original-page).
-
 ## Open a file in another app
 
 Tapping a file always opens it inside Wave Pool: videos in the player, PDFs in the reader, notes in

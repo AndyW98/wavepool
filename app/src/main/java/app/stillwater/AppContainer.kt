@@ -314,28 +314,6 @@ class AppContainer(context: Context) {
     val scoreConversions by lazy {
         app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
     }
-    /** A PDF's or photo's converted MusicXML and its score map, for playing along on the original (#75). */
-    val playAlongSources by lazy {
-        suspend fun original(id: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            val file = localLibrary.get(id) ?: return@withContext null
-            val (path, uri) = localLibrary.mediaFileOrUri(file)
-            path?.readText() ?: uri?.let { u ->
-                appContext.contentResolver.openInputStream(android.net.Uri.parse(u))?.use { it.readBytes().decodeToString() }
-            }
-        }
-        app.stillwater.score.PlayAlongSources(
-            linked = { sourceId ->
-                versionDao.linkedFrom(sourceId, app.stillwater.score.PlayAlongSources.RELATION).mapNotNull { id ->
-                    localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.let { id to it.addedAt }
-                }
-            },
-            original = ::original,
-            current = { id ->
-                val latest = localVersions.scores.observe(id).first().filter { it.local && it.available }.maxByOrNull { it.createdAt }
-                latest?.let { localVersions.scores.read(it) } ?: original(id)
-            },
-        )
-    }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
     val aiActions = AiActionRegistry(

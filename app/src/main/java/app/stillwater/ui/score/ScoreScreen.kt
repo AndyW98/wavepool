@@ -103,7 +103,6 @@ fun ScoreScreen(
     var playState by remember { mutableStateOf(ScorePlayer.State.STOPPED) }
     var playStep by remember { mutableStateOf<PlayStep?>(null) }
     var tempo by remember { mutableIntStateOf(100) }
-    var metronome by remember { mutableStateOf(false) }
     var countIn by remember { mutableStateOf(false) }
     val prefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     var sound by remember { mutableStateOf(true) }
@@ -198,7 +197,7 @@ fun ScoreScreen(
             if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
             else PlaybackBar(
                 state = playState, tempo = tempo, onTempo = { tempo = it },
-                metronome = metronome, onMetronome = { metronome = it }, countIn = countIn, onCountIn = { countIn = it },
+                countIn = countIn, onCountIn = { countIn = it },
                 skipRests = prefs.skipRestBars, onSkipRests = { on -> container.playerPrefs.update { it.copy(skipRestBars = on) } },
                 hasRestBars = remember(e.xml) { runCatching { ScorePlayback.restOnlyMeasures(MusicXmlScore.parse(e.xml)).isNotEmpty() }.getOrDefault(false) },
                 sound = sound, onSound = { sound = it }, concert = concert, onConcert = { concert = it },
@@ -209,7 +208,7 @@ fun ScoreScreen(
                         ScorePlayer.State.PLAYING -> { player.pause(); playState = ScorePlayer.State.PAUSED }
                         ScorePlayer.State.PAUSED -> { player.resume(); playState = ScorePlayer.State.PLAYING }
                         ScorePlayer.State.STOPPED -> runCatching {
-                            val plan = ScorePlayback.plan(MusicXmlScore.parse(e.xml), tempo, concert, startAt?.first ?: 0, countIn, metronome, prefs.skipRestBars)
+                            val plan = ScorePlayback.plan(MusicXmlScore.parse(e.xml), tempo, concert, startAt?.first ?: 0, countIn, prefs.skipRestBars)
                             if (plan.totalMs <= 0) { onMessage("Nothing to play here"); return@runCatching }
                             player.play(plan, sound) { playState = ScorePlayer.State.STOPPED; playStep = null }
                             playState = ScorePlayer.State.PLAYING
@@ -380,14 +379,14 @@ document.addEventListener("click", function (ev) {
 </script></body></html>"""
 
 /**
- * Practice controls under the score (#49): play or pause, tempo, and switches for the metronome, a one-bar count-in,
+ * Practice controls under the score (#49): play or pause, tempo, and switches for a one-bar count-in,
  * the notes' sound, skipping bars where the part only rests (when there are any) and (for a transposing part) concert or written pitch. A tap on a note while not editing sets the
  * bar to start from. Playing the notes and the cursor need a device; the timing is [ScorePlayback].
  */
 @Composable
 private fun PlaybackBar(
     state: ScorePlayer.State, tempo: Int, onTempo: (Int) -> Unit,
-    metronome: Boolean, onMetronome: (Boolean) -> Unit, countIn: Boolean, onCountIn: (Boolean) -> Unit,
+    countIn: Boolean, onCountIn: (Boolean) -> Unit,
     skipRests: Boolean, onSkipRests: (Boolean) -> Unit, hasRestBars: Boolean,
     sound: Boolean, onSound: (Boolean) -> Unit, concert: Boolean, onConcert: (Boolean) -> Unit, transposes: Boolean,
     startBar: Int?, onClearStart: () -> Unit, onPlayPause: () -> Unit, onStop: () -> Unit,
@@ -409,7 +408,6 @@ private fun PlaybackBar(
             if (startBar != null && idle) TextButton(onClick = onClearStart) { Text("Clear") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(metronome, { onMetronome(!metronome) }, { Text("Metronome") }, Modifier.padding(end = 8.dp), enabled = idle)
             FilterChip(countIn, { onCountIn(!countIn) }, { Text("Count-in") }, Modifier.padding(end = 8.dp), enabled = idle)
             if (hasRestBars) FilterChip(skipRests, { onSkipRests(!skipRests) }, { Text("Skip rests") }, Modifier.padding(end = 8.dp), enabled = idle)
             FilterChip(sound, { onSound(!sound) }, { Text("Notes") }, Modifier.padding(end = 8.dp), enabled = idle)
