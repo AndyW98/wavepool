@@ -1,13 +1,13 @@
 # Peer protocol
 
-This is the entire contract between installs. It is versioned by `PeerProtocol.VERSION` (now `2`),
+This is the entire contract between installs. It is versioned by `PeerProtocol.VERSION` (now `1`),
 defined in `peer/protocol/Protocol.kt`.
 
 ## Discovery (mDNS / DNS-SD)
 
 | Field | Value |
 |---|---|
-| Service type | `_stillwater._tcp` |
+| Service type | `_wavepool._tcp` |
 | Instance name | the device name (Android may append ` (2)` on conflicts) |
 | Port | ephemeral; whatever the server bound to |
 | TXT `id` | the install id (random UUID, generated once per install) |

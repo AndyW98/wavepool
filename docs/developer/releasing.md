@@ -49,7 +49,7 @@ No Java available (or `keytool` crashes, e.g. in Termux on recent Android)? Crea
 keystore with OpenSSL. Use one password for every prompt:
 
 ```sh
-openssl req -x509 -newkey rsa:4096 -sha256 -days 36500 -subj "/CN=Stillwater" -keyout key.pem -out cert.pem
+openssl req -x509 -newkey rsa:4096 -sha256 -days 36500 -subj "/CN=Wave Pool" -keyout key.pem -out cert.pem
 openssl pkcs12 -export -inkey key.pem -in cert.pem -name stillwater -out stillwater-release.jks
 rm key.pem cert.pem
 base64 -w0 stillwater-release.jks > keystore.b64

@@ -14,7 +14,7 @@ reopens on the page you looked at last.
 |---|---|
 | **General** | **Appearance**: colour theme (below), applies instantly. **Privacy**: App lock and Hide in recent apps (below). |
 | **Library & playback** | **Playback**: Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). **Page-turn pedal**: the keys that turn pages in the PDF reader, and **Swap directions**, see [Reading PDFs](reading-pdfs.md#turn-pages-with-a-pedal-or-keyboard). **Annotation toolbar**: which edge carries the handle that shows the reader's drawing tools (Left, Right or Both), see [Sheet music](sheet-music.md#the-floating-toolbar). **Notes**: **Load web pictures** in Markdown notes (off by default), see [Markdown notes](notes.md#pictures-from-the-internet). **Watched folders**: folders whose new videos are added automatically (below). **Library storage**: where files are kept, counts, and **Manage storage**. |
-| **Devices** | **Your devices**: devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**, see [Your other devices](devices.md). **Add a device**: Stillwater installs found on your network, with **Add**. |
+| **Devices** | **Your devices**: devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**, see [Your other devices](devices.md). **Add a device**: Wave Pool installs found on your network, with **Add**. |
 | **Downloads** | **Downloads**: Simultaneous downloads · Wi-Fi only · Download subtitles · Default quality, see [Downloads](downloads.md). **Link downloader**: yt-dlp version and when it last checked for updates (it updates itself once a day on Wi-Fi); **Update yt-dlp** updates now. |
 | **AI** | The **AI assistant** switch. With it off, this is the only thing on the page. With it on: model connections (**Add connection** lists OpenRouter, Gemini, ChatGPT, Claude, on this device and your own server, with step-by-step instructions; see [Connect a provider](ai-assistant.md#connect-a-provider)), custom instructions, browser home page, approvals and data deletion (see [AI assistant](ai-assistant.md)), plugins, and **What do you want to use it for?**: the on-device uses (**Isolate your part in recordings**, **Speak to the assistant**, **Transcribe recordings**, **Read aloud**, **Chat on this device**), each with its model's download size: set up (the button fills with the download progress), Wi-Fi-only downloads, use your own file (**Customise models**), delete (see [Isolate your part](isolate-your-part.md), [Speech to text on this device](ai-assistant.md#speech-to-text-on-this-device) and [Transcribe recordings](transcribe-recordings.md)). **Speech** chooses where speech to text and text to speech run, including **On this device** for both. |
 | **Backup** | **Backup & restore**, see [Backup & storage](backup-and-storage.md). |
@@ -56,17 +56,17 @@ chat, open the right page directly.
 Only videos and PDFs are picked up, not the subtitles, artwork or other files next to them.
 For a folder you watched before PDFs could be added, the PDFs already in it are only added if you
 chose **Add videos already there** for it; otherwise only PDFs that appear from now on join.
-Stillwater checks when the app starts and every few hours; ↻ scans now. Each file is added once:
+Wave Pool checks when the app starts and every few hours; ↻ scans now. Each file is added once:
 if you delete one from the library, it isn't added again. ⊖ stops watching (videos stay).
 
 ## Privacy
 
-- **App lock**: Stillwater asks for your fingerprint, face or screen lock when opened, either
+- **App lock**: Wave Pool asks for your fingerprint, face or screen lock when opened, either
   **immediately**, **after 1 minute** or **after 5 minutes** away. It uses Android's own lock (no
   separate PIN), so your device needs a screen lock. You confirm once when turning it on, so you can't
   lock yourself out by accident.
 - **Hide in recent apps**: the app switcher shows a blank card instead of your library. This
-  also blocks screenshots in Stillwater.
+  also blocks screenshots in Wave Pool.
 
 ## Library storage
 

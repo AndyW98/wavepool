@@ -1,5 +1,9 @@
 # Stillwater musician-first delivery roadmap
 
+!!! note "Historical"
+    This page is Stillwater's plan from before Wave Pool was forked. It no longer describes Wave Pool's
+    direction: see the [product note](DESIGN.md).
+
 **Status:** Proposed iteration assignments for owner review (December 1, 2026). This document does not declare any issue complete or any checkpoint approved.
 
 Stillwater remains a general-purpose, offline-first peer file library, but **Android musician workflows are the immediate development priority**. Desktop peer/client support (#20) remains in the long-term backlog, not a prerequisite.

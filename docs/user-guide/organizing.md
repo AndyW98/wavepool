@@ -25,7 +25,7 @@ videos**: they move to *Unsorted*.
 
 ## File types: sheet music, books and programmes
 
-A PDF could be a score, a book or a concert programme, and Stillwater can't tell which from the file.
+A PDF could be a score, a book or a concert programme, and Wave Pool can't tell which from the file.
 When you add PDFs, it asks once for the batch: **Sheet music**, **Book**, **Concert programme** or
 **Other PDF**. Choose **Skip** to decide later. To change it, select files and choose **⋮ → File type…**
 (or **Not set** to make them unclassified again).
@@ -90,7 +90,7 @@ searching: results are shown under each device's name.
 
 ## Share and save copies
 
-Files you own can leave Stillwater only when you ask. Select them and open **⋮**:
+Files you own can leave Wave Pool only when you ask. Select them and open **⋮**:
 
 - **Share…** opens Android's share sheet (to a notation app such as MuseScore, a chat, mail, Drive and so on)
   with the selected files. One file is sent on its own and several together. Each goes with its right type, so
@@ -98,11 +98,11 @@ Files you own can leave Stillwater only when you ask. Select them and open **⋮
 - **Save a copy…** (one file) opens Android's "save as" picker so you can put a copy in Files, Drive or any
   storage app. The name is the file's title plus its extension (a score is saved as `.musicxml`).
 
-**Recordings are never included silently.** If a selected score has recordings, Stillwater asks:
+**Recordings are never included silently.** If a selected score has recordings, Wave Pool asks:
 **Share the score only**, or **Score and its 2 recordings**. Pick the second to send the audio too.
 
 These menu items appear for your own files only. Another device's files are streamed, never copied: download
-one to this device first, then share it. Tapping a file in the library still opens it inside Stillwater, never
+one to this device first, then share it. Tapping a file in the library still opens it inside Wave Pool, never
 in another app.
 
 ## One video at a time
@@ -113,5 +113,5 @@ the file; deleting a *linked* video only removes it from the library, never your
 
 ## Watched folders
 
-Want everything from your camera folder in Stillwater automatically? See
+Want everything from your camera folder in Wave Pool automatically? See
 [Settings → Watched folders](settings.md#watched-folders).

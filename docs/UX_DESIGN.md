@@ -1,5 +1,9 @@
 # Stillwater — End-to-end UX and screen design
 
+!!! note "Historical"
+    This page is Stillwater's plan from before Wave Pool was forked. It no longer describes Wave Pool's
+    direction: see the [product note](DESIGN.md).
+
 **Status:** Proposed final-state UX, for owner and musician review. **Not** an implementation claim or pixel-perfect approved design. Based on the December 1 central design contract, roadmap, existing architecture/decisions, and GitHub issues. Desktop remains backlog.
 
 ![Screen inventory](design/screen-inventory.svg)

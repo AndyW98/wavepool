@@ -1,19 +1,19 @@
 # Markdown notes
 
-Markdown files (`.md`, `.markdown`) are **notes** in Stillwater. Tap one in the library and it
+Markdown files (`.md`, `.markdown`) are **notes** in Wave Pool. Tap one in the library and it
 opens rendered, with headings, lists, emphasis, code, quotes, tables and links. The **Notes** chip
 above the grid shows only notes. A note's card shows an **MD** badge and its size.
 
 ## Edit a note
 
-Tap the pencil to edit a note on this device. Stillwater shows the Markdown text. When you're
+Tap the pencil to edit a note on this device. Wave Pool shows the Markdown text. When you're
 done, tap **Save version** and give the version a name if you like ("Shopping", "Draft 2").
 
 Saving never changes the file you added. Each save is a new **version** of the note, made on top of
 the one you were looking at, like the [versions of a score](sheet-music.md). The original stays as
 it was added, and several versions can grow from the same one.
 
-**Cancel** (or Back) leaves the editor. If you've made changes, Stillwater asks before discarding
+**Cancel** (or Back) leaves the editor. If you've made changes, Wave Pool asks before discarding
 them.
 
 ## Pick a version
@@ -36,7 +36,7 @@ A note on another device can't be handed to another app, because that would copy
 
 ## Pictures from the internet
 
-A note can show pictures from websites (`![Map](https://…)`). Stillwater doesn't load them unless
+A note can show pictures from websites (`![Map](https://…)`). Wave Pool doesn't load them unless
 you ask, so opening a note doesn't contact outside servers. Instead, a bar says which sites the
 pictures come from:
 
@@ -54,4 +54,4 @@ its versions, but you can't edit it: notes are edited on the device that holds t
 ## Large notes
 
 The viewer reads the first 1 MB of a note. A larger note shows a bar saying only the start is shown,
-and can't be edited in Stillwater; open it in another app instead.
+and can't be edited in Wave Pool; open it in another app instead.

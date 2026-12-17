@@ -1,14 +1,25 @@
 # AGENTS.md
 
-Guidance for AI coding agents (and humans) working on **Stillwater**: a private, single-user,
-self-hosted file library for Android (videos, PDFs and other files) with LAN streaming between the owner's own devices.
+Guidance for AI coding agents (and humans) working on **Wave Pool**: a private, single-user AI file
+manager for Android. It keeps a file library (videos, PDFs, notes and other files), streams between
+the owner's own devices over the LAN, and has an optional AI assistant with an in-app browser,
+on-device models (speech, chat, part isolation) and a sandboxed Python workspace.
 Full docs: `docs/` (published to GitHub Pages). Architecture: `docs/developer/architecture.md`.
 
-> **Central product contract:** Read [docs/DESIGN.md](docs/DESIGN.md) before implementing or changing product behavior. The owner's confirmed November 30, 2026 design discussion (and subsequent explicit refinements) takes priority over older product assumptions in issues, plans, and this file. Existing security, data-integrity and platform constraints remain binding; surface conflicts rather than silently overriding them. Do not treat unapproved mockups or assistant proposals as requirements.
+> **Product direction:** [docs/DESIGN.md](docs/DESIGN.md) is a short product note. The roadmap lives in the
+> GitHub milestones M0–M5 and open product decisions in issue #28. Wave Pool started as a fork of
+> Stillwater v2.12.1; Stillwater's music-first design contract no longer applies. Existing security,
+> data-integrity and platform constraints remain binding; surface conflicts rather than silently
+> overriding them. Do not treat unapproved mockups or assistant proposals as requirements.
+>
+> **Names in code:** the Kotlin package (`app.stillwater`), class names such as `StillwaterApp` and
+> `StillwaterDatabase`, native library names (`libstillwater_*.so`) and on-disk format names still say
+> Stillwater. That's deliberate; don't rename them piecemeal. The application id is `app.wavepool`
+> and user-visible text says Wave Pool.
 
 ## Locked decisions: do not change without the owner's explicit sign-off
 
-1. **Peers come only from an allowlist.** Discovery is automatic (mDNS `_stillwater._tcp`), but only
+1. **Peers come only from an allowlist.** Discovery is automatic (mDNS `_wavepool._tcp`), but only
    install ids added in Settings become sources. No anonymous LAN browsing, no per-session pairing.
 2. **Streaming is the default for anything remote.** Viewing or browsing a peer's file never
    copies it. **Download to this device** is explicit and per item (or an explicit multi-select).
@@ -23,7 +34,8 @@ Android only. **Do not** add (without sign-off): web/desktop clients, accounts o
 multi-user features, server/Docker offload or server configuration UI. The `LibrarySource` seam is
 where a future server source would plug in. When unsure whether something is in scope, ask.
 
-AI features are owner-approved in [#6](https://github.com/AndyW98/stillwater/issues/6). Keep all AI
+AI features are owner-approved (originally in Stillwater's
+[issue #6](https://github.com/AndyW98/stillwater/issues/6)). Keep all AI
 entry points and requests behind the master switch. The switch defaults to off.
 
 ## Where things live

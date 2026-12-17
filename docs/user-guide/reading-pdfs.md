@@ -1,6 +1,6 @@
 # Reading PDFs
 
-Tap a PDF in the library and it opens in Stillwater's own reader. It's meant for things like
+Tap a PDF in the library and it opens in Wave Pool's own reader. It's meant for things like
 sheet music or manuals that you want to keep next to your videos, on this device or on another one.
 
 Use the [sheet-music tools](sheet-music.md) to draw on a PDF, manage versions, print with ink,
@@ -31,7 +31,7 @@ in a dialog.
 
 ## Half pages and two pages side by side
 
-By default pages scroll. Open the reader's **⋮ menu** to choose another layout; Stillwater remembers the
+By default pages scroll. Open the reader's **⋮ menu** to choose another layout; Wave Pool remembers the
 choice on this device.
 
 - **Half pages** (best in portrait). The screen shows the top half of a page above the bottom half. Each
@@ -73,12 +73,12 @@ Concert Mode at page one, and turning past the last page opens the next one.
 
 ## It remembers your page
 
-Stillwater remembers the last page you were on and reopens the file there. This works for a PDF on
+Wave Pool remembers the last page you were on and reopens the file there. This works for a PDF on
 this device and for one you read from another device (the place is stored on *this* device).
 
 ## Read a PDF aloud
 
-Stillwater can read a PDF to you with the voice on your phone. Nothing is sent anywhere, and it works
+Wave Pool can read a PDF to you with the voice on your phone. Nothing is sent anywhere, and it works
 offline once the voice is installed.
 It's offered for books and for PDFs with no file type set, not for sheet music or programmes
 (see [file types](organizing.md#file-types-sheet-music-books-and-programmes)).
@@ -96,7 +96,7 @@ Good to know:
 - It reads the PDF's own text, in the order the file stores it. Page numbers and headers or footers that
   repeat on every page are skipped, and words split across lines are joined. Columns, footnotes and
   unusual layouts may be read in an odd order.
-- A PDF that is only pictures of pages (a scan) has no text to read, and Stillwater says so rather than
+- A PDF that is only pictures of pages (a scan) has no text to read, and Wave Pool says so rather than
   guessing; it doesn't try to recognise the pictures.
 - Reading the text of a PDF needs **Android 15 or later**. On an older phone the PDF still opens and
   displays as usual, and Read aloud explains that it needs a newer Android.
@@ -105,7 +105,7 @@ Good to know:
 
 ## Viewing a PDF from another device
 
-Open a PDF on one of [your other devices](devices.md) the same way as a local one. Stillwater first
+Open a PDF on one of [your other devices](devices.md) the same way as a local one. Wave Pool first
 brings a **temporary copy** over Wi-Fi (the reader shows a spinner while it arrives), because the
 reader needs the whole file on this device.
 
@@ -123,13 +123,13 @@ cursor follows it on the page, and the pages turn as it goes. See
 
 ## Open a file in another app
 
-Tapping a file always opens it inside Stillwater: videos in the player, PDFs in the reader, notes in
+Tapping a file always opens it inside Wave Pool: videos in the player, PDFs in the reader, notes in
 the note view, MusicXML in the score viewer and photos (JPEG, PNG, WebP, GIF) in the image viewer, where you
-pinch to zoom and double-tap to fit. Stillwater never sends a file to another app on its own.
+pinch to zoom and double-tap to fit. Wave Pool never sends a file to another app on its own.
 
 To use another app, long-press the file to select it and tap **Open with** (↗) in the selection bar.
 Android lists the apps that can open it, and you pick one. This works for any single file on this
-device. A file Stillwater has no viewer for (`.epub`, `.zip`, `.docx`, …) shows *Select it and choose
+device. A file Wave Pool has no viewer for (`.epub`, `.zip`, `.docx`, …) shows *Select it and choose
 Open with* when you tap it.
 
 On another device, an *other* file can only be downloaded: tap it and confirm **Download ‹name› to

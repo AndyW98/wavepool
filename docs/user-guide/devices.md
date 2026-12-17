@@ -1,20 +1,20 @@
 # Your other devices
 
-Every install of Stillwater shares its own library with your other installs on the same Wi-Fi.
+Every install of Wave Pool shares its own library with your other installs on the same Wi-Fi.
 Their libraries appear in the source rail. Their videos **stream** to the device you're holding, and their PDFs open from a temporary copy.
 
 ## What you need
 
-- Stillwater installed on each device.
+- Wave Pool installed on each device.
 - All devices on the **same Wi-Fi network**. Guest networks and some mesh or "AP isolation"
   settings stop devices from seeing each other.
-- Stillwater **open** on the device you want to stream from, **or** *Keep sharing in the
+- Wave Pool **open** on the device you want to stream from, **or** *Keep sharing in the
   background* turned on there (see below).
 - On Android 17+, the **local network** permission allowed on each device.
 
 ## Add a device (once)
 
-1. Open Stillwater on both devices.
+1. Open Wave Pool on both devices.
 2. On the device you're holding, open **Settings** (gear in the rail, or in the drawer on a phone).
 3. Under **Add a device**, wait for the other device to appear. It's listed by its **device
    name**, the name set in Android under *Settings → About phone → Device name*.
@@ -27,7 +27,7 @@ automatically whenever both are on the network; there's nothing to pair again. D
 the other device if you also want to browse in the other direction.
 
 !!! info "Only devices you've added"
-    Stillwater only looks for devices that are on your list. Other devices on the network are
+    Wave Pool only looks for devices that are on your list. Other devices on the network are
     shown only while the **Add a device** section is open, and never appear as sources.
 
 ## Browse and stream
@@ -42,7 +42,7 @@ Tap the device in the rail. Its folders and files appear, marked **read-only**. 
 The dot next to a device in the rail and in Settings shows its status:
 
 - **Green, "Online · streams on demand"**: reachable; you can browse and play.
-- **Grey, "Not on the network right now"**: Stillwater isn't open there, it's on another network,
+- **Grey, "Not on the network right now"**: Wave Pool isn't open there, it's on another network,
   or it's off. Its library is hidden until it comes back, which happens automatically.
 
 ## Search all your devices
@@ -65,14 +65,14 @@ a video, its *watched* mark and its subtitles carry over.
 
 ## Keep sharing in the background
 
-Normally a device shares its library only while Stillwater is open on it. To keep, say, an old
+Normally a device shares its library only while Wave Pool is open on it. To keep, say, an old
 tablet available as a library, turn on **Settings → Your devices → Keep sharing in the
 background** on *that* device:
 
 - a **"Sharing your library"** notification shows while it's on, with **Stop sharing**;
 - Wi-Fi and the processor are kept awake so other devices can stream with the screen off, which
   uses more battery. It's best on a device that stays plugged in;
-- if sharing stops after a while, use **Battery optimisation settings…** there and set Stillwater
+- if sharing stops after a while, use **Battery optimisation settings…** there and set Wave Pool
   to *Unrestricted* / *Not optimised*.
 
 ## Remove a device
@@ -82,7 +82,7 @@ its cached file list is forgotten. Files you downloaded from it stay on this dev
 
 ## Privacy on your network
 
-Sharing has no password; it relies on your home network being private. While Stillwater is
+Sharing has no password; it relies on your home network being private. While Wave Pool is
 sharing (app open, or background sharing on), any device on the same network that finds it can list
 and read its files. Don't share on public or shared Wi-Fi. Closing the app stops sharing unless
 background sharing is on.
