@@ -23,50 +23,30 @@ videos**: they move to *Unsorted*.
   screen to tick existing tags or type new ones. Each tag appears in the sidebar / chips with a count;
   **⋮** renames or deletes it (deleting a tag never deletes videos).
 
-## File types: sheet music, books and programmes
+## File types: books and other PDFs
 
-A PDF could be a score, a book or a concert programme, and Wave Pool can't tell which from the file.
-When you add PDFs, it asks once for the batch: **Sheet music**, **Book**, **Concert programme** or
-**Other PDF**. Choose **Skip** to decide later. To change it, select files and choose **⋮ → File type…**
+A PDF could be a book or something else, and Wave Pool can't tell which from the file.
+When you add PDFs, it asks once for the batch: **Book** or **Other PDF**. Choose **Skip** to decide later. To change it, select files and choose **⋮ → File type…**
 (or **Not set** to make them unclassified again).
 
 The type decides what the reader offers:
 
-- **Sheet music**: recordings, **Convert to MusicXML** and **Concert Mode**. Converted MusicXML
-  drafts and photographed scores are marked as sheet music automatically.
-- **Book**: the reader without the music tools.
-- **Concert programme** and **Other PDF**: the plain reader.
+- **Book**: [read aloud](reading-pdfs.md#read-a-pdf-aloud), when it's set up.
+- **Other PDF**: the plain reader, without read aloud.
 - **Unclassified** (skipped) files keep every feature, as before.
 
-The **Sheet music** filter lists only files marked as sheet music. File types are kept in backups.
-Peers don't see your file types yet.
+File types are kept in backups. Peers don't see your file types yet.
 
-## Music library: groups, instruments and genres
-
-Choose **Filter → Sheet music** to see your scores with the music tools above them:
-
-- **Groups** are collections you make, such as a recital or an ensemble's folder. Tap a group to see its scores,
-  or **New group** to make one. Long-press a group to rename, hide or delete it. A score can be in many groups,
-  and deleting a group never deletes its scores.
-- **Instrument** and **Genre** narrow the list and combine: Clarinet with Video Game Music shows clarinet scores
-  of video game music. Choosing two instruments shows scores for either.
-- **⚙ (Manage)** lists every group, instrument and genre to rename, hide, show again or delete.
-
-To label scores, select them and choose **⋮ → Music details…**. Tick groups, instruments and genres (a half-filled
-box means only some of the selected scores have it), or type a new one and tap **Add**. Instrument suggestions
-such as Flute and Clarinet are one tap away. Nothing is required, and labels can be changed any time.
-
-The genres start as Video Game Music, Classical, Jazz, Film/TV, Pop and Other; rename, hide or delete any of them.
-Labels are kept in backups. Your other devices don't see them yet.
-
-To put scores in a programme, select them and choose **⋮ → Add to concert…**; see [Concerts](concerts.md).
+Wave Pool used to have a **Sheet music** type, with groups, instruments and genres. They are gone: after the update,
+files marked as sheet music are **Other PDF**, and their groups, instruments and genres are removed (the files
+themselves stay). Older backups that contain them still restore the same way.
 
 ## Sort, filter and view
 
 Above the files:
 
 - **Sort**: Newest, Oldest, Title A–Z, Longest, Shortest, Largest, Recently watched. Remembered.
-- **Filter**: Unwatched, In progress, Watched, Favourites, Sheet music, Under 5 min, Over 20 min. Videos still
+- **Filter**: Unwatched, In progress, Watched, Favourites, Under 5 min, Over 20 min. Videos still
   being added always stay visible.
 - **All / Videos / PDFs / Notes / Other**: chips above the grid, shown when the folder holds more than one kind of file.
 - **Grid / list**: the icon on the right switches to a compact list with dates. Remembered.
@@ -84,7 +64,7 @@ searching: results are shown under each device's name.
 | Your files | Another device's files |
 |---|---|
 | **Move**, **Delete** (with confirmation) | **Download to this device** |
-| ⋮: Select all, Mark watched / unwatched, Add to / remove from favourites, **Add tag…**, **Add to concert…** | ⋮: Select all, Mark watched / unwatched |
+| ⋮: Select all, Mark watched / unwatched, Add to / remove from favourites, **Add tag…** | ⋮: Select all, Mark watched / unwatched |
 
 **Back**, ✕, or switching folder/source clears the selection.
 
@@ -92,18 +72,18 @@ searching: results are shown under each device's name.
 
 Files you own can leave Wave Pool only when you ask. Select them and open **⋮**:
 
-- **Share…** opens Android's share sheet (to a notation app such as MuseScore, a chat, mail, Drive and so on)
+- **Share…** opens Android's share sheet (to another app, a chat, mail, Drive and so on)
   with the selected files. One file is sent on its own and several together. Each goes with its right type, so
-  MusicXML is offered to apps that read MusicXML. The receiving app gets temporary read access to the files.
+  Android offers the apps that read that type. The receiving app gets temporary read access to the files.
 - **Save a copy…** (one file) opens Android's "save as" picker so you can put a copy in Files, Drive or any
-  storage app. The name is the file's title plus its extension (a score is saved as `.musicxml`).
+  storage app. The name is the file's title plus its extension (a PDF is saved as `.pdf`).
 
-**Recordings are never included silently.** If a selected score has recordings, Wave Pool asks:
-**Share the score only**, or **Score and its 2 recordings**. Pick the second to send the audio too.
+**Recordings are never included silently.** If a selected file has [recordings](record-audio.md), Wave Pool asks:
+**Share the file only**, or **File and its 2 recordings**. Pick the second to send the audio too.
 
 These menu items appear for your own files only. Another device's files are streamed, never copied: download
-one to this device first, then share it. Tapping a file in the library still opens it inside Wave Pool, never
-in another app.
+one to this device first, then share it. Tapping a file in the library never
+opens it in another app: see [Open a file in another app](reading-pdfs.md#open-a-file-in-another-app).
 
 ## One video at a time
 

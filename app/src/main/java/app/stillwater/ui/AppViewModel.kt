@@ -32,22 +32,16 @@ sealed interface Screen {
     data object Library : Screen
     /** [queue]: ids of the list it was opened from, for "play next". */
     data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
-    /** The in-app PDF reader; with [run], a concert's piece in Concert Mode (#28). */
-    data class Reader(val source: SourceId, val fileId: String, val run: app.stillwater.concerts.ConcertRun? = null) : Screen
+    /** The in-app PDF reader. */
+    data class Reader(val source: SourceId, val fileId: String) : Screen
     /** A Markdown note. */
     data class Note(val source: SourceId, val fileId: String) : Screen
-    /** A MusicXML score shown in the app, when no notation app can open it (#48). */
-    data class Score(val fileId: String, val run: app.stillwater.concerts.ConcertRun? = null) : Screen
-    /** A photo or other image on this device, shown in the app (#7), with play-along for sheet music (#75). */
+    /** A photo or other image on this device, shown in the app (#7). */
     data class Image(val fileId: String) : Screen
     /** Settings; [page] opens a specific page (null: the one last viewed). */
     data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen
     data object Downloads : Screen
     data object Storage : Screen
-    /** This device's concerts, upcoming and past (#28, #64). */
-    data object Concerts : Screen
-    /** A concert's programme editor. */
-    data class Concert(val id: Long) : Screen
 }
 
 /** Where the player sends an item that turned out not to be a video once it was added. */
@@ -86,13 +80,13 @@ sealed interface UiEvent {
 }
 
 /**
- * Asked before sharing scores that have recordings: audio is never included silently (owner-confirmed).
+ * Asked before sharing files that have recordings: audio is never included silently (owner-confirmed).
  * [fileIds] are the files the person selected; [recordingIds] their linked recordings.
  */
 data class SharePrompt(val fileIds: List<String>, val recordingIds: List<String>) {
     val recordingCount get() = recordingIds.size
-    val scoreOnlyLabel get() = if (fileIds.size == 1) "Share the score only" else "Share the scores only"
-    val withRecordingsLabel get() = (if (fileIds.size == 1) "Score and its " else "Scores and their ") +
+    val fileOnlyLabel get() = if (fileIds.size == 1) "Share the file only" else "Share the files only"
+    val withRecordingsLabel get() = (if (fileIds.size == 1) "File and its " else "Files and their ") +
         (if (recordingCount == 1) "recording" else "$recordingCount recordings")
 }
 
@@ -115,11 +109,7 @@ sealed interface LinkPreview {
 
 /** Shell-level state: navigation, selected source/folder/search, and library actions. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class AppViewModel(
-    private val c: AppContainer,
-    /** Today, for what counts as a past concert; tests inject it. */
-    private val today: () -> java.time.LocalDate = java.time.LocalDate::now,
-) : ViewModel() {
+class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     val aiEnabled = c.aiSettings.enabled
     internal val browserSession get() = c.browserSession
@@ -140,17 +130,10 @@ class AppViewModel(
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = _events.receiveAsFlow()
 
-    /** Opens this device's file [fileId] exactly as tapping it in the library would. */
-    fun openLocalFile(fileId: String) {
-        viewModelScope.launch {
-            val card = c.sources.source(SourceId.ThisDevice)?.file(fileId)?.first()?.card
-            if (card == null) _messages.send("This file is not available") else openFile(card)
-        }
-    }
 
     /**
      * Opens a card inside Stillwater: videos in the player ([queue] is its "play next" list), PDFs in the reader,
-     * notes in the note view, MusicXML in the score viewer. Tapping never hands a file to another app (catch-all
+     * notes in the note view, photos in the image viewer. Tapping never hands a file to another app (catch-all
      * apps kept taking files); that's the explicit [openSelectedWith]. A peer's other files can only be downloaded.
      */
     fun openFile(card: FileCard, queue: List<String> = emptyList()) {
@@ -166,9 +149,6 @@ class AppViewModel(
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
                     is OpenTarget.External -> when {
-                        app.stillwater.score.MusicXml.isMusicXml(target.mimeType) && card.sourceId == SourceId.ThisDevice -> {
-                            open(Screen.Score(card.id)); null
-                        }
                         isViewableImage(target.mimeType) && card.sourceId == SourceId.ThisDevice -> {
                             open(Screen.Image(card.id)); null
                         }
@@ -322,12 +302,12 @@ class AppViewModel(
     }
 
     private val _sharePrompt = MutableStateFlow<SharePrompt?>(null)
-    /** Set when a selected score has recordings: the person chooses whether they go too. Null when not asking. */
+    /** Set when a selected file has recordings: the person chooses whether they go too. Null when not asking. */
     val sharePrompt: StateFlow<SharePrompt?> = _sharePrompt.asStateFlow()
 
     /**
      * "Share…" for the selected files on this device. A peer's files must be downloaded first (nothing is relayed).
-     * Scores with recordings ask first ([sharePrompt]); otherwise Android's chooser opens straight away.
+     * Files with recordings ask first ([sharePrompt]); otherwise Android's chooser opens straight away.
      */
     fun shareSelected() {
         val ids = _selection.value.toList().takeIf { it.isNotEmpty() } ?: return
@@ -335,14 +315,14 @@ class AppViewModel(
         launchReporting {
             if (source == null || source.readOnly) return@launchReporting "Download these files to this device before sharing them"
             clearSelection()
-            // Recordings linked to a selected score that aren't already in the selection.
+            // Recordings linked to a selected file that aren't already in the selection.
             val recordings = ids.flatMap { c.versionDao.linkedFrom(it, "recording_of") }.distinct()
                 .filter { it !in ids && c.localLibrary.get(it)?.status == IngestStatus.READY }
             if (recordings.isEmpty()) share(ids) else { _sharePrompt.value = SharePrompt(ids, recordings); null }
         }
     }
 
-    /** Answers the recordings question: true shares the score and its recordings, false the score only, null cancels. */
+    /** Answers the recordings question: true shares the files and their recordings, false the files only, null cancels. */
     fun answerSharePrompt(includeRecordings: Boolean?) {
         val prompt = _sharePrompt.value ?: return
         _sharePrompt.value = null
@@ -411,119 +391,7 @@ class AppViewModel(
         if (role == null) "File type cleared" else "Marked ${files(ids.size)} as ${role.label.lowercase()}"
     }
 
-    // ---- music library (#68) ----
-
-    val musicLabels: StateFlow<List<app.stillwater.data.local.MusicLabel>> = c.localLibrary.musicLabels()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** Each file's music label ids, for the Music details sheet. */
-    val musicLabelLinks: StateFlow<Map<String, Set<Long>>> = c.localLibrary.musicLabelLinks()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    private val _musicDetails = MutableStateFlow<List<String>?>(null)
-    /** The scores whose Music details are open; null when the sheet is closed. */
-    val musicDetails: StateFlow<List<String>?> = _musicDetails.asStateFlow()
-
-    /** Opens Music details for the selected files (the selection is cleared). */
-    fun openMusicDetails() { _musicDetails.value = selectedIds().takeIf { it.isNotEmpty() } }
-    fun closeMusicDetails() { _musicDetails.value = null }
-
-    fun setMusicLabelOnDetails(labelId: Long, on: Boolean) {
-        val ids = _musicDetails.value ?: return
-        viewModelScope.launch { c.localLibrary.setMusicLabel(ids, labelId, on) }
-    }
-
-    /** Makes a group, instrument or genre; from Music details it's added to those scores too. */
-    fun createMusicLabel(kind: app.stillwater.data.db.MusicLabelKind, name: String) = launchReporting {
-        val id = c.localLibrary.createMusicLabel(kind, name) ?: return@launchReporting null
-        _musicDetails.value?.let { ids -> c.localLibrary.setMusicLabel(ids, id, true) }
-        null
-    }
-
-    fun renameMusicLabel(id: Long, name: String) = launchReporting {
-        if (c.localLibrary.renameMusicLabel(id, name)) null else "There's already one called \"${name.trim()}\""
-    }
-
-    /** Hiding a label also takes it out of the current filter (first, so the list never shows a filter on a gone label). */
-    fun setMusicLabelHidden(id: Long, hidden: Boolean) {
-        if (hidden) updateListOptions { it.copy(music = it.music.without(id)) }
-        launchReporting { c.localLibrary.setMusicLabelHidden(id, hidden); null }
-    }
-
-    fun deleteMusicLabel(id: Long) {
-        updateListOptions { it.copy(music = it.music.without(id)) }
-        launchReporting { c.localLibrary.deleteMusicLabel(id); null }
-    }
-
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }
-
-    // ---- concerts (#28, #64, #77) ----
-
-    /** Every concert, upcoming ones first (soonest first), then past ones; for the Add to concert checkboxes. */
-    val concertChoices: StateFlow<List<app.stillwater.concerts.Concert>> = c.concerts.concerts()
-        .map { list -> app.stillwater.concerts.ConcertSchedule.split(list, today()).let { it.upcoming + it.past } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** Each concert's file ids. */
-    val concertMemberships: StateFlow<Map<Long, Set<String>>> = c.concerts.memberships()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    private val _addToConcert = MutableStateFlow<List<String>?>(null)
-    /** The scores the Add to concert sheet is for; null when it is closed. */
-    val addToConcert: StateFlow<List<String>?> = _addToConcert.asStateFlow()
-
-    /**
-     * "Add to concert…" for the selection (the selection is cleared). Only scores can go in a concert: PDFs not marked
-     * as something else, and MusicXML; other files are left out, with a message.
-     */
-    fun openAddToConcert() = launchReporting {
-        val ids = selectedIds()
-        val scores = ids.filter { id ->
-            c.localLibrary.get(id)?.let { app.stillwater.concerts.ConcertEligibility.canAdd(it.kind, it.mimeType, it.role) } == true
-        }
-        if (scores.isNotEmpty()) _addToConcert.value = scores
-        when {
-            scores.isEmpty() -> "Only sheet music (PDF or MusicXML) can be added to a concert"
-            scores.size < ids.size -> "Left out ${files(ids.size - scores.size)}: only sheet music goes in a concert"
-            else -> null
-        }
-    }
-
-    fun closeAddToConcert() { _addToConcert.value = null }
-
-    /** Ticks ([on]) or unticks a concert in the sheet: the scores join its Unordered pieces, or leave it. */
-    fun setConcertMembership(concertId: Long, on: Boolean) {
-        val ids = _addToConcert.value ?: return
-        launchReporting { c.concerts.setMembership(concertId, ids, on); null }
-    }
-
-    /** "New concert" inside the sheet: made and ticked straight away. */
-    fun createConcertForSelection(name: String) {
-        val ids = _addToConcert.value ?: return
-        launchReporting {
-            val id = c.concerts.create(name) ?: return@launchReporting "Give the concert a name"
-            c.concerts.setMembership(id, ids, true)
-            null
-        }
-    }
-
-    /** Start concert: the first piece of the performance order, in Concert Mode at page one. */
-    fun startConcert(concertId: Long) = launchReporting {
-        val run = app.stillwater.concerts.ConcertRun.start(concertId, c.concerts.piecesNow(concertId))
-            ?: return@launchReporting "Put pieces in the performance order first"
-        open(concertScreen(run))
-        null
-    }
-
-    /** Another piece of the concert being played (next, previous, or the pedal past the last page). */
-    fun playConcertPiece(run: app.stillwater.concerts.ConcertRun) {
-        val top = _stack.value.last()
-        val playing = (top as? Screen.Reader)?.run ?: (top as? Screen.Score)?.run
-        if (playing?.concertId == run.concertId) replaceTop(concertScreen(run))
-    }
-
-    private fun concertScreen(run: app.stillwater.concerts.ConcertRun): Screen =
-        if (run.current.musicXml) Screen.Score(run.current.fileId, run) else Screen.Reader(SourceId.ThisDevice, run.current.fileId, run)
 
     fun moveSelected(folderId: Long?) = launchReporting {
         val ids = selectedIds()
@@ -691,7 +559,7 @@ class AppViewModel(
             f.displayName != null && c.localLibrary.findSimilarFile(app.stillwater.ingest.TitleHeuristics.fromFileName(f.displayName), f.size) != null
         }
         val ids = fresh.map { f -> f to c.localLibrary.ingest(IngestRequest.File(f.uri, keepInPlace, folderId, f.displayName)) }
-        // A PDF could be sheet music, a book or anything else: ask once for the batch (#65). Never guessed.
+        // A PDF could be a book or anything else: ask once for the batch (#65). Never guessed.
         val pdfs = ids.filter { (f, _) -> f.displayName?.endsWith(".pdf", ignoreCase = true) == true }.map { it.second }
         if (pdfs.isNotEmpty()) _rolePrompt.value = pdfs
         val adding = "Adding ${files(fresh.size)}…"

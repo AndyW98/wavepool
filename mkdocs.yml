@@ -50,18 +50,16 @@ nav:
       - Organizing your library: user-guide/organizing.md
       - Watching videos: user-guide/watching.md
       - Reading PDFs: user-guide/reading-pdfs.md
-      - Sheet music: user-guide/sheet-music.md
-      - Concerts: user-guide/concerts.md
+      - Draw on PDFs: user-guide/draw-on-pdfs.md
+      - Record audio: user-guide/record-audio.md
       - Markdown notes: user-guide/notes.md
       - Downloads & subscriptions: user-guide/downloads.md
       - Your other devices: user-guide/devices.md
       - Backup & storage: user-guide/backup-and-storage.md
       - Settings: user-guide/settings.md
       - AI assistant: user-guide/ai-assistant.md
-      - Isolate your part: user-guide/isolate-your-part.md
+      - Isolate a part: user-guide/isolate-your-part.md
       - Transcribe recordings: user-guide/transcribe-recordings.md
-      - Convert sheet music to MusicXML: user-guide/convert-sheet-music.md
-      - Practise with a score: user-guide/practise-with-a-score.md
       - Troubleshooting & FAQ: user-guide/troubleshooting.md
   - Developer guide:
       - Architecture: developer/architecture.md
@@ -71,10 +69,8 @@ nav:
       - Releasing: developer/releasing.md
       - CI and Pages: developer/ci-and-pages.md
       - Design decisions: developer/decisions.md
-  - Product design:
-      - Product note: DESIGN.md
-      - Roadmap: ROADMAP.md
-      - UX and screens: UX_DESIGN.md
-      - Musician acceptance template: testing/MUSICIAN_ACCEPTANCE.md
-      - "Checkpoint 1: music stand": testing/checkpoints/iteration-1-music-stand.md
+  - Product note: DESIGN.md
+  - History (Stillwater):
+      - Stillwater roadmap: ROADMAP.md
+      - Stillwater UX and screens: UX_DESIGN.md
   - Test & coverage reports: reports/index.md

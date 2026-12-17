@@ -162,63 +162,8 @@ class PagedPagesUiTest {
         waitForPages("1", "2")
     }
 
-    /** Playing a concert (#28): the pedal on the last spread reports the edge (the next piece), never mid-piece. */
-    @Test fun pedalPastTheLastPageReportsTheEdge() {
-        val edges = mutableListOf<Triple<Boolean, Int, Int>>()
-        val f = tmp.newFile("doc.pdf").apply { writeBytes("%PDF-1.4 fake".toByteArray()) }
-        val target = OpenTarget.Pdf(Uri.fromFile(f).toString(), "Doc", 0, false)
-        val vm = PdfReaderViewModel<String>(target, Pages(3), onPage = {})
-        compose.setContent {
-            val ready = vm.state.collectAsStateWithLifecycle().value as? ReaderState.Ready
-            DisposableEffect(vm) { vm.reopen(target); onDispose { vm.close() } }
-            Box(Modifier.size(700.dp, 400.dp)) {
-                if (ready != null) PagedPages(vm, ready, null, InkLayer<String>(), null, false, ReadingMode.TWO_UP, HalfDividers.None,
-                    onEdge = { forward, page, count -> edges += Triple(forward, page, count) }) { _, _ -> }
-            }
-        }
-        waitForPages("1", "2")
-        press(Key.PageUp)
-        assertEquals("back on page one reports the start", listOf(Triple(false, 0, 3)), edges)
-        press(Key.PageDown)
-        waitForPages("3")
-        assertEquals(1, edges.size)
-        press(Key.PageDown)
-        assertEquals(Triple(true, 2, 3), edges.last())
-        val run = app.stillwater.concerts.ConcertRun(1, listOf(app.stillwater.concerts.SetlistPiece("a", "A"), app.stillwater.concerts.SetlistPiece("b", "B")))
-        assertEquals("b", edges.last().let { (fw, p, n) -> run.afterTurn(fw, p, n) }!!.current.fileId)
-        assertEquals(null, edges.first().let { (fw, p, n) -> run.afterTurn(fw, p, n) })
-    }
-
     @Test fun reopensOnTheSpreadHoldingTheLastPage() {
         show(5, ReadingMode.TWO_UP, last = 3)
         waitForPages("3", "4")
-    }
-
-    /** Playing along (#75): half pages follow the music down the page and on; a pedal turn ahead isn't undone. */
-    @Test fun halfPagesFollowPlaybackButThePedalWins() {
-        val follow = androidx.compose.runtime.mutableStateOf<FollowRequest?>(null)
-        val f = tmp.newFile("doc.pdf").apply { writeBytes("%PDF-1.4 fake".toByteArray()) }
-        val target = OpenTarget.Pdf(Uri.fromFile(f).toString(), "Doc", 0, false)
-        val vm = PdfReaderViewModel<String>(target, Pages(3), onPage = {})
-        compose.setContent {
-            val ready = vm.state.collectAsStateWithLifecycle().value as? ReaderState.Ready
-            DisposableEffect(vm) { vm.reopen(target); onDispose { vm.close() } }
-            Box(Modifier.size(400.dp, 700.dp)) {
-                if (ready != null) PagedPages(vm, ready, null, InkLayer<String>(), null, false, ReadingMode.HALF_PAGE, HalfDividers.None, follow = follow) { _, _ -> }
-            }
-        }
-        waitForPages("1", "1")
-        follow.value = FollowRequest(0, 0.3f, jump = false, id = 1) // top of page 1: stays
-        compose.waitForIdle()
-        waitForPages("1", "1")
-        follow.value = FollowRequest(0, 0.8f, jump = false, id = 2) // bottom of page 1: page 2's top comes in
-        waitForPages("2", "1")
-        press(Key.PageDown) // the musician turns on early
-        waitForPages("2", "2")
-        follow.value = FollowRequest(1, 0.2f, jump = false, id = 3) // the music catches up: nothing to undo
-        compose.waitForIdle()
-        waitForPages("2", "2")
-        follow.value = FollowRequest(0, 0.2f, jump = true, id = 4) // a start chosen on the play bar: back to it
-        waitForPages("1", "1")
     }
 }

@@ -31,7 +31,7 @@ class AndroidDeviceStatus(private val context: Context, private val dir: File) :
 
 /** Warnings shown before a take starts. They never block it. */
 object Preflight {
-    /** A concert-length take. */
+    /** A long take: an hour and a half. */
     const val PLANNED_MINUTES = 90
 
     /** The take exists three times at the peak: the raw stream, the M4A made from it, and the library copy. */

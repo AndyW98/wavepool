@@ -128,31 +128,11 @@ class BackupRestorer(
             if (v.id !in present) continue
             restoreVersions(target, v)
             if (v.favorite) db.localFiles().setFavorite(v.id, true)
-            (v as? BackupFile)?.role?.let { name -> ContentRole.entries.firstOrNull { it.name == name } }
+            (v as? BackupFile)?.role?.let(::restoredRole)
                 ?.let { db.localFiles().setRole(listOf(v.id), it) }
             val ids = v.tagIds.mapNotNull(tagMap::get)
             if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.FileTagEntity(v.id, it) })
         }
-        // Music labels (#68): matched to existing ones by kind and name, so restoring twice doesn't duplicate them.
-        val labelMap = HashMap<Long, Long>()
-        for (l in m.musicLabels) {
-            val kind = app.stillwater.data.db.MusicLabelKind.entries.firstOrNull { it.name == l.kind } ?: continue
-            val existing = db.musicLabels().byName(kind, l.name)
-            labelMap[l.id] = existing?.id ?: db.musicLabels().insert(app.stillwater.data.db.MusicLabelEntity(kind = kind, name = l.name, hidden = l.hidden))
-        }
-        db.musicLabels().link(m.musicLinks.filter { it.fileId in present }.mapNotNull { link ->
-            labelMap[link.labelId]?.let { app.stillwater.data.db.FileMusicLabelEntity(link.fileId, it) }
-        })
-        // Concerts (#28, #64): matched by name, so restoring twice doesn't duplicate them; pieces only for files present.
-        val concertMap = HashMap<Long, Long>()
-        for (c in m.concerts) {
-            val name = c.name.trim().ifEmpty { continue }
-            concertMap[c.id] = db.concerts().byName(name)?.id
-                ?: db.concerts().insert(app.stillwater.data.db.ConcertEntity(name = name, date = c.date, venue = c.venue, notes = c.notes, createdAt = c.createdAt))
-        }
-        db.concerts().insertPieces(m.concertPieces.filter { it.fileId in present }.mapNotNull { p ->
-            concertMap[p.concertId]?.let { app.stillwater.data.db.ConcertPieceEntity(it, p.fileId, p.position, p.ordered) }
-        })
         for (link in m.links) {
             if (link.fromId in present && link.toId in present) {
                 db.versions().link(FileLinkEntity(link.fromId, link.toId, link.relation))
@@ -199,4 +179,13 @@ class BackupRestorer(
             return m
         }
     }
+}
+
+/**
+ * The [ContentRole] a backup's role name restores as. Content types Wave Pool removed (sheet music, #7; concert
+ * programme, #4) become Other, as the database migrations do; unknown names restore unset.
+ */
+internal fun restoredRole(name: String): ContentRole? = when (name) {
+    "SHEET_MUSIC", "CONCERT_PROGRAM" -> ContentRole.OTHER
+    else -> ContentRole.entries.firstOrNull { it.name == name }
 }

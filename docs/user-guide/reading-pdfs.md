@@ -1,10 +1,10 @@
 # Reading PDFs
 
 Tap a PDF in the library and it opens in Wave Pool's own reader. It's meant for things like
-sheet music or manuals that you want to keep next to your videos, on this device or on another one.
+manuals, papers and books that you want to keep next to your videos, on this device or on another one.
 
-Use the [sheet-music tools](sheet-music.md) to draw on a PDF, manage versions, print with ink,
-or record a performance.
+You can also [draw on a PDF](draw-on-pdfs.md), keep versions of your ink, print with ink, and
+[record audio](record-audio.md) linked to the PDF.
 
 ## In the reader
 
@@ -39,38 +39,16 @@ choice on this device.
   turn replaces the half you have finished: the first turn puts the top of the next page above the bottom of
   the current one, so you can read on while you finish the bottom; the next turn brings in the bottom of the
   next page. Drag the divider between the halves to move it. Each page keeps its own divider position for
-  that score, the way forScore does.
+  that document.
 - **Two pages** (landscape, or a tablet or foldable that is wider than it is tall). Pages 1 and 2 show
   together, then 3 and 4, and so on; an odd last page is shown on its own. In portrait this falls back to
   scrolling. For one page at a time, choose **Scroll**.
 
 Pedals and keyboard keys turn in these layouts too (including **Swap directions**), and so do taps when
 you aren't drawing: tap the left side to go back, anywhere else to go forward. While drawing, use the pedal
-or keys. Pinch to zoom as usual. Drawing works in every layout and lands on the page you draw on, and
-**Concert Mode** uses the layout you chose. Outside Concert Mode, your place is saved as the page you are on (the left page in
-two-page mode, the page you are finishing in half-page mode).
-
-## Concert Mode
-
-For a performance, open the reader's **⋮ menu** and choose **Concert Mode**. The score goes to
-page one, and everything else gets out of the way:
-
-- The top bar, drawing tools, annotation handle and banners are hidden, and the system bars go too (swipe in from the
-  screen edge to see them for a moment).
-- The screen stays on.
-- Drawing is off, so a stray stylus or finger can't mark the score.
-- Pedals, keyboards, swiping and scrolling still turn pages.
-
-A small handle sits at the top edge of the screen. Tap it to bring back the title and **Exit Concert
-Mode**; they hide again after a few seconds. The Back button also leaves Concert Mode (it closes the
-controls first, if they are showing) before it does anything else. Concert Mode is for this reading
-session only: the next time you open a score it is off.
-
-Leaving Concert Mode takes you back to the page you were practising on. Page turns during the
-performance are never saved as your place, so practice always resumes where you left it.
-
-To play several scores in a row, make a [concert](concerts.md): **Start concert** opens each piece in
-Concert Mode at page one, and turning past the last page opens the next one.
+or keys. Pinch to zoom as usual. Drawing works in every layout and lands on the page you draw on. Your
+place is saved as the page you are on (the left page in two-page mode, the page you are finishing in
+half-page mode).
 
 ## It remembers your page
 
@@ -81,8 +59,8 @@ this device and for one you read from another device (the place is stored on *th
 
 Wave Pool can read a PDF to you with the voice on your phone. Nothing is sent anywhere, and it works
 offline once the voice is installed.
-It's offered for books and for PDFs with no file type set, not for sheet music or programmes
-(see [file types](organizing.md#file-types-sheet-music-books-and-programmes)).
+It's offered for books and for PDFs with no file type set, not for other PDFs
+(see [file types](organizing.md#file-types-books-and-other-pdfs)).
 
 1. Turn on AI in **Settings → AI** and set up **Read aloud** there (a one-time voice download).
 2. In the reader, open **⋮ → Read aloud**. Reading starts at the page you are on.
@@ -116,22 +94,17 @@ reader needs the whole file on this device.
   the reader's top bar (it reads **Downloaded** once the copy is in your library), or long-press it
   in the list and tap ⬇.
 
-## Play along with a converted score
-
-If you converted the PDF with **Convert to MusicXML**, a play bar under the pages plays the music while a
-cursor follows it on the page, and the pages turn as it goes. See
-[Play along on the original page](practise-with-a-score.md#play-along-on-the-original-page).
-
 ## Open a file in another app
 
-Tapping a file always opens it inside Wave Pool: videos in the player, PDFs in the reader, notes in
-the note view, MusicXML in the score viewer and photos (JPEG, PNG, WebP, GIF) in the image viewer, where you
-pinch to zoom and double-tap to fit. Wave Pool never sends a file to another app on its own.
+Tapping a file opens it inside Wave Pool when Wave Pool has a viewer for that kind: videos in the
+player, PDFs in the reader, notes in the note view and photos on this device (JPEG, PNG, WebP, GIF,
+BMP) in the image viewer, where you pinch to zoom and double-tap to fit. Any other kind of file
+(`.epub`, `.zip`, `.docx`, …) doesn't open when you tap it: Wave Pool shows *Wave Pool can't show
+this kind of file. Select it and choose Open with.* Tapping never sends a file to another app on its own.
 
 To use another app, long-press the file to select it and tap **Open with** (↗) in the selection bar.
 Android lists the apps that can open it, and you pick one. This works for any single file on this
-device. A file Wave Pool has no viewer for (`.epub`, `.zip`, `.docx`, …) shows *Select it and choose
-Open with* when you tap it.
+device.
 
 On another device, an *other* file can only be downloaded: tap it and confirm **Download ‹name› to
 this device?** (or long-press it and tap ⬇). Then use **Open with** on the downloaded copy.

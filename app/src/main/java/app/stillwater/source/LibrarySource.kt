@@ -42,8 +42,6 @@ data class FileCard(
     val favorite: Boolean = false,
     /** What it's for (#65); local only, null until asked. */
     val role: app.stillwater.core.model.ContentRole? = null,
-    /** Music labels (groups, instruments, genres; #68) by id. Local files only for now. */
-    val musicLabels: Set<Long> = emptySet(),
     /** PDFs only; null when unknown or not a PDF. */
     val pageCount: Int? = null,
     /** Lower-case extension of the stored file, null when unknown. */

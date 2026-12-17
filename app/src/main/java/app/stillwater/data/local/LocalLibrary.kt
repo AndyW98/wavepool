@@ -63,11 +63,6 @@ sealed interface FolderFilter {
 
 data class TagSummary(val id: Long, val name: String, val videoCount: Int)
 
-/** A group, instrument or genre on sheet music (#68), with how many files carry it. */
-data class MusicLabel(
-    val id: Long, val kind: app.stillwater.data.db.MusicLabelKind, val name: String, val hidden: Boolean, val fileCount: Int,
-)
-
 data class StorageReport(
     val libraryBytes: Long,
     val thumbnailBytes: Long,
@@ -137,7 +132,7 @@ class LocalLibrary(
      * Adds an isolated [encoded] part of [recordingId]: a copy in the recording's folder, titled
      * "recording title — label", linked `part_of` the recording. Returns the new file id.
      *
-     * Takes ownership of [encoded]: it is moved into the recording staging area (the same one the score
+     * Takes ownership of [encoded]: it is moved into the recording staging area (the same one the take
      * recorder uses) because the copy into the library happens later, in the ingest job; the pipeline deletes
      * the staged file once the managed copy exists. The caller may therefore delete its own work folder.
      */
@@ -178,21 +173,6 @@ class LocalLibrary(
     /** Marks what the files are for (#65); null clears it. Nothing about the files themselves changes. */
     suspend fun setRole(ids: List<String>, role: app.stillwater.core.model.ContentRole?) {
         if (ids.isNotEmpty()) db.localFiles().setRole(ids, role)
-    }
-
-    /**
-     * Adds a MusicXML draft converted from sheet music (#71) to [folderId], titled [title] and linked `musicxml_of`
-     * the source score when there is one. Returns the new file id.
-     */
-    suspend fun addMusicXml(sourceId: String?, musicXml: String, title: String, folderId: Long?): String {
-        val staged = storage.newScoreInput("score")
-        staged.writeText(musicXml)
-        val request = IngestRequest.File(
-            staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
-        )
-        return ingest(request, sourceId?.let { FileLinkTo(it, "musicxml_of") }).also {
-            setRole(listOf(it), app.stillwater.core.model.ContentRole.SHEET_MUSIC) // MusicXML is always sheet music
-        }
     }
 
     private suspend fun schedule(id: String) {
@@ -265,52 +245,6 @@ class LocalLibrary(
 
     suspend fun renameTag(id: Long, name: String) { name.trim().takeIf { it.isNotEmpty() }?.let { db.tags().rename(id, it) } }
     suspend fun deleteTag(id: Long) = db.tags().delete(id)
-
-    // ---- music labels (#68): groups, instruments and genres ----
-
-    fun musicLabels(): Flow<List<MusicLabel>> = db.musicLabels().observeWithCounts().map { l ->
-        l.map { MusicLabel(it.id, it.kind, it.name, it.hidden, it.fileCount) }
-    }
-
-    /** Each file's label ids. */
-    fun musicLabelLinks(): Flow<Map<String, Set<Long>>> = db.musicLabels().observeLinks().map { links ->
-        links.groupBy({ it.fileId }, { it.labelId }).mapValues { it.value.toSet() }
-    }
-
-    /**
-     * The id of the [kind] label called [name], creating it if needed (trimmed, matched ignoring case; a hidden match
-     * is shown again). Null for a blank name.
-     */
-    suspend fun createMusicLabel(kind: app.stillwater.data.db.MusicLabelKind, name: String): Long? {
-        val clean = name.trim().replace(Regex("\\s+"), " ").take(40).ifEmpty { return null }
-        db.musicLabels().byName(kind, clean)?.let { existing ->
-            if (existing.hidden) db.musicLabels().setHidden(existing.id, false)
-            return existing.id
-        }
-        return db.musicLabels().insert(app.stillwater.data.db.MusicLabelEntity(kind = kind, name = clean))
-    }
-
-    /** Renames a label; false when the name is blank or another label of the same kind already has it. */
-    suspend fun renameMusicLabel(id: Long, name: String): Boolean {
-        val clean = name.trim().replace(Regex("\\s+"), " ").take(40).ifEmpty { return false }
-        val label = db.musicLabels().all().firstOrNull { it.id == id } ?: return false
-        val clash = db.musicLabels().byName(label.kind, clean)
-        if (clash != null && clash.id != id) return false
-        db.musicLabels().rename(id, clean)
-        return true
-    }
-
-    suspend fun setMusicLabelHidden(id: Long, hidden: Boolean) = db.musicLabels().setHidden(id, hidden)
-
-    /** Deletes the label; its scores keep everything else. */
-    suspend fun deleteMusicLabel(id: Long) = db.musicLabels().delete(id)
-
-    /** Adds ([on]) or removes the label on every file in [fileIds]. */
-    suspend fun setMusicLabel(fileIds: Collection<String>, labelId: Long, on: Boolean) {
-        if (fileIds.isEmpty()) return
-        if (on) db.musicLabels().link(fileIds.map { app.stillwater.data.db.FileMusicLabelEntity(it, labelId) })
-        else db.musicLabels().unlink(fileIds.toList(), labelId)
-    }
 
     // ---- duplicates ----
 

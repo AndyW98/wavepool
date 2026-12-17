@@ -70,7 +70,7 @@ class PartIsolationWorkerTest {
     }
 
     private suspend fun recording(): String {
-        val id = c.localLibrary.ingest(IngestRequest.File("content://docs/rec", keepInPlace = true, title = "Concert"))
+        val id = c.localLibrary.ingest(IngestRequest.File("content://docs/rec", keepInPlace = true, title = "Lecture"))
         c.db.localFiles().setStatus(id, app.stillwater.core.model.IngestStatus.READY, null)
         c.db.localFiles().moveTo(id, null, "content://docs/rec")
         return id

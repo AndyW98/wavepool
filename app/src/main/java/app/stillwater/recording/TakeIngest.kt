@@ -41,7 +41,7 @@ sealed interface TakeOutcome {
 }
 
 /**
- * Turns a [PendingTake] into a library recording linked `recording_of` its score. The one path for a normal stop and
+ * Turns a [PendingTake] into a library recording linked `recording_of` the file it was recorded with. The one path for a normal stop and
  * for recovery after a crash, so both behave the same. The take's files are only removed after the library has
  * accepted the recording, so audio is never dropped on a failure.
  */
@@ -78,18 +78,18 @@ class TakeIngest(
             staged.delete()
             return TakeOutcome.KeptForRetry
         }
-        // The score may have been deleted since a crash: then the recording still goes in, unlinked, in the library root.
-        val score = take.scoreId.takeIf { it.isNotEmpty() }?.let { library.get(it) }
+        // The file may have been deleted since a crash: then the recording still goes in, unlinked, in the library root.
+        val file = take.fileId.takeIf { it.isNotEmpty() }?.let { library.get(it) }
         val timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone).format(Instant.ofEpochMilli(take.startedAt))
-        val title = "${take.scoreTitle} — recording $timestamp" + if (recovered) " (recovered)" else ""
+        val title = "${take.fileTitle} — recording $timestamp" + if (recovered) " (recovered)" else ""
         try {
             val added = library.ingestTake(
                 id,
                 IngestRequest.File(
-                    staged.toURI().toString(), keepInPlace = false, folderId = score?.folderId,
+                    staged.toURI().toString(), keepInPlace = false, folderId = file?.folderId,
                     title = title, expectedKind = FileKind.VIDEO, // audio counts as video
                 ),
-                score?.let { FileLinkTo(it.id, "recording_of") },
+                file?.let { FileLinkTo(it.id, "recording_of") },
             )
             if (!added) staged.delete()
         } catch (e: CancellationException) {

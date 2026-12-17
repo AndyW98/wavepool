@@ -8,6 +8,7 @@ import app.stillwater.ui.library.ListOptions
 import app.stillwater.ui.library.QuickFilter
 import app.stillwater.ui.library.SortOrder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListOptionsTest {
@@ -72,41 +73,15 @@ class ListOptionsTest {
         assertEquals("1 version · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.OTHER).copy(versionCount = 1)))
     }
 
-    @Test fun `sheet music filter keeps only files marked as sheet music`() {
-        val music = listOf(
-            c("m", kind = FileKind.PDF, role = app.stillwater.core.model.ContentRole.SHEET_MUSIC),
-            c("k", kind = FileKind.PDF, role = app.stillwater.core.model.ContentRole.BOOK),
-            c("u", kind = FileKind.PDF),
-        )
-        assertEquals(listOf("m"), ListOptions(filter = QuickFilter.SHEET_MUSIC).apply(music).map { it.id })
-    }
-
-    @Test fun `unclassified files keep every feature`() {
+    @Test fun `unclassified files and books can be read aloud`() {
         val r = app.stillwater.core.model.ContentRole
-        assertEquals(true, r.isMusic(null)); assertEquals(true, r.isReadable(null))
-        assertEquals(true, r.isMusic(app.stillwater.core.model.ContentRole.SHEET_MUSIC))
-        assertEquals(false, r.isReadable(app.stillwater.core.model.ContentRole.SHEET_MUSIC))
-        assertEquals(false, r.isMusic(app.stillwater.core.model.ContentRole.BOOK))
+        assertEquals(true, r.isReadable(null))
         assertEquals(true, r.isReadable(app.stillwater.core.model.ContentRole.BOOK))
-        assertEquals(false, r.isMusic(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM))
         assertEquals(false, r.isReadable(app.stillwater.core.model.ContentRole.OTHER))
     }
 
-    @Test fun `music filters combine groups, instruments and genres`() {
-        val role = app.stillwater.core.model.ContentRole.SHEET_MUSIC
-        val scores = listOf(
-            c("a", kind = FileKind.PDF, role = role).copy(musicLabels = setOf(1L, 10L, 20L)), // group 1, clarinet, VGM
-            c("b", kind = FileKind.PDF, role = role).copy(musicLabels = setOf(10L, 21L)),     // clarinet, jazz
-            c("c", kind = FileKind.PDF, role = role).copy(musicLabels = setOf(1L, 11L, 20L)), // group 1, flute, VGM
-        )
-        fun ids(m: app.stillwater.ui.library.MusicFilter) =
-            ListOptions(filter = QuickFilter.SHEET_MUSIC, music = m, sort = SortOrder.TITLE).apply(scores).map { it.id }
-        assertEquals(listOf("a", "b", "c"), ids(app.stillwater.ui.library.MusicFilter()))
-        assertEquals(listOf("a", "c"), ids(app.stillwater.ui.library.MusicFilter(group = 1)))
-        assertEquals(listOf("a", "b"), ids(app.stillwater.ui.library.MusicFilter(instruments = setOf(10))))
-        assertEquals("Clarinet + Video Game Music", listOf("a"), ids(app.stillwater.ui.library.MusicFilter(instruments = setOf(10), genres = setOf(20))))
-        assertEquals("any of several instruments", listOf("a", "b", "c"), ids(app.stillwater.ui.library.MusicFilter(instruments = setOf(10, 11))))
-        val kept = app.stillwater.ui.library.MusicFilter(group = 1, instruments = setOf(10, 11), genres = setOf(20)).keepOnly(setOf(11, 20))
-        assertEquals(app.stillwater.ui.library.MusicFilter(null, setOf(11), setOf(20)), kept)
+    @Test fun `sheet music is no longer a content type or a filter`() {
+        assertEquals(listOf("BOOK", "OTHER"), app.stillwater.core.model.ContentRole.entries.map { it.name })
+        assertTrue(QuickFilter.entries.none { it.name == "SHEET_MUSIC" })
     }
 }

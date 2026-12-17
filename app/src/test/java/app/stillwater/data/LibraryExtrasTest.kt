@@ -61,43 +61,13 @@ class LibraryExtrasTest {
         val a = t.add(IngestRequest.Link("https://h/a.mp4"))
         val b = t.add(IngestRequest.Link("https://h/b.mp4"))
         assertEquals(null, lib.get(a)!!.role)
-        lib.setRole(listOf(a, b), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
-        assertEquals(app.stillwater.core.model.ContentRole.SHEET_MUSIC, lib.get(b)!!.role)
-        lib.setRole(listOf(a), app.stillwater.core.model.ContentRole.CONCERT_PROGRAM)
-        assertEquals(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM, lib.get(a)!!.role)
+        lib.setRole(listOf(a, b), app.stillwater.core.model.ContentRole.BOOK)
+        assertEquals(app.stillwater.core.model.ContentRole.BOOK, lib.get(b)!!.role)
+        lib.setRole(listOf(a), app.stillwater.core.model.ContentRole.OTHER)
+        assertEquals(app.stillwater.core.model.ContentRole.OTHER, lib.get(a)!!.role)
         lib.setRole(listOf(b), null)
         assertEquals(null, lib.get(b)!!.role)
         lib.setRole(emptyList(), app.stillwater.core.model.ContentRole.BOOK) // no-op
-    }
-
-    @Test fun `music labels - create once, tag in bulk, rename, hide, delete keeps the scores`() = runTest {
-        val a = t.add(IngestRequest.Link("https://h/a.mp4"))
-        val b = t.add(IngestRequest.Link("https://h/b.mp4"))
-        val kind = app.stillwater.data.db.MusicLabelKind.INSTRUMENT
-        val clarinet = lib.createMusicLabel(kind, "  Clarinet ")!!
-        assertEquals("same name, any case, is the same label", clarinet, lib.createMusicLabel(kind, "clarinet"))
-        assertEquals(null, lib.createMusicLabel(kind, "   "))
-        val genre = lib.createMusicLabel(app.stillwater.data.db.MusicLabelKind.GENRE, "Clarinet")!!
-        assertTrue("an instrument and a genre may share a name", genre != clarinet)
-
-        lib.setMusicLabel(listOf(a, b), clarinet, true)
-        lib.setMusicLabel(listOf(a), genre, true)
-        assertEquals(mapOf(a to setOf(clarinet, genre), b to setOf(clarinet)), lib.musicLabelLinks().first())
-        assertEquals(2, lib.musicLabels().first().single { it.id == clarinet }.fileCount)
-        lib.setMusicLabel(listOf(b), clarinet, false)
-        assertEquals(setOf(a), lib.musicLabelLinks().first().keys)
-
-        val flute = lib.createMusicLabel(kind, "Flute")!!
-        assertTrue(lib.renameMusicLabel(clarinet, "Bb Clarinet"))
-        assertTrue("can't take another label's name", !lib.renameMusicLabel(flute, "bb clarinet"))
-        lib.setMusicLabelHidden(flute, true)
-        assertTrue(lib.musicLabels().first().single { it.id == flute }.hidden)
-        assertEquals("making it again shows it again", flute, lib.createMusicLabel(kind, "Flute"))
-        assertTrue(!lib.musicLabels().first().single { it.id == flute }.hidden)
-
-        lib.deleteMusicLabel(clarinet)
-        assertNotNull("deleting a label keeps its scores", lib.get(a))
-        assertEquals(mapOf(a to setOf(genre)), lib.musicLabelLinks().first())
     }
 
     @Test fun `duplicates by pasted url, canonical page url, and file name plus size`() = runTest {

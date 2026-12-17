@@ -157,9 +157,6 @@ class AppContainer(context: Context) {
         onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
     )
 
-    /** Concerts and their programmes (#28, #64): links to library files, never copies. */
-    val concerts = app.stillwater.concerts.ConcertLibrary(db.concerts())
-
     /** Overridable so tests can swap in fakes. */
     var audioCodec: app.stillwater.audio.AudioCodec = app.stillwater.audio.AndroidAudioCodec(appContext.contentResolver)
     var partSeparator: () -> app.stillwater.isolation.PartSeparator = ::modelPartSeparator
@@ -202,7 +199,7 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** The real separator once "Isolate your part" is set up; otherwise a [app.stillwater.ai.models.ModelNotReadyException]. */
+    /** The real separator once "Isolate a part" is set up; otherwise a [app.stillwater.ai.models.ModelNotReadyException]. */
     fun modelPartSeparator(): app.stillwater.isolation.PartSeparator {
         val file = modelStore.readyFile(app.stillwater.ai.models.UseCase.ISOLATE_PART)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.isolation.SET_UP_ISOLATE_PART)
@@ -258,7 +255,7 @@ class AppContainer(context: Context) {
     val recordingPrefs = app.stillwater.recording.RecordingPrefs(appContext)
     val inputDevices: app.stillwater.recording.InputDevices = app.stillwater.recording.AndroidInputDevices(appContext)
 
-    val scoreRecorder = app.stillwater.recording.ScoreRecorder(
+    val takeRecorder = app.stillwater.recording.TakeRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
         takeStore, app.stillwater.recording.AndroidAudioFinalizer(),
         soundCheck = soundCheck,
@@ -268,7 +265,7 @@ class AppContainer(context: Context) {
     )
 
     /** True while the microphone records; part isolation steps aside meanwhile. Overridable for tests. */
-    var recordingInProgress: () -> kotlinx.coroutines.flow.Flow<Boolean> = { scoreRecorder.state.map { it != null } }
+    var recordingInProgress: () -> kotlinx.coroutines.flow.Flow<Boolean> = { takeRecorder.state.map { it != null } }
 
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =
@@ -313,32 +310,6 @@ class AppContainer(context: Context) {
     val browserSession = BrowserSession(AndroidWebProfiles()) { profile ->
         WebViewBrowserPage(appContext, profile)
     }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
-    /** Sheet music to MusicXML through a vision AI connection (#71). */
-    val scoreConversions by lazy {
-        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
-    }
-    /** A PDF's or photo's converted MusicXML and its score map, for playing along on the original (#75). */
-    val playAlongSources by lazy {
-        suspend fun original(id: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            val file = localLibrary.get(id) ?: return@withContext null
-            val (path, uri) = localLibrary.mediaFileOrUri(file)
-            path?.readText() ?: uri?.let { u ->
-                appContext.contentResolver.openInputStream(android.net.Uri.parse(u))?.use { it.readBytes().decodeToString() }
-            }
-        }
-        app.stillwater.score.PlayAlongSources(
-            linked = { sourceId ->
-                versionDao.linkedFrom(sourceId, app.stillwater.score.PlayAlongSources.RELATION).mapNotNull { id ->
-                    localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.let { id to it.addedAt }
-                }
-            },
-            original = ::original,
-            current = { id ->
-                val latest = localVersions.scores.observe(id).first().filter { it.local && it.available }.maxByOrNull { it.createdAt }
-                latest?.let { localVersions.scores.read(it) } ?: original(id)
-            },
-        )
-    }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
     val aiActions = AiActionRegistry(

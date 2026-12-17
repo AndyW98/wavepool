@@ -31,16 +31,15 @@ data class InkToolbarState(val open: Boolean = false) {
 }
 
 /**
- * Whether ink is live: the toolbar is open on a score that can be drawn on and shown, and Concert Mode is off
- * (Concert Mode never draws, whatever the toolbar says).
+ * Whether ink is live: the toolbar is open on a document that can be drawn on and shown.
  */
 fun inkActive(
-    hasInk: Boolean, canDraw: Boolean, state: InkToolbarState, needsDevice: Boolean, inkLoading: Boolean, concert: Boolean,
-): Boolean = hasInk && canDraw && state.open && !needsDevice && !inkLoading && !concert
+    hasInk: Boolean, canDraw: Boolean, state: InkToolbarState, needsDevice: Boolean, inkLoading: Boolean,
+): Boolean = hasInk && canDraw && state.open && !needsDevice && !inkLoading
 
-/** The edge handle is offered wherever the toolbar could be used, but never in Concert Mode. */
-fun handleVisible(hasInk: Boolean, canDraw: Boolean, needsDevice: Boolean, concert: Boolean): Boolean =
-    hasInk && canDraw && !needsDevice && !concert
+/** The edge handle is offered wherever the toolbar could be used. */
+fun handleVisible(hasInk: Boolean, canDraw: Boolean, needsDevice: Boolean): Boolean =
+    hasInk && canDraw && !needsDevice
 
 /** A small tab on a screen edge that shows or hides the toolbar. Sits over the page; takes no layout space. */
 @Composable

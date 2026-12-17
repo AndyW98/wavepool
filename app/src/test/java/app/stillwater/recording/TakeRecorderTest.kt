@@ -30,12 +30,12 @@ import java.io.File
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
-class ScoreRecorderTest {
+class TakeRecorderTest {
     @get:Rule val tmp = TemporaryFolder()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var lib: TestLibrary
     private lateinit var score: LocalFile
-    private lateinit var recorder: ScoreRecorder
+    private lateinit var recorder: TakeRecorder
     private val microphone = FakeRecorder()
     private lateinit var store: TakeStore
     private val finalizer = AudioFinalizer { adts, out -> out.writeBytes(adts.readBytes()); true }
@@ -44,9 +44,9 @@ class ScoreRecorderTest {
         lib = TestLibrary(tmp.newFolder("library"))
         store = TakeStore(tmp.newFolder("in-progress"))
         val folder = lib.library.createFolder("Scores")
-        val id = lib.add(IngestRequest.File("file:///Concert.pdf", keepInPlace = false, folderId = folder))
+        val id = lib.add(IngestRequest.File("file:///Etude.pdf", keepInPlace = false, folderId = folder))
         score = checkNotNull(lib.library.get(id))
-        recorder = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
+        recorder = TakeRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
     }
 
     @After fun tearDown() {
@@ -56,7 +56,7 @@ class ScoreRecorderTest {
 
     @Test fun `stopping records one library copy in the score folder and links it`() = runBlocking {
         recorder.start(score, microphoneAllowed = true)
-        assertEquals(score.id, recorder.state.value?.scoreId)
+        assertEquals(score.id, recorder.state.value?.fileId)
         recorder.stop(score.id)?.join()
         assertNull(recorder.state.value)
         assertEquals(1, microphone.stops)
@@ -76,7 +76,7 @@ class ScoreRecorderTest {
     @Test fun `leaving only stops the recording belonging to this reader and repeated stops save once`() = runBlocking {
         recorder.start(score, microphoneAllowed = true)
         assertNull(recorder.stop("different-score"))
-        assertEquals(score.id, recorder.state.value?.scoreId)
+        assertEquals(score.id, recorder.state.value?.fileId)
         recorder.stop(score.id)?.join()
         assertNull(recorder.stop(score.id))
         assertEquals(1, microphone.stops)
@@ -94,7 +94,7 @@ class ScoreRecorderTest {
 
     @Test fun `the live meter follows the recorder and clipping is kept and reported after the take`() = runBlocking {
         microphone.peaks.addAll(listOf(LevelReading(0.2f), LevelReading(1f), LevelReading(0.1f)))
-        val fast = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
+        val fast = TakeRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
         fast.start(score, microphoneAllowed = true)
         withTimeout(5_000) { while (fast.meter.value?.clipped != true) delay(5) }
         delay(100)
@@ -106,7 +106,7 @@ class ScoreRecorderTest {
 
     @Test fun `a clipping warning that was seen is not repeated after the take`() = runBlocking {
         microphone.peaks.add(LevelReading(1f))
-        val fast = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
+        val fast = TakeRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
         fast.start(score, microphoneAllowed = true)
         withTimeout(5_000) { while (fast.meter.value?.clipped != true) delay(5) }
         fast.acknowledgeClip()
@@ -121,7 +121,7 @@ class ScoreRecorderTest {
             override fun close() {}
         }
         val checking = SoundCheck({ input }, scope, Dispatchers.Default)
-        val withCheck = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, soundCheck = checking)
+        val withCheck = TakeRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, soundCheck = checking)
         checking.start(null, true)
         assertTrue(checking.running)
         withCheck.start(score, microphoneAllowed = true)
@@ -139,7 +139,7 @@ class ScoreRecorderTest {
     private val usb = InputDevice(7, "13:Scarlett:1", "Scarlett", InputKind.USB, listOf(44_100, 48_000), listOf(2))
 
     private fun recorderWith(choice: RecordingChoice, devices: InputDevices?, unprocessed: Boolean = false) =
-        ScoreRecorder(
+        TakeRecorder(
             microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC,
             choice = { choice }, devices = devices, unprocessedSupported = { unprocessed },
         )
@@ -206,7 +206,7 @@ class ScoreRecorderTest {
         devices.flow.value = emptyList()
         withTimeout(5_000) { while (r.message.value == null) delay(5) }
         assertEquals(true, r.message.value?.text?.contains("disconnected"))
-        assertEquals(score.id, r.state.value?.scoreId) // still recording
+        assertEquals(score.id, r.state.value?.fileId) // still recording
         r.stop(score.id)?.join()
         assertEquals(1, lib.db.versions().linkedFrom(score.id, "recording_of").size)
     }

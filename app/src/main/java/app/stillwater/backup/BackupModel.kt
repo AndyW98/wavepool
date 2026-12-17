@@ -4,7 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * `stillwater-backup.json`. New fields should have defaults so existing backups keep loading.
+ * `stillwater-backup.json`. New fields should have defaults so existing backups keep loading; fields of removed
+ * features (such as the music labels, #7) are ignored when reading.
  * Every item is written to [files]; [videos] is only read, from backups made before that.
  */
 @Serializable
@@ -23,12 +24,6 @@ data class BackupManifest(
     val tags: List<BackupTag> = emptyList(),
     val subscriptions: List<BackupSubscription> = emptyList(),
     val links: List<BackupLink> = emptyList(),
-    /** Music groups, instruments and genres (#68), and which files carry them. */
-    val musicLabels: List<BackupMusicLabel> = emptyList(),
-    val musicLinks: List<BackupMusicLink> = emptyList(),
-    /** Concerts (#28, #64) and their programmes; pieces refer to [files] by id. */
-    val concerts: List<BackupConcert> = emptyList(),
-    val concertPieces: List<BackupConcertPiece> = emptyList(),
 ) {
     companion object {
         const val FORMAT = 1
@@ -130,14 +125,6 @@ data class BackupVersion(
 @Serializable data class BackupPeer(val installId: String, val name: String)
 @Serializable data class BackupTag(val id: Long, val name: String)
 @Serializable data class BackupLink(val fromId: String, val toId: String, val relation: String)
-/** [kind] is a [app.stillwater.data.db.MusicLabelKind] name. */
-@Serializable data class BackupMusicLabel(val id: Long, val kind: String, val name: String, val hidden: Boolean = false)
-@Serializable data class BackupMusicLink(val fileId: String, val labelId: Long)
-/** [date] is an ISO day ("2026-12-24") or null. */
-@Serializable data class BackupConcert(
-    val id: Long, val name: String, val date: String? = null, val venue: String? = null, val notes: String? = null, val createdAt: Long = 0,
-)
-@Serializable data class BackupConcertPiece(val concertId: Long, val fileId: String, val position: Int, val ordered: Boolean = true)
 @Serializable data class BackupSubscription(val url: String, val title: String? = null, val folderId: Long? = null, val quality: String? = null)
 
 /** Readable, unique file names for the backup's videos/ folder. */

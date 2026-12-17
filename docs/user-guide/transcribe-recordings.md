@@ -1,6 +1,6 @@
 # Transcribe recordings
 
-**Transcribe…** writes down what is said in a recording (a lesson, a rehearsal with spoken notes, an
+**Transcribe…** writes down what is said in a recording (a lesson, a meeting, a voice memo, an
 interview) as a [Markdown note](notes.md) next to it, with the time of each passage, so you can search it,
 read it and edit it. It is part of the optional [AI features](ai-assistant.md) and is off until you turn AI
 on.
@@ -35,7 +35,7 @@ the job pauses and picks up where it was once the recording ends; it also carrie
 Android stops it. If it fails, the line under the player says why until you dismiss it.
 
 When it finishes, a note named **‹recording› — transcript** appears in the same folder as the recording,
-linked to it. In a score's **Recordings** list it is shown under its recording, like isolated parts. The
+linked to it. In a PDF's **Recordings of this document** list it is shown under its recording, like isolated parts. The
 note looks like this:
 
 ```markdown

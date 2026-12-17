@@ -99,7 +99,7 @@ class ShellRenderTest {
         val db = c.db
         val trips = db.folders().insert(FolderEntity(name = "Trips", createdAt = 0))
         db.folders().insert(FolderEntity(name = "Family", createdAt = 0))
-        db.folders().insert(FolderEntity(name = "Concerts", createdAt = 0))
+        db.folders().insert(FolderEntity(name = "Projects", createdAt = 0))
         db.peers().upsert(PeerEntity("a", "Living-room Tablet", 0))
         db.peers().upsert(PeerEntity("b", "Old Pixel", 0))
         val colors = listOf(0xFF2B5876 to 0xFF4E4376, 0xFF134E5E to 0xFF71B280, 0xFF614385 to 0xFF516395,
@@ -215,41 +215,6 @@ class ShellRenderTest {
     @Test fun tabletLibrary() {
         render("tablet-library", WindowWidthSizeClass.Expanded)
         compose.onNodeWithContentDescription("AI assistant").assertDoesNotExist()
-    }
-
-    /** Concerts (#28, #64): a few scores in two concerts, one past. */
-    private fun seedConcerts(): Long = runBlocking {
-        val scores = listOf("s1" to "Bach – Suite No. 1", "s2" to "Elgar – Salut d'amour", "s3" to "Fauré – Après un rêve",
-            "s4" to "Piazzolla – Libertango")
-        scores.forEach { (id, title) ->
-            c.db.localFiles().insert(
-                LocalFileEntity(
-                    id = id, title = title, titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
-                    input = "", sourceUrl = null, location = "library/unsorted/$id.pdf", folderId = null,
-                    sizeBytes = 1_000_000L, mimeType = "application/pdf", thumbnailPath = null,
-                    addedAt = 1_764_300_000_000L, status = IngestStatus.READY, progress = null, error = null, kind = FileKind.PDF,
-                ),
-            )
-        }
-        val winter = c.concerts.create("Winter recital", java.time.LocalDate.now().plusDays(18), venue = "St Mary's Hall")!!
-        c.concerts.add(winter, listOf("s2", "s1", "s3"), ordered = true)
-        c.concerts.add(winter, listOf("s4"), ordered = false)
-        c.concerts.create("Spring chamber evening")
-        c.concerts.create("Autumn gala", java.time.LocalDate.now().minusDays(60), venue = "Town hall")!!
-            .also { c.concerts.add(it, listOf("s1", "s4"), ordered = true) }
-        winter
-    }
-
-    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletConcerts() {
-        seedConcerts()
-        render("tablet-concerts", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Autumn gala") { it.open(Screen.Concerts) }
-    }
-
-    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletConcertProgramme() {
-        val id = seedConcerts()
-        render("tablet-concert-programme", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Libertango") { it.open(Screen.Concert(id)) }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
@@ -415,7 +380,7 @@ class ShellRenderTest {
             )
             dao.insert(row("q1", "Mountain timelapse", IngestStatus.PENDING, null, null))
             dao.insert(row("p1", "Cooking: fresh pasta", IngestStatus.PAUSED, 0.18f, null))
-            dao.insert(row("f1", "Old concert upload", IngestStatus.FAILED, null, "Video unavailable. This video is private"))
+            dao.insert(row("f1", "Old talk upload", IngestStatus.FAILED, null, "Video unavailable. This video is private"))
         }
         it.open(Screen.Downloads)
     }
@@ -471,92 +436,24 @@ class ShellRenderTest {
     }
 
     /**
-     * Playing along on the original page (#75): the measure play bar under a converted score, with bar 17 just chosen
-     * (marked on its line). The page is a fake with staves where the score map says they are.
-     */
-    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
-    @Test fun phoneReaderPlayAlong() {
-        val pdf = File(c.libraryRoot, "gavotte.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
-        fun lineY(staff: Int) = 0.12f + staff * 0.15f
-        val sheet = object : app.stillwater.ingest.PdfPages {
-            override fun open(fd: android.os.ParcelFileDescriptor) = object : app.stillwater.ingest.PdfDoc {
-                override val pageCount = 2
-                override fun renderPage(index: Int, maxEdge: Int): Bitmap {
-                    val w = (maxEdge / 1.4142f).toInt(); val bmp = Bitmap.createBitmap(w, maxEdge, Bitmap.Config.ARGB_8888)
-                    val canvas = Canvas(bmp).apply { drawColor(android.graphics.Color.WHITE) }
-                    val ink = Paint().apply { color = android.graphics.Color.BLACK; strokeWidth = maxOf(1f, w / 800f); isAntiAlias = true }
-                    for (staff in 0 until 6) {
-                        for (l in 0 until 5) {
-                            val y = w * (lineY(staff) + l * 0.012f)
-                            canvas.drawLine(w * 0.08f, y, w * 0.92f, y, ink)
-                        }
-                        for (b in 1..4) canvas.drawLine(w * (0.08f + b * 0.21f), w * lineY(staff), w * (0.08f + b * 0.21f), w * (lineY(staff) + 0.048f), ink)
-                        for (n in 0 until 16) {
-                            val x = w * (0.13f + (n / 4) * 0.21f + (n % 4) * 0.045f)
-                            val y = w * (lineY(staff) + 0.048f - ((n * 3 + staff) % 9) * 0.006f)
-                            canvas.drawOval(x - w * 0.007f, y - w * 0.005f, x + w * 0.007f, y + w * 0.005f, ink)
-                        }
-                    }
-                    return bmp
-                }
-                override fun close() = fd.close()
-            }
-        }
-        val xml = app.stillwater.score.AbcToMusicXml.convert("T:Gavotte\nL:1/4\nM:4/4\nK:G\n" + (1..48).joinToString("") { "G A B c|" }).musicXml
-        val score = app.stillwater.score.MusicXmlScore.parse(xml)
-        val shapes = app.stillwater.score.ScoreMap.shapes(score)
-        val lines = (0 until 6).map { s -> app.stillwater.score.MapLine(80, 920, 1000.0 * (lineY(s) + 0.024f), 0.0, 0.0, 12.0) }
-        val map = app.stillwater.score.ScoreMap(
-            pages = (0..1).map { p -> app.stillwater.score.MapPage(p, 1000, 1414, lines) },
-            measures = List(48) { i ->
-                val inLine = i % 4
-                app.stillwater.score.MapMeasure(
-                    page = i / 24, line = (i / 4) % 6, level = app.stillwater.score.Tracking.MEASURE,
-                    start = 80.0 + inLine * 210, end = 80.0 + (inLine + 1) * 210, shape = shapes[i],
-                )
-            },
-        )
-        val linked = app.stillwater.score.LinkedScore("xml", xml, score, app.stillwater.score.PlayAlong(map, score))
-        val vm = app.stillwater.ui.reader.PdfReaderViewModel<String>(
-            app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Gavotte", 0, false), sheet, onPage = {},
-        )
-        compose.setContent {
-            StillwaterTheme(Palettes.default) {
-                app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-play-along", linkedScore = linked)
-            }
-        }
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.waitForIdle()
-        // Choose bar 17 on the strip: it is marked on its line of the page.
-        compose.onNodeWithContentDescription("Measures", substring = true).performTouchInput {
-            click(androidx.compose.ui.geometry.Offset(width * 16.5f / 48, height / 2f))
-        }
-        compose.mainClock.advanceTimeBy(600)
-        compose.waitForIdle()
-        val out = File("build/shell-renders").apply { mkdirs() }
-        File(out, "phone-reader-play-along.png").outputStream().use {
-            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        vm.close()
-    }
-
-    /**
-     * The PDF reader drawing on a score, with a saved ink layer and a draft. Ink's native code and the real
+     * The PDF reader drawing on a PDF, with a saved ink layer and a draft. Ink's native code and the real
      * PdfRenderer don't run here, so the pages, the layer and the strokes are fakes ("x,y x,y …" in page units).
      */
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletReaderInk() {
-        val pdf = File(c.libraryRoot, "score.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
+        val pdf = File(c.libraryRoot, "manual.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
         val sheet = object : app.stillwater.ingest.PdfPages {
             override fun open(fd: android.os.ParcelFileDescriptor) = object : app.stillwater.ingest.PdfDoc {
                 override val pageCount = 3
                 override fun renderPage(index: Int, maxEdge: Int): Bitmap {
                     val w = (maxEdge / 1.4142f).toInt(); val bmp = Bitmap.createBitmap(w, maxEdge, Bitmap.Config.ARGB_8888)
                     val canvas = Canvas(bmp).apply { drawColor(android.graphics.Color.WHITE) }
-                    val line = Paint().apply { color = android.graphics.Color.DKGRAY; strokeWidth = 1f }
-                    for (staff in 0 until 9) for (l in 0 until 5) {
-                        val y = w * (0.12f + staff * 0.15f + l * 0.012f)
-                        canvas.drawLine(w * 0.08f, y, w * 0.92f, y, line)
+                    // Grey bars standing in for lines of text, in paragraphs of five.
+                    val line = Paint().apply { color = android.graphics.Color.LTGRAY; strokeWidth = w * 0.008f }
+                    for (row in 0 until 40) {
+                        val y = w * (0.12f + row * 0.032f + (row / 5) * 0.03f)
+                        val end = if (row % 5 == 4) 0.6f else 0.92f
+                        canvas.drawLine(w * 0.08f, y, w * end, y, line)
                     }
                     return bmp
                 }
@@ -585,7 +482,7 @@ class ShellRenderTest {
         }
         val nodes = listOf(
             app.stillwater.versions.VersionNode("v1", null, "Lesson notes", "Pixel Tablet", 1_764_300_000_000L, true, true),
-            app.stillwater.versions.VersionNode("v2", app.stillwater.versions.VersionRef.Local("v1"), "Concert", "Pixel Tablet", 1_764_400_000_000L, true, true),
+            app.stillwater.versions.VersionNode("v2", app.stillwater.versions.VersionRef.Local("v1"), "Final", "Pixel Tablet", 1_764_400_000_000L, true, true),
         )
         val versions = object : app.stillwater.versions.Versions<String> {
             override fun observe(fileId: String) = kotlinx.coroutines.flow.flowOf(nodes)
@@ -603,13 +500,13 @@ class ShellRenderTest {
             ) = androidx.compose.foundation.layout.Box(modifier)
         }
         val vm = app.stillwater.ui.reader.PdfReaderViewModel(
-            app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Clair de lune", 0, false),
-            sheet, onPage = {}, fileId = "score", versions = versions,
+            app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Bike repair manual", 0, false),
+            sheet, onPage = {}, fileId = "manual", versions = versions,
             renderer = app.stillwater.versions.InkPageRenderer(store) { canvas, strokes -> draw(canvas, strokes, canvas.width.toFloat()) },
         )
         vm.addStroke(0, "FF1565C0:380,300 400,280 420,300 440,280 460,300")
         compose.setContent {
-            StillwaterTheme(Palettes.default) { app.stillwater.ui.reader.ReaderContent(vm, "Clair de lune", ink, onBack = {}) }
+            StillwaterTheme(Palettes.default) { app.stillwater.ui.reader.ReaderContent(vm, "Bike repair manual", ink, onBack = {}) }
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()

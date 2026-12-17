@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Menu
@@ -142,9 +141,7 @@ fun StillwaterRoot(
     val page by browser.active.collectAsStateWithLifecycle()
     val request by browser.visibilityRequests.collectAsStateWithLifecycle()
     var handledRequest by rememberSaveable { mutableLongStateOf(request) }
-    // Not while a concert is played: Concert Mode keeps everything else off the screen.
-    val chatScreen = screen == Screen.Library || screen is Screen.Player || (screen is Screen.Reader && (screen as Screen.Reader).run == null) ||
-        screen is Screen.Note
+    val chatScreen = screen == Screen.Library || screen is Screen.Player || screen is Screen.Reader || screen is Screen.Note
     val closeChat = {
         chatOpen = false
         chatFocused = false
@@ -308,21 +305,12 @@ fun StillwaterRoot(
                                                 handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
                                             )
                                         }
-                                        is Screen.Score -> androidx.compose.runtime.key(s.fileId) {
-                                            app.stillwater.ui.score.ScoreScreen(
-                                                fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
-                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
-                                                setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
-                                            )
-                                        }
                                         is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
                                             app.stillwater.ui.reader.PdfReaderScreen(
                                                 source = s.source, fileId = s.fileId, onBack = { vm.back() },
                                                 onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
                                                 onOpenRecording = { vm.openFile(it) },
-                                                onOpenFile = vm::openLocalFile,
                                                 handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
-                                                setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
                                                 onChat = if (aiEnabled) {
                                                     { attachment ->
                                                         if (chatOpen) closeChat()
@@ -339,12 +327,6 @@ fun StillwaterRoot(
                                             widthClass = widthClass, page = s.page,
                                         )
                                         Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
-                                        Screen.Concerts -> app.stillwater.ui.concerts.ConcertsScreen(
-                                            onBack = { vm.back() }, onOpen = { vm.open(Screen.Concert(it)) },
-                                        )
-                                        is Screen.Concert -> androidx.compose.runtime.key(s.id) {
-                                            app.stillwater.ui.concerts.ConcertScreen(s.id, onBack = { vm.back() }, onStart = vm::startConcert)
-                                        }
                                         Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
                                             app.stillwater.ui.downloads.SubscriptionsList()
                                         }
@@ -500,7 +482,6 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onToggleSidebar:
                     tags = tags,
                     onRenameTag = { id, name -> dialog = FolderDialog.RenameTag(id, name) },
                     onDeleteTag = { id, name -> dialog = FolderDialog.DeleteTag(id, name) },
-                    onConcerts = { vm.open(Screen.Concerts) },
                 )
             }
         }
@@ -566,15 +547,12 @@ private fun FolderList(
     tags: List<app.stillwater.data.local.TagSummary> = emptyList(),
     onRenameTag: (Long, String) -> Unit = { _, _ -> },
     onDeleteTag: (Long, String) -> Unit = { _, _ -> },
-    /** Opens this device's Concerts (#28, #64); null hides the entry (a peer's library). */
-    onConcerts: (() -> Unit)? = null,
 ) {
     LazyColumn(modifier.fillMaxWidth().padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
         item { FolderRow(Icons.Rounded.VideoLibrary, "All files", folders?.total, filter == FolderFilter.All) { onSelect(FolderFilter.All) } }
         item { FolderRow(Icons.Rounded.Inbox, "Unsorted", folders?.unsorted, filter == FolderFilter.Unsorted) { onSelect(FolderFilter.Unsorted) } }
         if (!readOnly) {
             item { FolderRow(Icons.Rounded.Star, "Favourites", null, filter == FolderFilter.Favorites) { onSelect(FolderFilter.Favorites) } }
-            onConcerts?.let { open -> item { FolderRow(Icons.Rounded.Event, "Concerts", null, selected = false, onClick = open) } }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
@@ -725,8 +703,7 @@ private fun LibraryPane(
                     onChat?.let { ChatAction(it) }
                 }
             }
-            if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder,
-                onConcerts = if (readOnly) null else ({ vm.open(Screen.Concerts) }))
+            if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder)
             if (selection.isNotEmpty()) {
                 app.stillwater.ui.library.SelectionBar(
                     count = selection.size, readOnly = readOnly, folders = folders,
@@ -736,8 +713,6 @@ private fun LibraryPane(
                     allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
                     onOpenWith = if (!readOnly && selection.size == 1) vm::openSelectedWith else null,
                     onSetRole = if (!readOnly) vm::setSelectedRole else null,
-                    onMusicDetails = if (!readOnly) vm::openMusicDetails else null,
-                    onAddToConcert = if (!readOnly) vm::openAddToConcert else null,
                     onShare = if (!readOnly) vm::shareSelected else null,
                     onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
                 )
@@ -759,17 +734,6 @@ private fun LibraryPane(
             val kindsShown by vm.kindsShown.collectAsStateWithLifecycle()
             if (selection.isEmpty() && app.stillwater.ui.library.showKindChips(kindsShown, options.kind)) {
                 app.stillwater.ui.library.KindChips(options.kind, { k -> vm.updateListOptions { it.copy(kind = k) } })
-            }
-            if (selection.isEmpty() && !readOnly && options.filter == app.stillwater.ui.library.QuickFilter.SHEET_MUSIC) {
-                val musicLabels by vm.musicLabels.collectAsStateWithLifecycle()
-                app.stillwater.ui.library.MusicBar(
-                    musicLabels, options.music,
-                    onFilter = { f -> vm.updateListOptions { it.copy(music = f) } },
-                    onCreate = vm::createMusicLabel,
-                    onRename = { l, name -> vm.renameMusicLabel(l.id, name) },
-                    onHide = { l, hidden -> vm.setMusicLabelHidden(l.id, hidden) },
-                    onDelete = { l -> vm.deleteMusicLabel(l.id) },
-                )
             }
             val searchAllOn by vm.searchAll.collectAsStateWithLifecycle()
             val groups by vm.searchGroups.collectAsStateWithLifecycle()
@@ -832,7 +796,7 @@ private fun LibraryPane(
             title = { Text("Share recordings too?") },
             text = {
                 Text(
-                    (if (prompt.fileIds.size == 1) "This score has " else "These scores have ") +
+                    (if (prompt.fileIds.size == 1) "This file has " else "These files have ") +
                         "${prompt.recordingCount} recording${if (prompt.recordingCount == 1) "" else "s"}. Audio is only shared if you choose to.",
                     style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim,
                 )
@@ -841,32 +805,9 @@ private fun LibraryPane(
             dismissButton = {
                 androidx.compose.foundation.layout.Row {
                     TextButton(onClick = { vm.answerSharePrompt(null) }) { Text("Cancel") }
-                    TextButton(onClick = { vm.answerSharePrompt(false) }) { Text(prompt.scoreOnlyLabel) }
+                    TextButton(onClick = { vm.answerSharePrompt(false) }) { Text(prompt.fileOnlyLabel) }
                 }
             },
-        )
-    }
-    val musicDetails by vm.musicDetails.collectAsStateWithLifecycle()
-    musicDetails?.let { ids ->
-        val labels by vm.musicLabels.collectAsStateWithLifecycle()
-        val links by vm.musicLabelLinks.collectAsStateWithLifecycle()
-        val carried = ids.flatMap { links[it].orEmpty() }.groupingBy { it }.eachCount()
-        app.stillwater.ui.library.MusicDetailsSheet(
-            ids.size, labels, carried,
-            onToggle = { l, on -> vm.setMusicLabelOnDetails(l.id, on) },
-            onCreate = vm::createMusicLabel,
-            onDismiss = vm::closeMusicDetails,
-        )
-    }
-    val addToConcert by vm.addToConcert.collectAsStateWithLifecycle()
-    addToConcert?.let { ids ->
-        val concerts by vm.concertChoices.collectAsStateWithLifecycle()
-        val members by vm.concertMemberships.collectAsStateWithLifecycle()
-        app.stillwater.ui.concerts.AddToConcertSheet(
-            ids.size, concerts, carried = concerts.associate { c -> c.id to ids.count { it in members[c.id].orEmpty() } },
-            onToggle = { c, on -> vm.setConcertMembership(c.id, on) },
-            onCreate = vm::createConcertForSelection,
-            onDismiss = vm::closeAddToConcert,
         )
     }
     rolePrompt?.let { ids ->
@@ -876,7 +817,6 @@ private fun LibraryPane(
         )
     }
     val downloadPrefs by appContainer().downloadSettings.value.collectAsStateWithLifecycle()
-    val aiOn by appContainer().aiSettings.enabled.collectAsStateWithLifecycle()
     if (adding) {
         AddVideoSheet(
             initialUrl = addInitialUrl,
@@ -890,7 +830,6 @@ private fun LibraryPane(
             onSubscribe = vm::subscribe,
             defaultQuality = downloadPrefs.defaultQuality,
             onAddFiles = vm::addFiles,
-            extra = if (aiOn) { folderId -> app.stillwater.ui.reader.SheetMusicPhotoButtons(folderId, onOpenFile = { adding = false; vm.openLocalFile(it) }) } else null,
         )
     }
 }
@@ -957,7 +896,6 @@ private fun FolderChips(
     readOnly: Boolean,
     onSelect: (FolderFilter) -> Unit,
     onNewFolder: () -> Unit,
-    onConcerts: (() -> Unit)? = null,
 ) {
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = Sw.Card, labelColor = Sw.TextDim,
@@ -972,10 +910,6 @@ private fun FolderChips(
         if (!readOnly) {
             item { FilterChip(filter == FolderFilter.Favorites, { onSelect(FolderFilter.Favorites) }, { Text("Favourites") },
                 leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) }, colors = chipColors, border = null) }
-            onConcerts?.let { open ->
-                item { FilterChip(false, open, { Text("Concerts") },
-                    leadingIcon = { Icon(Icons.Rounded.Event, null, Modifier.size(16.dp)) }, colors = chipColors, border = null) }
-            }
             items(tags, key = { "tag-" + it.id }) { t ->
                 FilterChip(filter == FolderFilter.Tagged(t.id), { onSelect(FolderFilter.Tagged(t.id)) }, { Text("#" + t.name) }, colors = chipColors, border = null)
             }
@@ -1049,7 +983,6 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
                             tags = tags,
                             onRenameTag = { id, name -> dialog = FolderDialog.RenameTag(id, name) },
                             onDeleteTag = { id, name -> dialog = FolderDialog.DeleteTag(id, name) },
-                            onConcerts = { scope.launch { drawer.close() }; vm.open(Screen.Concerts) },
                         )
                     }
                 }

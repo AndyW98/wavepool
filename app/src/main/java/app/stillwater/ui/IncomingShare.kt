@@ -18,10 +18,8 @@ sealed interface IncomingShare {
     data class Files(val uris: List<Uri>) : IncomingShare
 
     companion object {
-        private val viewable = setOf(
-            "application/pdf", "application/vnd.recordare.musicxml+xml", "application/vnd.recordare.musicxml",
-        )
-        private val viewableExtensions = setOf("pdf", "musicxml", "mxl")
+        private val viewable = setOf("application/pdf")
+        private val viewableExtensions = setOf("pdf")
 
         /** Null when the intent is not a share or "open with" we handle. Text with no file stream stays a link. */
         fun parse(intent: Intent?): IncomingShare? {

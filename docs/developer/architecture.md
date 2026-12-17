@@ -21,7 +21,7 @@ app.stillwater
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
 ├── ai/models         on-device model manager: use cases, registry, store, set-up worker, job rules
 ├── ai/speech         speech in the chat, Whisper transcription and Kokoro read aloud
-├── isolation         "Isolate your part": stem engine, checkpoint converter, worker
+├── isolation         "Isolate a part": stem engine, checkpoint converter, worker
 └── ui                Compose: theme, adaptive shell, grid, add sheet, player, PDF reader, settings
 ```
 
@@ -61,7 +61,7 @@ Reader layouts (#31): `PageSequencer` is the pure turn logic for `ReadingMode` S
 are page pairs). `PagedPages` lays the same `Page` composables out per step: a half is a crop (`layout`
 modifier) of the full page, so the ink canvas keeps full-page coordinates and strokes map as in the scrolling
 layout; `FitLayout` scales the layer down to fit the screen. Turns come from `pageTurnKeys(swapped, onTurn)`
-(the pedal path, shared with scrolling) and taps. The chosen mode (global) and each score's `HalfDividers`
+(the pedal path, shared with scrolling) and taps. The chosen mode (global) and each document's `HalfDividers`
 (per page, `ReaderLayoutPrefs`, SharedPreferences `reader_layout`) are device preferences, not database
 state. Two-up only applies when the screen is wider than tall (`effectiveMode`).
 
@@ -192,9 +192,7 @@ The Room database is the source of truth; files follow it.
 | Table | Holds |
 |---|---|
 | `folders` | This device's folders. |
-| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: sheet music, book, concert programme, other; null = unclassified, which keeps every feature; #65). |
-| `music_labels`, `file_music_labels` | Music groups, instruments and genres (`MusicLabelKind`) and which local files carry them (#68). Unique per kind and name; deleting a label or a file removes only the link. Starter genres are seeded once (`MusicLabelDefaults`: on create and in the 15→16 migration spec). Not shared with peers yet. |
-| `concerts`, `concert_pieces` | Concerts (#28, #64): name, optional ISO `date`, venue, notes; and their pieces, which link local files (`(concertId, fileId)` primary key, so a score is in a concert at most once, never copied). `ordered` pieces form the performance order by `position`; the rest wait in Unordered. Cascade on both sides: deleting a concert or a file removes only the link. Added in database 17. Not shared with peers. |
+| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: book, other; null = unclassified, which keeps every feature; #65). |
 | `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
 | `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
 | `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
@@ -206,7 +204,10 @@ The Room database is the source of truth; files follow it.
 Local and remote rows live in different tables and are never combined into one list. Schema
 changes use Room auto-migrations, except 8 → 9 (`MIGRATION_8_9`, hand-written because it moves
 columns into the details tables); schemas are exported to `app/schemas/` and checked by
-`MigrationTest`.
+`MigrationTest`. 17 → 18 (`RemoveConcerts` spec) drops the old Stillwater `concerts` and `concert_pieces`
+tables (#4) and turns the removed `CONCERT_PROGRAM` content type into `OTHER`. 18 → 19 (`RemoveMusicLabels` spec)
+drops the `music_labels` and `file_music_labels` tables (#7) and turns the removed `SHEET_MUSIC` content type into
+`OTHER`. The 15 → 16 migration that created those tables no longer seeds starter genres.
 
 ## Peers
 
@@ -260,8 +261,9 @@ each staged file once it's ingested, and a restore purges leftovers older than a
 `DocumentTreeTarget` read the old folder layout (restore only from the UI). `filesDir/models/` is never
 exported because the exporter walks database rows, not directories.
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
-playback state, tags and favourites re-attach. Music labels and concerts (`concerts`, `concertPieces`) are matched by name, so restoring twice
-doesn't duplicate them; their links come back only for files present after the restore.
+playback state, tags and favourites re-attach. Older manifests' `musicLabels` and `musicLinks` are ignored
+(the manifest is read with `ignoreUnknownKeys`), and a removed content type (`SHEET_MUSIC`, `CONCERT_PROGRAM`)
+restores as `OTHER`, as the migrations do (`restoredRole`).
 
 ## AI assistant
 
@@ -297,7 +299,7 @@ results to the model, and limits each user turn to eight tool rounds. The first 
 the local library index. Chat context uses source metadata, with an optional JPEG from the
 reader's open `PdfPages` document. The stored image attachment is represented by its page number.
 
-## Isolate your part (on-device separation)
+## Isolate a part (on-device separation)
 
 `isolation/` turns a recording into a new recording of one instrument, entirely on the phone. It is
 gated by the AI master switch only; turning AI off cancels its jobs and model set-ups.
@@ -330,7 +332,7 @@ gated by the AI master switch only; turning AI off cancels its jobs and model se
   a determinate notification and hands the result to `LocalLibrary.addPart`, which ingests it through the
   normal pipeline with a `part_of` link to the recording (an `added` marker in the work folder stops a
   rerun after a kill from adding it twice). Failures are logged and returned as the work's `error` output.
-  Without a ready model the worker fails with "Set up Isolate your part first".
+  Without a ready model the worker fails with "Set up Isolate a part first".
 - **UI.** `ui/isolation/IsolatePartSheet` (entry in the player for this device's ready files,
   suggestions from recent use (`InstrumentHistory`) and `MvsepStems.suggestions`, a **Set up** button
   while the model is missing) and `IsolatePartProgress` (the line under the player, with Cancel or Dismiss).
@@ -429,7 +431,7 @@ Kokoro and the local LLM use the same isolation.
   recording with the parts). `ui/transcription/TranscribeSheet` is the player entry (**Transcribe…**, AI on
   only) and the progress line under the player.
 
-## File versions and sheet music
+## File versions
 
 The `file_versions` table stores local version metadata and parent pointers. A PDF ink version
 adds an immutable `versions/<id>.ink` overlay. The reader renders the unchanged PDF and its
@@ -451,27 +453,29 @@ shown. The note screen reads the original into memory (at most 1 MB), including 
 viewing never stores a copy. Web pictures go through Coil only when the owner allows them.
 
 The print adapter flattens the selected branch through `PrintedPdfDocument`. It renders one
-bitmap per page and recycles it before requesting the next. `ScoreRecorder` uses the Android
+bitmap per page and recycles it before requesting the next. `TakeRecorder` uses the Android
 microphone through a `Recorder` port (see [Recording](#recording)).
 
 ### Recording
 
-`recording/` holds one microphone session per install, started from **Reader options → Record this
-score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
-`ScoreRecordingIndicator`). Nothing in it touches Concert Mode, setlists or the database schema.
+`recording/` holds one microphone session per install, started from **Reader options → Record
+audio…** (`ui/reader/RecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
+`RecordingIndicator`, `RecordingsDialog`). `TakeRecorder.start` takes any `LocalFile`, and the take is
+linked `recording_of` that file; the reader is the only entry point today (local PDFs). Nothing in it touches
+the database schema.
 
 - **Profiles and sources (#26).** `RecordingQuality` (`STANDARD`, `HIGH`, remembered by
   `RecordingPrefs`) maps through `RecordingProfiles.candidates` to AAC profiles (sample rate,
   channels, bitrate), filtered by what the chosen `InputDevice` reports. `RecordingProfiles.attempts`
   orders the configurations to try: each profile on `AudioSource.UNPROCESSED` first when
   `PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED` is `"true"`, then `MIC`, then the same on the default
-  input. `ScoreRecorder.startTake` tries them until `Recorder.start(out, config)` succeeds and
-  tells the player when it fell back.
+  input. `TakeRecorder.startTake` tries them until `Recorder.start(out, config)` succeeds and
+  tells the person recording when it fell back.
 - **Inputs.** `InputDevices` (`AndroidInputDevices`: `AudioManager.getDevices(GET_DEVICES_INPUTS)` plus an
   `AudioDeviceCallback` flow) lists built-in, USB and wired inputs. A device is remembered by `key`
   (type, name, address), not by its id, which changes on every plug-in. `setPreferredDevice` is used on
   API 28+ only; below that the list is hidden. While a take runs on a chosen device, `InputSelection.change`
-  detects its removal and the player is told; the platform reroutes the recording.
+  detects its removal and the person recording is told; the platform reroutes the recording.
 - **Level meter (#27).** `LevelMath` (peak, RMS, dB position, clip threshold -0.1 dBFS) and `MeterState`
   (current, average, peak hold, latched clip flag, advice) are pure. During a take the meter polls
   `Recorder.peak()` (`MediaRecorder.getMaxAmplitude`: peak only, so the "average" is a smoothed peak). The
@@ -480,21 +484,22 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   control: Android has no API for it, and USB interfaces have their own knob.
 - **Crash safety (#30).** The recorder writes **ADTS** (`OutputFormat.AAC_ADTS`) to
   `noBackupFilesDir/recordings-in-progress/<id>.aac`. `TakeStore.begin` writes `<id>.take` (a `Properties`
-  marker: score id and title, folder, start time) first. `Adts` scans the stream and trims a torn last
+  marker: `fileId` and `fileTitle` of the linked file, folder, start time; markers with the older
+  `scoreId`/`scoreTitle` keys are still read) first. `Adts` scans the stream and trims a torn last
   frame. On stop, `TakeIngest` wraps the stream into an M4A with `AacRemuxer` (`MediaExtractor` +
   `MediaMuxer`, no re-encode) in the normal recording staging area, ingests it with the `recording_of`
   link, and only then removes the take's files. `RecordingRecovery` runs from
   `StillwaterApp.startBackgroundWork`: every marker (and any `.aac` without one) goes through the same
   `TakeIngest`. A missing or corrupt marker can still yield an unlinked recording. Read or
   staging failures preserve the source audio for another launch. A stable library ID derived from
-  the take ID makes admission and its score link idempotent. Existing queued files retain their
+  the take ID makes admission and its file link idempotent. Existing queued files retain their
   staging input for the normal startup ingest recovery.
 - **Background recording (Stillwater #25).** `RecordingPrefs.keepRunning` (Settings › Library & playback › Recording, default off) decides.
   When on, the Record action (foreground, from the dialog) calls `RecordingService.start`, a foreground service of type
-  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `ScoreRecorder.start(..., background = true)`. The recorder stays the
+  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `TakeRecorder.start(..., background = true)`. The recorder stays the
   process-wide owner of the take (so the reader only observes it and leaving the reader doesn't stop it); the service keeps
-  the process alive and renders `BackgroundRecordingSession` (pure state machine over `ScoreRecorder.state`/`busy`):
-  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `ScoreRecorder.stop`, and the
+  the process alive and renders `BackgroundRecordingSession` (pure state machine over `TakeRecorder.state`/`busy`):
+  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `TakeRecorder.stop`, and the
   service ends only when `busy` is false, i.e. after ingest, so crash-recovery markers are removed by `TakeIngest` as before.
   `StopRecordingAction` stops on `ON_STOP`/dispose only for non-`background` takes. If notifications are off or the start is
   refused, the take is foreground-only. The service is `START_NOT_STICKY`: if it is killed, `RecordingRecovery` picks the take
@@ -504,7 +509,7 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   space as three copies of a 90-minute take and warns below 20% battery
   while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
 - **Tests.** `LevelsTest`, `SoundCheckTest`, `RecordingProfilesTest`, `AdtsAndPreflightTest`,
-  `RecordingRecoveryTest` and `ScoreRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
+  `RecordingRecoveryTest` and `TakeRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
   `AudioFinalizer`. Real levels, USB microphones, `MediaExtractor`/`MediaMuxer` on ADTS and process death
   need a device.
 
@@ -514,63 +519,18 @@ original files are excluded.
 
 
 
-### Converting sheet music (`score/`)
+### Images
 
-`ScoreConverter` turns PDF pages and photos into a MusicXML draft. Each page goes through `PageCleanup.normalize`
-(the table around a photographed page becomes white, light is evened out by dividing by a local paper estimate),
-then `StaffFinder.find`, which looks for five evenly spaced lines in each of 16 vertical strips and joins them into
-staves with a fitted centre curve, so tilted, keystoned and curled lines and short last lines are found.
-`StaffFinder.straighten` resamples each staff along its curve; `halves` cuts it into two overlapping halves that are
-sent, scaled to 1568 px wide, in one request per line. A page with ink but no staves is sent whole as a fallback.
-These choices come from the #50 bench (synthetic renders with known notes, simulated phone photos, blind
-transcription): halves cut note errors on photos from about 25% to about 6%, and binarizing made reading worse.
-The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic pages.
-
-### Playing along on the original page (#75)
-
-- **Score map** (`ScoreMap`, `ScoreMapper`): while converting, each line's `Staff` geometry is kept, and
-  `ScoreMapper.detect` finds bar lines and noteheads in the straightened line (staff lines removed by run length,
-  ink threshold from the middle line's darkness; a stroke spanning the staff is a stem, not a bar line, when a
-  notehead sits at one of its ends; filled and ring-shaped heads, stacked heads merged). `AbcConversion.lines`
-  says which MusicXML measures each line became; `ScoreMapper.build` matches segments between bar lines to those
-  measures and heads in order to pitched notes, checking each head's height against its pitch after the line's
-  common offset. Confidence is per measure: `NOTE` (each note's x), `MEASURE` (the span only; notes spaced by
-  onset) or `LINE`; see the rules in `ScoreMapper`'s KDoc. Coordinates are page-image pixels; the straightened x
-  is the page x, and y comes back through the staff's centre curve.
-- **Storage:** the map is JSON (kotlinx.serialization) inside the MusicXML's
-  `<identification><miscellaneous><miscellaneous-field name="stillwater-score-map">`. No database change, no new
-  relation: the MusicXML is already linked `musicxml_of` its source, so the map goes into backups, versions and
-  peer listings with it and is deleted with it; other MusicXML apps ignore the field. Converting again makes a
-  new MusicXML with a new map. `PlayAlongSources` picks the newest linked MusicXML with a map, reads its newest
-  version (edits, #72) and checks the map from the converted file against it (`PlayAlong`): a measure whose
-  notes changed drops to `MEASURE`; a different measure count turns tracking off with a reason.
-- **Playback** (`PlayAlongSession`): one `ScorePlayer` session per open score serves the original page and the
-  rendered MusicXML (the reader shows `ScoreWebView` in place of the pages), so switching views neither restarts
-  nor loses the place. `PlayPlan.positionAt` gives (measure, whole notes into it) continuously; `PlayAlong.marker`
-  turns that into a cursor (gliding between note x positions), a note box, or a measure/line box. The overlay is
-  drawn in `Page` in page fractions, the same space as ink.
-- **Page turns** (`PlayAlongFollow`): requested when the music reaches another line, forwards only (a pedal turn
-  ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
-  half → next page's top comes in) and two-up layouts.
-- **Play bar** (`PlayBar`, `PlayAlongBar`): every measure as an equal slice with page/line breaks from the map;
-  tap or drag chooses the start (seeks while playing). Preferences (`PlayAlongPrefs`): tracking mode for all
-  scores (cursor by default), view and bar visibility per score.
 - **Images** (`ui/image/ImageViewerScreen`): JPEG/PNG/WebP/GIF/BMP on this device open in-app (`Screen.Image`),
-  decoded exactly as `ScoreConversions.decodePhoto` decodes for conversion so the map lines up.
-- **Bench (#50 pages, 8 pieces × clean/framed/photo, 16 bars each, ground truth from Verovio's SVG):** every note
-  placed at `NOTE` level was within half a notehead of the printed note (clean 217/217, worst 0.14 gaps; framed
-  photos 64/64, worst 0.21; tilted photos 39/39, worst 0.57). Measures at `NOTE` / `MEASURE` / `LINE`: clean
-  79/25/24 of 128; framed 26/41/61; photo 15/15/50 of 80 (3 photo pages where `StaffFinder` found one staff are
-  left out). Of the 201 measures given a span, two (the first or last on a line) had a note more than half a gap
-  outside it.
-  Cursor smoothness, sync over minutes and page turns need a device.
+  decoded upright by their EXIF orientation and scaled to at most 2000 px on the long edge (`decodeUprightPhoto`,
+  `ui/image/UprightPhoto.kt`, tested in `UprightPhotoTest`).
 
 ## Interop with other apps (share, receive, save a copy)
 
 All of it is user-initiated and goes through the existing seams; no peer or database changes.
 
 - **Receive** (`ui/IncomingShare.kt`): `MainActivity` has intent filters for `ACTION_SEND` (specific types plus `*/*`),
-  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (content URIs of PDF/MusicXML types, or `.musicxml`/`.mxl` by path).
+  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (`application/pdf` content URIs).
   `IncomingShare.parse(intent)` is pure and returns `Text` (the existing link flow; text with an
   `EXTRA_TEXT` always wins over a stream) or `Files(uris)`. `IncomingShare.pick` reads `OpenableColumns`
   names and sizes. `AppViewModel.addSharedFiles` calls `addFiles(keepInPlace = false)`: a copy through the one
@@ -586,9 +546,8 @@ All of it is user-initiated and goes through the existing seams; no peer or data
 - Receivers see the stored file name (`<id>.<ext>`) from the FileProvider, not the title; the extension is
   preserved. The FileProvider paths (`res/xml/file_paths.xml`) are unchanged.
 
-The score viewer recognises both MusicXML media types. For an MXL archive it reads
-`META-INF/container.xml` and streams the first rootfile into memory, with limits on the expanded
-bytes. External apps and exports still receive the original archive.
+MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is listed in the library and opened with
+**Open with** in another app; `externalType` still gives it its MusicXML media type so notation apps are offered.
 
 ## UI
 
@@ -596,21 +555,8 @@ bytes. External apps and exports still receive the original archive.
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
-- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Score, Settings, Downloads,
-  Storage, Concerts, Concert).
-- Concerts (#28, #64, `concerts/`, `ui/concerts/`): `ConcertLibrary` (Room facade), pure `Setlist.kt`
-  (`ConcertSchedule` upcoming/past split with an injected day, `ProgrammeOrder` for the editor's one list with a
-  divider between the performance order and Unordered, `ConcertRun` for a concert being played). Concerts are
-  reached from a **Concerts** row in the folders sidebar and drawer (a chip when the sidebar is hidden), this device
-  only; no new top-level navigation. **Add to concert…** in the selection menu opens `AddToConcertSheet`
-  (tri-state checkboxes, New concert inline; new pieces go to Unordered). **Start concert** pushes
-  `Screen.Reader`/`Screen.Score` with a `ConcertRun` snapshot; next/previous piece `replaceTop`, so Back or
-  **End concert** returns to the concert. The reader gets a `ConcertSetlist`: it enters Concert Mode, shows the
-  piece controls in the summoned edge controls, and turns that can't move (`pageTurnKeys`/`PagedPages`
-  `onEdge`) go through `ConcertRun.afterTurn` (forward on the last page = next piece; back never leaves a piece).
-- Concert Mode (#77): `PdfReaderViewModel.enterConcertMode` keeps the practice page, shows page 0 and bumps
-  `pageJumps` (the pages are laid out again under `key(pageJumps)`); page turns in Concert Mode are not saved, and
-  `exitConcertMode`/`close` go back to (and only ever save) the practice page.
+- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Note, Image, Settings, Downloads,
+  Storage).
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into

@@ -1,7 +1,9 @@
 # Stillwater — End-to-end UX and screen design
 
-!!! note "Historical"
-    This page is Stillwater's plan from before Wave Pool was forked. It no longer describes Wave Pool's
+!!! warning "Historical (Stillwater)"
+    This page is Stillwater's music-first plan from before Wave Pool was forked, kept for reference only.
+    The features it plans (sheet music, scores, play-along, concerts, music labels) have been removed from
+    Wave Pool, and the musician acceptance checklists it mentions are gone. It doesn't describe Wave Pool's
     direction: see the [product note](DESIGN.md).
 
 **Status:** Proposed final-state UX, for owner and musician review. **Not** an implementation claim or pixel-perfect approved design. Based on the December 1 central design contract, roadmap, existing architecture/decisions, and GitHub issues. Desktop remains backlog.
@@ -31,7 +33,7 @@
 | 7 | Program builder | Concert → edit; add from music library, drag reorder, remove from program | Removing from program does not delete original file | 2 |
 | 8 | Concert Mode | Start concert; full score, manual/pedal turns, next piece, exit | Starts score at page 1; safe manual override; offline | 2 |
 | 9 | Recording | Reader menu or concert tools; start, stop, markers, level check, linked recordings | Microphone denied / storage low / interrupted → recovery | 2 |
-| 10 | Practice player | Score → Practice; range selection, loop, tempo, metronome, cursor | Audio unavailable → score still readable; no mandatory timer | 3 |
+| 10 | Practice player | Score → Practice; range selection, loop, tempo, count-in, cursor | Audio unavailable → score still readable; no mandatory timer | 3 |
 | 11 | Score editor | Tap a note; pitch/rhythm edit, properties, measures; undo | Conversion uncertain → user correction, preserve source | 3 |
 | 12 | AI score conversion | Add → Scan to music / score action; camera/PDF → preview → conversion → review → save | Offline/AI-off → unavailable explanation; no fabricated accuracy | 4 |
 | 13 | Shared devices | Library source picker / settings; allowlist, peer browsing, explicit download | Peer offline; no anonymous discovery or auto-copy | Foundation |
@@ -49,7 +51,7 @@ Open Library → **Add** → choose PDF from Android picker → **Sheet music** 
 Music library → **Concerts** → create upcoming concert → **Add music** → choose pieces → reorder program → pre-concert check (files local, screen, battery, pedal, recording if desired) → **Start Concert Mode** → score starts on page one → pedal/manual page turns → next piece → exit → concert becomes past after event. **Acceptance:** no accidental edits or modal interruptions during performance; local availability clear.
 
 ### C. Interactive practice
-Open MusicXML → Practice → select bars → loop → tempo → optional metronome → pause → tap incorrect note → edit graphically → save a version. **Acceptance:** score and playback remain synchronized where supported; no forced practice timer.
+Open MusicXML → Practice → select bars → loop → tempo → optional count-in → pause → tap incorrect note → edit graphically → save a version. **Acceptance:** score and playback remain synchronized where supported; no forced practice timer.
 
 ### D. Convert a paper score
 Import photo or PDF → select **Convert to MusicXML** (AI/OMR available and approved) → show progress → compare source and generated notation → tap notes to correct → save editable result alongside original. **Acceptance:** never overwrite source; no claims of perfect OMR; explicit provider/privacy choice for remote processing.
@@ -67,7 +69,7 @@ Settings → enable AI → choose on-device or configured connection → select 
 
 - **Palette:** charcoal surfaces, turquoise primary accent, readable score pages, customizable theme tokens. Use existing `Sw.*` tokens; high contrast and large touch targets.
 - **Contextual UI:** reader toolbar floats over content on stylus/edge reveal; concert controls hide by default; recording stays in a menu until active; avoid duplicated status indicators.
-- **Content roles:** PDF format and sheet-music role are distinct. A book may be annotated but should not show metronome or score conversion by default.
+- **Content roles:** PDF format and sheet-music role are distinct. A book may be annotated but should not show practice playback or score conversion by default.
 - **Provenance:** visually distinguish local from peer items; source selection must never silently merge local and remote rows.
 - **Safety:** concert-critical features work offline, protect against accidental exit and data loss, and permit manual page turns.
 - **Accessibility:** text labels accompany icons, large tap areas, clear focus/keyboard navigation, screen-reader descriptions; stylus-only shortcuts need touch alternatives.

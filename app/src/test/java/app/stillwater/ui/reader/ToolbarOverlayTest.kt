@@ -16,8 +16,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ToolbarOverlayTest {
-    private fun active(state: InkToolbarState, needs: Boolean = false, loading: Boolean = false, concert: Boolean = false) =
-        inkActive(hasInk = true, canDraw = true, state = state, needsDevice = needs, inkLoading = loading, concert = concert)
+    private fun active(state: InkToolbarState, needs: Boolean = false, loading: Boolean = false) =
+        inkActive(hasInk = true, canDraw = true, state = state, needsDevice = needs, inkLoading = loading)
 
     @Test fun `the toolbar is hidden by default and opening and closing it switches drawing`() {
         val s = InkToolbarState()
@@ -34,21 +34,18 @@ class ToolbarOverlayTest {
         assertEquals(InkToolbarState(open = true), InkToolbarState().opened())
     }
 
-    @Test fun `concert mode still disables ink and hides the handle`() {
-        val open = InkToolbarState(open = true)
-        assertTrue(active(open))
-        assertFalse(active(open, concert = true))
-        assertTrue(handleVisible(hasInk = true, canDraw = true, needsDevice = false, concert = false))
-        assertFalse(handleVisible(hasInk = true, canDraw = true, needsDevice = false, concert = true))
+    @Test fun `an open toolbar on a drawable score makes ink live and shows the handle`() {
+        assertTrue(active(InkToolbarState(open = true)))
+        assertTrue(handleVisible(hasInk = true, canDraw = true, needsDevice = false))
     }
 
     @Test fun `ink stays off while a version needs another device or is loading, or when it can't be drawn on`() {
         val open = InkToolbarState(open = true)
         assertFalse(active(open, needs = true))
         assertFalse(active(open, loading = true))
-        assertFalse(inkActive(hasInk = true, canDraw = false, state = open, needsDevice = false, inkLoading = false, concert = false))
-        assertFalse(handleVisible(hasInk = false, canDraw = true, needsDevice = false, concert = false))
-        assertFalse(handleVisible(hasInk = true, canDraw = false, needsDevice = false, concert = false))
+        assertFalse(inkActive(hasInk = true, canDraw = false, state = open, needsDevice = false, inkLoading = false))
+        assertFalse(handleVisible(hasInk = false, canDraw = true, needsDevice = false))
+        assertFalse(handleVisible(hasInk = true, canDraw = false, needsDevice = false))
     }
 
     @Test fun `handle sides name the edges that carry a handle`() {
@@ -66,15 +63,5 @@ class ToolbarOverlayTest {
         assertEquals(HandleSide.BOTH, PlaybackPrefs(ctx).value.value.toolbarHandle)
         first.update { it.copy(toolbarHandle = HandleSide.LEFT) }
         assertEquals(HandleSide.LEFT, PlaybackPrefs(ctx).value.value.toolbarHandle)
-    }
-
-    @Test fun `skipping rest bars is off by default and remembered`() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val first = PlaybackPrefs(ctx)
-        assertFalse(first.value.value.skipRestBars)
-        first.update { it.copy(skipRestBars = true) }
-        assertTrue(PlaybackPrefs(ctx).value.value.skipRestBars)
-        first.update { it.copy(skipRestBars = false) }
-        assertFalse(PlaybackPrefs(ctx).value.value.skipRestBars)
     }
 }

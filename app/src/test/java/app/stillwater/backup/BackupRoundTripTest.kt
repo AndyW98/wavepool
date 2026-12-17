@@ -209,10 +209,6 @@ class BackupRoundTripTest {
         a.library.setLastPage(pdf, 7)
         a.library.setFavorite(pdf, true)
         a.library.setRole(listOf(pdf), app.stillwater.core.model.ContentRole.BOOK)
-        val group = a.library.createMusicLabel(app.stillwater.data.db.MusicLabelKind.GROUP, "Recital")!!
-        val hiddenGenre = a.library.createMusicLabel(app.stillwater.data.db.MusicLabelKind.GENRE, "Folk")!!
-        a.library.setMusicLabelHidden(hiddenGenre, true)
-        a.library.setMusicLabel(listOf(pdf), group, true)
         a.db.versions().link(app.stillwater.versions.FileLinkEntity(video, pdf, "recording_of"))
 
         val baseLayer = byteArrayOf(0x53, 0x57, 0x4e, 0x4b, 0, 0, 0, 2, 1)
@@ -255,11 +251,6 @@ class BackupRoundTripTest {
         assertEquals(12, restored.pdf!!.pageCount)
         assertTrue(restored.favorite)
         assertEquals(app.stillwater.core.model.ContentRole.BOOK, restored.role)
-        val labels = b.library.musicLabels().first()
-        val recital = labels.single { it.name == "Recital" }
-        assertEquals(app.stillwater.data.db.MusicLabelKind.GROUP, recital.kind)
-        assertTrue("hidden stays hidden", labels.single { it.name == "Folk" }.hidden)
-        assertEquals(mapOf(pdf to setOf(recital.id)), b.library.musicLabelLinks().first())
         assertEquals(null, b.library.get(video)!!.role)
         val restoredVersions = b.db.versions().versionsOf(pdf).associateBy { it.id }
         assertEquals(setOf(baseId, childId), restoredVersions.keys)
@@ -270,46 +261,48 @@ class BackupRoundTripTest {
         assertEquals(listOf(video), b.db.versions().linkedFrom(pdf, "recording_of"))
     }
 
-    @Test fun `concerts and their programmes survive a round trip, matched by name, pieces only for files present`() = runTest {
-        val a = Lib(tmp.newFolder("a"))
-        fun pdf(name: String) = tmp.newFile("$name.pdf").apply { writeText("%PDF-$name") }
-        val first = a.library.ingest(IngestRequest.File(Uri.fromFile(pdf("Overture")).toString(), keepInPlace = false)); a.drain()
-        val second = a.library.ingest(IngestRequest.File(Uri.fromFile(pdf("Finale")).toString(), keepInPlace = false)); a.drain()
-        val staged = a.library.ingest(IngestRequest.File(Uri.fromFile(pdf("Encore")).toString(), keepInPlace = false)); a.drain()
-        val concerts = app.stillwater.concerts.ConcertLibrary(a.db.concerts())
-        val winter = concerts.create("Winter concert", java.time.LocalDate.of(2026, 12, 20), venue = "Town hall", notes = "Black clothes")!!
-        concerts.add(winter, listOf(second, first), ordered = true)
-        concerts.add(winter, listOf(staged), ordered = false)
-        concerts.create("Spring recital")
+    @Test fun `an older backup with concerts still reads, and the concerts are left out`() {
+        val old = """{"exportedAt": 1, "appVersion": "2.12.1", "device": "Phone", "tags": [{"id": 1, "name": "Live"}],
+            "concerts": [{"id": 1, "name": "Winter concert"}], "concertPieces": [{"concertId": 1, "fileId": "f1", "position": 0}]}"""
+        val manifest = BackupManifest.json.decodeFromString(BackupManifest.serializer(), old)
+        assertEquals(listOf("Live"), manifest.tags.map { it.name })
+        assertTrue("no concerts are written back", "concert" !in BackupManifest.json.encodeToString(BackupManifest.serializer(), manifest))
+    }
 
+    @Test fun `an older backup with music labels and sheet music restores, labels left out, sheet music as other`() = runTest {
+        val a = Lib(tmp.newFolder("a"))
+        val pdfSrc = tmp.newFile("Etudes.pdf").apply { writeText("%PDF-fake") }
+        val pdf = a.library.ingest(IngestRequest.File(Uri.fromFile(pdfSrc).toString(), keepInPlace = false)); a.drain()
+        a.library.setRole(listOf(pdf), app.stillwater.core.model.ContentRole.OTHER)
         val backupDir = tmp.newFolder("backup")
         BackupExporter(a.db, a.storage, "1.0", "Phone").export(FileBackupTarget(backupDir), includeFiles = true)
+        // Rewrite the manifest as Stillwater 2.12.1 wrote it: the file marked as sheet music and carrying labels.
+        val manifestFile = File(backupDir, BackupManifest.FILE_NAME)
+        val written = manifestFile.readText()
+        assertFalse("no labels are written", "musicLabels" in written || "musicLinks" in written)
+        manifestFile.writeText(
+            written.replace("\"role\": \"OTHER\"", "\"role\": \"SHEET_MUSIC\"").trimEnd().removeSuffix("}") +
+                """, "musicLabels": [{"id": 1, "kind": "GENRE", "name": "Jazz", "hidden": false}],
+                   "musicLinks": [{"fileId": "$pdf", "labelId": 1}]}""",
+        )
+        assertTrue("SHEET_MUSIC" in manifestFile.readText())
+
         val target = FileBackupTarget(backupDir)
         val manifest = BackupRestorer.readManifest(target)
-        assertEquals(setOf("Winter concert", "Spring recital"), manifest.concerts.map { it.name }.toSet())
-        assertEquals(3, manifest.concertPieces.size)
-
-        // The new install already has a "Winter concert" (restoring twice must not duplicate it), and the Encore
-        // file is left out of the restore: its piece is dropped, not dangling.
+        assertEquals("SHEET_MUSIC", manifest.files.single().role)
         val b = Lib(tmp.newFolder("b"))
-        val bConcerts = app.stillwater.concerts.ConcertLibrary(b.db.concerts())
-        val existing = bConcerts.create("winter concert")!!
-        val trimmed = manifest.copy(files = manifest.files.filter { it.id != staged })
-        val plan = RestorePlanner.plan(trimmed, emptySet(), target::exists, { false }, true)
-        BackupRestorer(b.db, b.library, b.storage).restore(target, plan)
+        val plan = RestorePlanner.plan(manifest, b.db.localFiles().allIds().toSet(), target::exists, { false }, true)
+        assertEquals(1, BackupRestorer(b.db, b.library, b.storage).restore(target, plan).queued)
         b.drain()
-        val restored = bConcerts.concerts().first()
-        assertEquals(2, restored.size)
-        val pieces = bConcerts.piecesNow(existing)
-        assertEquals(listOf(second, first), pieces.filter { it.ordered }.map { it.fileId })
-        assertTrue(pieces.none { it.fileId == staged })
-        assertEquals(0, restored.single { it.name == "Spring recital" }.pieceCount)
-        val copy = Lib(tmp.newFolder("c"))
-        BackupRestorer(copy.db, copy.library, copy.storage).restore(target, RestorePlanner.plan(manifest, emptySet(), target::exists, { false }, true))
-        val fresh = app.stillwater.concerts.ConcertLibrary(copy.db.concerts()).concerts().first().single { it.name == "Winter concert" }
-        assertEquals(java.time.LocalDate.of(2026, 12, 20), fresh.date)
-        assertEquals("Town hall", fresh.venue)
-        assertEquals("Black clothes", fresh.notes)
+        assertEquals(app.stillwater.core.model.ContentRole.OTHER, b.library.get(pdf)!!.role)
+        assertTrue("labels aren't written back", "musicLabels" !in BackupManifest.json.encodeToString(BackupManifest.serializer(), manifest))
+    }
+
+    @Test fun `removed content types restore as other and unknown ones stay unset`() {
+        assertEquals(app.stillwater.core.model.ContentRole.OTHER, restoredRole("SHEET_MUSIC"))
+        assertEquals(app.stillwater.core.model.ContentRole.OTHER, restoredRole("CONCERT_PROGRAM"))
+        assertEquals(app.stillwater.core.model.ContentRole.BOOK, restoredRole("BOOK"))
+        assertEquals(null, restoredRole("SOMETHING_NEW"))
     }
 
     @Test fun `a note's text versions survive a round trip`() = runTest {

@@ -37,15 +37,13 @@ sealed interface MediaLocation {
 enum class FileKind { VIDEO, PDF, MARKDOWN, OTHER }
 
 /**
- * What a file is for (#65), separate from its format ([FileKind]): a PDF can be sheet music, a book, a concert
- * programme or anything else. Null means not asked yet, which keeps every feature available.
+ * What a file is for (#65), separate from its format ([FileKind]): a PDF can be a book or anything else. Null means
+ * not asked yet, which keeps every feature available.
  */
 enum class ContentRole(val label: String) {
-    SHEET_MUSIC("Sheet music"), BOOK("Book"), CONCERT_PROGRAM("Concert programme"), OTHER("Other");
+    BOOK("Book"), OTHER("Other");
 
     companion object {
-        /** Sheet-music features (conversion, recordings, Concert Mode) unless the file was marked as something else. */
-        fun isMusic(role: ContentRole?) = role == null || role == SHEET_MUSIC
         /** Read aloud unless the file was marked as something other than a book. */
         fun isReadable(role: ContentRole?) = role == null || role == BOOK
     }

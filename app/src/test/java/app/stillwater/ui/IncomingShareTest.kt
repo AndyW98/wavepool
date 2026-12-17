@@ -60,14 +60,15 @@ class IncomingShareTest {
         assertEquals(IncomingShare.Files(listOf(pdf, xml)), IncomingShare.parse(intent))
     }
 
-    @Test fun `open with for a PDF or MusicXML content uri is a file`() {
+    @Test fun `open with for a PDF content uri is a file`() {
         assertEquals(IncomingShare.Files(listOf(pdf)), IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(pdf, "application/pdf")))
-        assertEquals(
-            IncomingShare.Files(listOf(xml)),
-            IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(xml, "application/vnd.recordare.musicxml+xml")),
-        )
-        // Providers that label a .musicxml/.mxl file as generic data are recognised by the name.
-        assertEquals(IncomingShare.Files(listOf(xml)), IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(xml, "application/octet-stream")))
+        // A provider that labels a PDF as generic data is recognised by the name.
+        assertEquals(IncomingShare.Files(listOf(pdf)), IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(pdf, "application/octet-stream")))
+    }
+
+    @Test fun `open with no longer takes MusicXML, which Wave Pool can't show`() {
+        assertNull(IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(xml, "application/vnd.recordare.musicxml+xml")))
+        assertNull(IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(xml, "application/octet-stream")))
     }
 
     @Test fun `open with ignores other types and non-content uris`() {

@@ -188,21 +188,21 @@ class LocalLibraryTest {
 
     @Test fun `a part is copied in, titled after its recording and linked part_of`() = runTest {
         val folder = library.createFolder("Rehearsals")
-        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, folderId = folder, title = "Concert"))
+        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, folderId = folder, title = "Lecture"))
         val m4a = tmp.newFile("clarinet.m4a").apply { writeText("audio") }
 
         val part = library.addPart(recording, m4a, "clarinet")
         pipeline.process(part)
 
         val row = db.localFiles().get(part)!!.file
-        assertEquals("Concert \u2014 clarinet", row.title)
+        assertEquals("Lecture \u2014 clarinet", row.title)
         assertEquals(folder, row.folderId)
         assertEquals(StorageMode.MANAGED, row.storageMode)
         assertEquals(listOf(part), db.versions().linkedFrom(recording, "part_of"))
     }
 
     @Test fun `adding a part leaves a linked recording's location unchanged`() = runTest {
-        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = true, title = "Concert"))
+        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = true, title = "Lecture"))
         val before = db.localFiles().get(recording)!!.file.location
         val m4a = tmp.newFile("flute.m4a").apply { writeText("audio") }
 
@@ -224,35 +224,11 @@ class LocalLibraryTest {
 
         assertEquals(
             listOf(
-                app.stillwater.versions.ScoreRecordingEntry(recording, "Rec", null),
-                app.stillwater.versions.ScoreRecordingEntry(part, "Rec \u2014 oboe", recording),
+                app.stillwater.versions.RecordingEntry(recording, "Rec", null),
+                app.stillwater.versions.RecordingEntry(part, "Rec \u2014 oboe", recording),
             ),
             entries,
         )
-    }
-
-    @Test fun `a MusicXML draft is saved in the score's folder and linked to it`() = runTest {
-        val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
-        val draft = library.addMusicXml(score, "<score-partwise version=\"4.0\"/>", "Score (MusicXML)", folderId = null)
-        pipeline.process(draft)
-        assertEquals(listOf(draft), db.versions().linkedFrom(score, "musicxml_of"))
-        val row = db.localFiles().get(draft)!!.file
-        assertEquals("Score (MusicXML)", row.title)
-        assertEquals(StorageMode.MANAGED, row.storageMode)
-        assertTrue("the staged copy is removed once ingested",
-            java.io.File(tmp.root, "recordings-pending").listFiles().orEmpty().none { it.extension == "musicxml" })
-    }
-
-    @Test fun `a saved draft is ready to open once it is in the library`() = runTest {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val settings = app.stillwater.ai.AiSettings(context)
-        val conversions = app.stillwater.score.ScoreConversions(app.stillwater.ai.AiClient(settings) { error("unused") }, db.ai(), library)
-        val draft = library.addMusicXml(null, "<score-partwise version=\"4.0\"/>", "Etude (MusicXML)", folderId = null)
-        assertFalse("not ready until the ingest job has run", conversions.awaitReady(draft, timeoutMs = 50))
-        pipeline.process(draft)
-        assertTrue(conversions.awaitReady(draft))
-        assertEquals("MusicXML is always sheet music, and processing keeps it",
-            app.stillwater.core.model.ContentRole.SHEET_MUSIC, library.get(draft)!!.role)
     }
 
     @Test fun `a transcript is a note linked to its recording and listed beneath it`() = runTest {
@@ -267,8 +243,8 @@ class LocalLibraryTest {
         assertEquals(StorageMode.MANAGED, row.storageMode)
         assertEquals(
             listOf(
-                app.stillwater.versions.ScoreRecordingEntry(recording, "Rec", null),
-                app.stillwater.versions.ScoreRecordingEntry(note, "Rec \u2014 transcript", recording),
+                app.stillwater.versions.RecordingEntry(recording, "Rec", null),
+                app.stillwater.versions.RecordingEntry(note, "Rec \u2014 transcript", recording),
             ),
             db.versions().observeRecordings(score).first(),
         )

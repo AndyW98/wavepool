@@ -1,7 +1,9 @@
 # Stillwater musician-first delivery roadmap
 
-!!! note "Historical"
-    This page is Stillwater's plan from before Wave Pool was forked. It no longer describes Wave Pool's
+!!! warning "Historical (Stillwater)"
+    This page is Stillwater's music-first plan from before Wave Pool was forked, kept for reference only.
+    The features it plans (sheet music, scores, play-along, concerts, music labels) have been removed from
+    Wave Pool, and the musician acceptance checklists it mentions are gone. It doesn't describe Wave Pool's
     direction: see the [product note](DESIGN.md).
 
 **Status:** Proposed iteration assignments for owner review (December 1, 2026). This document does not declare any issue complete or any checkpoint approved.
@@ -44,7 +46,7 @@ Use short-lived feature branches and a temporary `milestone/<checkpoint>` integr
 
 ### Musician usability gate
 
-For each candidate, create `docs/testing/checkpoints/<checkpoint>.md` (or equivalent issue/PR attachment) using [the acceptance template](testing/MUSICIAN_ACCEPTANCE.md). Have the musician try realistic tasks **without coaching**. Capture observations, severity, pass/fail and a clear decision:
+For each candidate, create `docs/testing/checkpoints/<checkpoint>.md` (or equivalent issue/PR attachment) using the acceptance template (Stillwater's `docs/testing/MUSICIAN_ACCEPTANCE.md`, since removed). Have the musician try realistic tasks **without coaching**. Capture observations, severity, pass/fail and a clear decision:
 
 - **Accepted:** owner approves milestone after musician evaluation.
 - **Needs changes:** create linked issues, fix and retest before merge.

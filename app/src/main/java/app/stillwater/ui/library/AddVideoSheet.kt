@@ -94,8 +94,6 @@ fun AddVideoSheet(
     onSubscribe: (playlist: LinkInfo.Playlist, folderId: Long?, quality: Quality, addExisting: Boolean) -> Unit = { _, _, _, _ -> },
     defaultQuality: Quality = Quality.BEST,
     onAddFiles: (files: List<PickedFile>, keepInPlace: Boolean, folderId: Long?) -> Unit,
-    /** Extra section at the end (e.g. sheet music photo conversion when AI is on), given the chosen folder. */
-    extra: (@Composable (folderId: Long?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var url by rememberSaveable(initialUrl) { mutableStateOf(initialUrl) }
@@ -238,7 +236,6 @@ fun AddVideoSheet(
                 Spacer(Modifier.width(8.dp))
                 Text("Choose videos, PDFs or other files")
             }
-            extra?.invoke(folderId)
             Spacer(Modifier.height(4.dp))
         }
     }
