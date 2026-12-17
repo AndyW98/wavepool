@@ -294,13 +294,19 @@ the AI assistant is on). Tap a sandbox to open its settings.
 New sandboxes start with everything off. The **Default** sandbox, which holds your existing chats, starts
 with what the assistant could already do: **Your library** set to read and write, **Browser** on, and
 **Run code** and **Network** on only if **Python sandbox** and **Sandbox network access** were on.
+The settings apply to every action the assistant can take in that chat, including on-device models
+and each step of a plugin. An action the sandbox doesn't allow isn't offered to the assistant at all,
+and if it asks for one anyway it's told the sandbox doesn't allow it. Changes apply straight away, even
+in the middle of a reply. **Run code** also covers listing, reading and writing the sandbox's files.
+**Ask each time** shows an approval card for every such action, even one whose approval is **Allow**;
+the card says why it's asking and has no **Always allow**.
 [Approvals](#approvals) still apply on top: a setting that is on still asks first when the action's
-approval says Ask.
+approval says Ask, and an action set to **Never** stays hidden.
 
 !!! note
-    Wave Pool is moving the assistant to these per-sandbox settings. Until that is finished, the
-    **Python sandbox** and **Sandbox network access** switches below still decide whether Python runs
-    and can use the network.
+    Wave Pool is still moving Python to these per-sandbox settings. Until that is finished, the
+    **Python sandbox** switch below must also be on for the workspace and Python, and **Sandbox network
+    access** still decides whether Python can use the network.
 
 ## Python workspace and plugins
 
@@ -329,7 +335,8 @@ Ask the assistant to create a plugin for a task you repeat. A plugin can combine
 with a Python script. It first appears disabled in **Settings → AI → Plugins**. Open **Review** to see
 the action permissions, arguments, and script before approving it. Enabled plugins appear as
 assistant tools. Each step still follows the approval setting for the built-in action it invokes.
-Plugins that use the workspace are available while the Python sandbox is on.
+Plugins that use the workspace are available while the Python sandbox is on. A plugin is offered in
+a chat only when the chat's sandbox allows every one of its steps.
 
 ## Privacy and deletion
 
