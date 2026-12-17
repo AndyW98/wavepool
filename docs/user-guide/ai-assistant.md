@@ -303,6 +303,28 @@ the card says why it's asking and has no **Always allow**.
 [Approvals](#approvals) still apply on top: a setting that is on still asks first when the action's
 approval says Ask, and an action set to **Never** stays hidden.
 
+### Switch a chat's sandbox
+
+The top of each chat shows its sandbox, such as **Sandbox: Default**, with a one-line summary of its
+settings underneath (for example *Network off · Library read and write · Code off · Browser on*). Tap the
+sandbox name to see every sandbox with its summary and pick another one. The chat moves straight away
+and the new sandbox's settings apply from your next message; the conversation itself stays as it is.
+You can't switch while the assistant is replying. New chats start in the sandbox you picked last
+(Default at first, or again if that sandbox has been deleted). With more than one sandbox, **Chats**
+shows each chat's sandbox under its title.
+
+### Create, rename and delete sandboxes
+
+- **Create**: tap **New sandbox…** in the chat's sandbox menu (the chat moves into it), or **New
+  sandbox** at the bottom of **Settings → AI → Sandboxes**. A new sandbox has an empty folder and
+  everything off; open it in Settings to turn on what it needs. **Sandbox settings** in the chat's
+  menu goes there.
+- **Rename**: open the sandbox in **Settings → AI → Sandboxes** and tap **Rename**. Default can be
+  renamed too.
+- **Delete**: open the sandbox in Settings and tap **Delete sandbox**. Wave Pool asks first and says how
+  many chats it has. Deleting it removes the sandbox, **all of its chats** and **every file in its
+  folder** from this phone, and can't be undone. The Default sandbox can't be deleted.
+
 !!! note
     Wave Pool is still moving Python to these per-sandbox settings. Until that is finished, the
     **Python sandbox** switch below must also be on for the workspace and Python, and **Sandbox network

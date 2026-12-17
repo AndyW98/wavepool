@@ -315,7 +315,16 @@ It is not a view onto the library: library access is one of its settings
   (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser`
   update one column and `updatedAt`; `Sandboxes.observe(id)` follows one sandbox.
 - **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
-  is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its four controls.
+  is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its four controls,
+  **Rename** and (not for Default) **Delete sandbox**, which confirms with the chat count
+  (`AiDao.countChatsInSandbox`) and says the chats and folder go too. **New sandbox** creates one.
+- **Switcher** `ui/ai/ChatSandboxBar.kt`: the chat's sandbox name and `sandboxSummary` under the chat
+  header, with a menu to pick another sandbox, create one (**New sandbox…**, which also moves the chat) or
+  open the settings. Switching an existing chat is allowed: `ChatViewModel.setSandbox` writes
+  `AiDao.setChatSandbox` (Default stored as null) and is refused while that chat is preparing or replying;
+  `AiAgent` reads the chat's sandbox each round, so the change applies from the next message. The last
+  sandbox picked is kept in `AiSettings.lastSandboxId` (cleared by "Delete all AI data") and new chats start
+  there if it still exists, otherwise in Default. Branches copy their chat's sandbox.
 - **Folders** live in `filesDir/sandboxes/<folder>/` (app-private, not the library). `folder` is one path
   segment matching `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`; `Sandboxes.folderOf` refuses anything else. New
   sandboxes use their UUID id as the folder name. The database is the source of truth; folders follow it.
