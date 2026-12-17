@@ -334,7 +334,10 @@ class SandboxMatrixTest {
     private companion object {
         const val DENIED = "The action was denied"
         const val INVALID = "The model sent an invalid action"
-        val CODE_TOOLS = listOf("list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "run_python")
+        val CODE_TOOLS = listOf(
+            "list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "delete_sandbox_file", "make_sandbox_folder",
+            "move_sandbox_file", "run_python",
+        )
         val STEP_TYPES = listOf("search_library", "open_library_file") + CODE_TOOLS
 
         val COMBINATIONS: List<SandboxSettings> =

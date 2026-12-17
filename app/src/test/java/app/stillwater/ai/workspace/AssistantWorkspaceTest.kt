@@ -7,7 +7,12 @@ import app.stillwater.ai.sandbox.SandboxCall
 import app.stillwater.ai.sandbox.SandboxPolicy
 import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.ai.sandbox.SandboxSwitch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Rule
@@ -29,71 +34,120 @@ class AssistantWorkspaceTest {
     private suspend fun <T> inSandbox(folder: File, block: suspend () -> T): T =
         withContext(SandboxCall({ folder }, { SandboxSettings.ALL_ON }) { _, _ -> error("No prompt expected") }) { block() }
 
-    @Test fun `workspace accepts flat text names and enforces its size limits`() {
-        assertTrue(validWorkspace(mapOf("report.py" to "print(1)")))
-        assertFalse(validWorkspace(mapOf("../report.py" to "print(1)")))
-        assertFalse(validWorkspace(mapOf("nested/report.py" to "print(1)")))
-        assertFalse(validWorkspace(mapOf("large.txt" to "😀".repeat(5_000))))
-        assertFalse(validWorkspace((1..17).associate { "$it.txt" to "" }))
-    }
+    private fun AiWorkspace.tool(id: String) = actions.single { it.id == id }
 
-    @Test fun `saved scripts receive workspace files and preserve only validated output`() = runBlocking<Unit> {
-        var captured: PythonInput? = null
-        var result = PythonResult(output = "42", files = mapOf("output.txt" to "42"))
-        val folder = temp.newFolder("default")
-        val workspace = AiWorkspace({ input, _ -> captured = input; result }, noHttp)
-        val actions = workspace.actions.associateBy { it.id }
-        inSandbox(folder) {
-        assertEquals("Saved demo.py.", actions.getValue("write_sandbox_file").run("""{"name":"demo.py","text":"print(42)"}"""))
-        assertEquals("42", actions.getValue("run_python").run("""{"name":"demo.py"}"""))
-        assertEquals(PythonInput("print(42)", mapOf("demo.py" to "print(42)")), captured)
-        result = PythonResult(files = mapOf("../outside.txt" to "bad"))
-        assertTrue(actions.getValue("run_python").run("""{"code":"print(1)"}""").contains("could not save"))
-        assertEquals("42", actions.getValue("read_sandbox_file").run("""{"name":"output.txt"}"""))
-        assertFalse(File(folder.parentFile, "outside.txt").exists())
-        }
-    }
-
-    @Test fun `the workspace is the sandbox folder on disk`() = runBlocking<Unit> {
+    @Test fun `the file tools work on nested real files in the sandbox folder`() = runBlocking<Unit> {
         val folder = temp.newFolder("sandbox")
         File(folder, "existing.txt").writeText("from disk")
-        File(folder, ".hidden").writeText("ignored")
-        File(folder, "nested").mkdirs()
-        File(folder, "nested/inner.txt").writeText("ignored")
-        var result = PythonResult()
-        var captured: PythonInput? = null
-        val workspace = AiWorkspace({ input, _ -> captured = input; result }, noHttp)
-        val actions = workspace.actions.associateBy { it.id }
+        val workspace = AiWorkspace({ _, _ -> error("Python must not run") }, noHttp)
         inSandbox(folder) {
-        assertEquals("existing.txt", actions.getValue("list_sandbox_files").run("{}"))
-        assertEquals("from disk", actions.getValue("read_sandbox_file").run("""{"name":"existing.txt"}"""))
-        assertEquals("Saved notes.md.", actions.getValue("write_sandbox_file").run("""{"name":"notes.md","text":"# Notes"}"""))
-        assertEquals("# Notes", File(folder, "notes.md").readText())
-
-        // Python's returned files replace the ones it was given: kept, changed, added and removed.
-        result = PythonResult(output = "done", files = mapOf("notes.md" to "# Changed", "new.csv" to "a,b"))
-        assertEquals("done", actions.getValue("run_python").run("""{"code":"pass"}"""))
-        assertEquals(mapOf("existing.txt" to "from disk", "notes.md" to "# Notes"), captured!!.files)
-        assertEquals("# Changed", File(folder, "notes.md").readText())
-        assertEquals("a,b", File(folder, "new.csv").readText())
-        assertFalse(File(folder, "existing.txt").exists())
-        assertTrue("files the workspace doesn't manage are left alone", File(folder, ".hidden").exists())
-        assertTrue(File(folder, "nested/inner.txt").exists())
-        assertEquals(setOf(".hidden", "nested", "new.csv", "notes.md"), folder.list()!!.toSet())
+            assertEquals("Saved notes/2026/plan.md.", workspace.tool("write_sandbox_file").run("""{"path":"notes/2026/plan.md","text":"# Plan"}"""))
+            assertEquals("# Plan", File(folder, "notes/2026/plan.md").readText())
+            assertEquals("# Plan", workspace.tool("read_sandbox_file").run("""{"path":"notes/2026/plan.md"}"""))
+            assertEquals("Pl\n\n[Bytes 2–4 of 6. Read on with offset 4.]",
+                workspace.tool("read_sandbox_file").run("""{"path":"notes/2026/plan.md","offset":2,"length":2}"""))
+            assertEquals("Created archive/.", workspace.tool("make_sandbox_folder").run("""{"path":"archive"}"""))
+            assertEquals("Moved existing.txt to archive/old.txt.",
+                workspace.tool("move_sandbox_file").run("""{"from":"existing.txt","to":"archive/old.txt"}"""))
+            assertEquals(
+                "archive/\narchive/old.txt (9 B)\nnotes/\nnotes/2026/\nnotes/2026/plan.md (6 B)\n15 B of 256.0 MiB used.",
+                workspace.tool("list_sandbox_files").run("{}"),
+            )
+            assertEquals("notes/2026/plan.md (6 B)\n15 B of 256.0 MiB used.",
+                workspace.tool("list_sandbox_files").run("""{"path":"notes/2026"}"""))
+            assertTrue(workspace.tool("delete_sandbox_file").run("""{"path":"notes"}""").contains("isn't empty"))
+            assertEquals("Deleted notes/.", workspace.tool("delete_sandbox_file").run("""{"path":"notes","recursive":true}"""))
+            assertEquals("Deleted archive/old.txt.", workspace.tool("delete_sandbox_file").run("""{"path":"archive/old.txt"}"""))
+            assertEquals(setOf("archive"), folder.list()!!.toSet())
         }
     }
 
-    @Test fun `the 16 file limit still applies to the sandbox folder`() = runBlocking<Unit> {
-        val folder = temp.newFolder("full")
-        for (i in 1..16) File(folder, "f$i.txt").writeText("$i")
-        val workspace = AiWorkspace({ _, _ -> PythonResult() }, noHttp)
-        val write = workspace.actions.single { it.id == "write_sandbox_file" }
+    @Test fun `every file tool refuses paths that leave the sandbox`() = runBlocking<Unit> {
+        val parent = temp.newFolder("parent")
+        val folder = File(parent, "sandbox").apply { mkdirs() }
+        File(parent, "secret.txt").writeText("secret")
+        val workspace = AiWorkspace({ _, _ -> error("Python must not run") }, noHttp)
+        val attempts = listOf(
+            "list_sandbox_files" to """{"path":".."}""",
+            "read_sandbox_file" to """{"path":"../secret.txt"}""",
+            "read_sandbox_file" to """{"path":"/etc/hosts"}""",
+            "write_sandbox_file" to """{"path":"a/../../secret.txt","text":"x"}""",
+            "write_sandbox_file" to """{"path":".hidden","text":"x"}""",
+            "delete_sandbox_file" to """{"path":"../secret.txt"}""",
+            "make_sandbox_folder" to """{"path":"../made"}""",
+            "move_sandbox_file" to """{"from":"../secret.txt","to":"stolen.txt"}""",
+            "run_python" to """{"path":"../secret.txt"}""",
+        )
         inSandbox(folder) {
-        assertTrue(write.run("""{"name":"extra.txt","text":"x"}""").contains("could not save"))
-        assertFalse(File(folder, "extra.txt").exists())
-        assertEquals("Saved f1.txt.", write.run("""{"name":"f1.txt","text":"changed"}"""))
-        assertEquals("changed", File(folder, "f1.txt").readText())
+            for ((tool, args) in attempts) {
+                val answer = workspace.tool(tool).run(args)
+                assertTrue("$tool $args: $answer", answer.startsWith("Paths can't") || answer.startsWith("Use a path relative") ||
+                    answer.startsWith("Names starting with"))
+            }
         }
+        assertEquals("secret", File(parent, "secret.txt").readText())
+        assertEquals(setOf("sandbox", "secret.txt"), parent.list()!!.toSet())
+        assertTrue(folder.list()!!.isEmpty())
+    }
+
+    @Test fun `old flat files and plugin steps with name keep working`() = runBlocking<Unit> {
+        val folder = temp.newFolder("legacy")
+        File(folder, "report.py").writeText("print(42)")
+        var captured: PythonInput? = null
+        val workspace = AiWorkspace({ input, _ -> captured = input; PythonResult(output = "42") }, noHttp)
+        inSandbox(folder) {
+            assertEquals("print(42)", workspace.tool("read_sandbox_file").run("""{"name":"report.py"}"""))
+            assertEquals("Saved notes.md.", workspace.tool("write_sandbox_file").run("""{"name":"notes.md","text":"# Notes"}"""))
+            assertEquals("42", workspace.tool("run_python").run("""{"name":"report.py"}"""))
+            assertEquals("Script not found.", workspace.tool("run_python").run("""{"path":"missing.py"}"""))
+        }
+        assertEquals("print(42)", captured!!.code)
+        assertEquals(setOf("notes.md", "report.py"), captured!!.files.keys)
+    }
+
+    @Test fun `Python gets the folder's files as bytes and its changes are saved back`() = runBlocking<Unit> {
+        val folder = temp.newFolder("python")
+        File(folder, "data").mkdirs()
+        File(folder, "data/in.bin").writeBytes(byteArrayOf(0, 1, 2, 3))
+        File(folder, "old.txt").writeText("old")
+        File(folder, "empty").mkdirs()
+        File(folder, "huge.bin").writeBytes(ByteArray(SandboxLimits.PYTHON_MAX_FILE_BYTES + 1))
+        File(folder, ".internal").writeText("never sent")
+        var captured: PythonInput? = null
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0)
+        var result = PythonResult(
+            output = "made a chart",
+            changed = mapOf("out/chart.png" to png, "data/in.bin" to byteArrayOf(9)),
+            deleted = listOf("old.txt", "huge.bin"),
+            folders = listOf("data", "out"),
+        )
+        val workspace = AiWorkspace({ input, _ -> captured = input; result }, noHttp)
+        inSandbox(folder) {
+            val answer = workspace.tool("run_python").run("""{"code":"pass"}""")
+            assertEquals("made a chart\n\nNot copied into Python (over the run's size limits): huge.bin.", answer)
+        }
+        val input = captured!!
+        assertEquals(setOf("data/in.bin", "old.txt"), input.files.keys)
+        assertTrue(byteArrayOf(0, 1, 2, 3).contentEquals(input.files.getValue("data/in.bin")))
+        assertEquals(listOf("data", "empty"), input.folders)
+        assertTrue(png.contentEquals(File(folder, "out/chart.png").readBytes()))
+        assertTrue(byteArrayOf(9).contentEquals(File(folder, "data/in.bin").readBytes()))
+        assertFalse(File(folder, "old.txt").exists())
+        assertTrue("a file Python never got isn't deleted", File(folder, "huge.bin").exists())
+        assertFalse("an empty folder Python removed is removed", File(folder, "empty").exists())
+        assertTrue(File(folder, ".internal").exists())
+
+        // A result with a path that isn't allowed saves nothing, and an error saves nothing.
+        result = PythonResult(output = "bad", changed = mapOf("ok.txt" to byteArrayOf(1), "../escape.txt" to byteArrayOf(1)))
+        inSandbox(folder) {
+            assertEquals("bad\n\nNothing was saved: Python returned a path that isn't allowed in the sandbox.\n\n" +
+                "Not copied into Python (over the run's size limits): huge.bin.", workspace.tool("run_python").run("""{"code":"pass"}"""))
+        }
+        assertFalse(File(folder, "ok.txt").exists())
+        assertFalse(File(folder.parentFile, "escape.txt").exists())
+        result = PythonResult(output = "partial", changed = mapOf("ok.txt" to byteArrayOf(1)), error = "Traceback: boom")
+        inSandbox(folder) { assertEquals("partial\nTraceback: boom", workspace.tool("run_python").run("""{"code":"pass"}""")) }
+        assertFalse(File(folder, "ok.txt").exists())
     }
 
     @Test fun `each sandbox's workspace is its own folder and Python sees only that one`() = runBlocking<Unit> {
@@ -102,20 +156,18 @@ class AssistantWorkspaceTest {
         File(work, "plan.txt").writeText("work plan")
         File(play, "game.txt").writeText("high score")
         val inputs = mutableListOf<PythonInput>()
-        val workspace = AiWorkspace({ input, _ -> inputs += input; PythonResult(output = "ok", files = input.files + ("out.txt" to "done")) }, noHttp)
-        val actions = workspace.actions.associateBy { it.id }
+        val workspace = AiWorkspace({ input, _ ->
+            inputs += input
+            PythonResult(output = "ok", changed = mapOf("out.txt" to "done".encodeToByteArray()))
+        }, noHttp)
 
         inSandbox(work) {
-            assertEquals("plan.txt", actions.getValue("list_sandbox_files").run("{}"))
-            assertEquals("File not found.", actions.getValue("read_sandbox_file").run("""{"name":"game.txt"}"""))
-            assertEquals("ok", actions.getValue("run_python").run("""{"code":"pass"}"""))
+            assertEquals("File not found.", workspace.tool("read_sandbox_file").run("""{"path":"game.txt"}"""))
+            assertEquals("ok", workspace.tool("run_python").run("""{"code":"pass"}"""))
         }
-        inSandbox(play) {
-            assertEquals("game.txt", actions.getValue("list_sandbox_files").run("{}"))
-            assertEquals("ok", actions.getValue("run_python").run("""{"code":"pass"}"""))
-        }
-        assertEquals(mapOf("plan.txt" to "work plan"), inputs[0].files)
-        assertEquals(mapOf("game.txt" to "high score"), inputs[1].files)
+        inSandbox(play) { assertEquals("ok", workspace.tool("run_python").run("""{"code":"pass"}""")) }
+        assertEquals(setOf("plan.txt"), inputs[0].files.keys)
+        assertEquals(setOf("game.txt"), inputs[1].files.keys)
         assertEquals(setOf("plan.txt", "out.txt"), work.list()!!.toSet())
         assertEquals(setOf("game.txt", "out.txt"), play.list()!!.toSet())
 
@@ -123,10 +175,38 @@ class AssistantWorkspaceTest {
         var current = work
         val switching = SandboxCall({ current }, { SandboxSettings.ALL_ON }) { _, _ -> error("No prompt") }
         withContext(switching) {
-            assertEquals("out.txt\nplan.txt", actions.getValue("list_sandbox_files").run("{}"))
+            assertEquals("work plan", workspace.tool("read_sandbox_file").run("""{"path":"plan.txt"}"""))
             current = play
-            assertEquals("game.txt\nout.txt", actions.getValue("list_sandbox_files").run("{}"))
+            assertEquals("File not found.", workspace.tool("read_sandbox_file").run("""{"path":"plan.txt"}"""))
         }
+    }
+
+    @Test fun `a running script holds only its own sandbox's lock`() = runBlocking<Unit> {
+        val busy = temp.newFolder("busy")
+        val free = temp.newFolder("free")
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val workspace = AiWorkspace({ _, _ -> started.complete(Unit); release.await(); PythonResult(output = "done") }, noHttp)
+        val running = async(Dispatchers.Default) { inSandbox(busy) { workspace.tool("run_python").run("""{"code":"pass"}""") } }
+        started.await()
+        // Another sandbox isn't held up by the run.
+        val other = withTimeout(5_000) { inSandbox(free) { workspace.tool("write_sandbox_file").run("""{"path":"a.txt","text":"a"}""") } }
+        assertEquals("Saved a.txt.", other)
+        // The same sandbox waits for the run to finish, so it never sees half-saved results.
+        val waiting = async(Dispatchers.Default) { inSandbox(busy) { workspace.tool("write_sandbox_file").run("""{"path":"b.txt","text":"b"}""") } }
+        assertNull(withTimeoutOrNull(300) { waiting.await() })
+        release.complete(Unit)
+        assertEquals("done", running.await())
+        assertEquals("Saved b.txt.", waiting.await())
+    }
+
+    @Test fun `chunks for the page never split a character`() {
+        assertEquals(listOf("ab", "cd", "e"), "abcde".utf16Chunks(2))
+        val emoji = "a😀b"
+        val chunks = emoji.utf16Chunks(2)
+        assertEquals(listOf("a", "😀", "b"), chunks)
+        assertEquals(emoji, chunks.joinToString(""))
+        assertTrue("".utf16Chunks(4).isEmpty())
     }
 
     @Test fun `workspace tools refuse to run without a chat sandbox`() = runBlocking<Unit> {
@@ -146,10 +226,10 @@ class AssistantWorkspaceTest {
         var offered: Boolean? = null
         var reply: SandboxHttpResult? = null
         val request = SandboxHttpRequest("https://example.test/ping", "post")
-        val workspace = AiWorkspace({ input, network ->
+        val workspace = AiWorkspace({ _, network ->
             offered = network.offered
             reply = network.request(request)
-            PythonResult(output = "ran", files = input.files)
+            PythonResult(output = "ran")
         }, http)
         val run = workspace.actions.single { it.id == "run_python" }
         var network = SandboxSwitch.OFF
@@ -192,11 +272,11 @@ class AssistantWorkspaceTest {
         var network = SandboxSwitch.ON
         var sent = 0
         val replies = mutableListOf<SandboxHttpResult>()
-        val workspace = AiWorkspace({ input, net ->
+        val workspace = AiWorkspace({ _, net ->
             replies += net.request(SandboxHttpRequest("https://example.test/"))
             network = SandboxSwitch.OFF
             replies += net.request(SandboxHttpRequest("https://example.test/"))
-            PythonResult(files = input.files)
+            PythonResult()
         }) { sent++; SandboxHttpResult(200) }
         withContext(SandboxCall({ folder }, { SandboxSettings.ALL_ON.copy(network = network) }) { _, _ -> true }) {
             workspace.actions.single { it.id == "run_python" }.run("""{"code":"pass"}""")
@@ -208,7 +288,7 @@ class AssistantWorkspaceTest {
         // Ask each time, and the sandbox turned Off while the card was open: refused.
         network = SandboxSwitch.ASK
         replies.clear()
-        val asking = AiWorkspace({ input, net -> replies += net.request(SandboxHttpRequest("https://example.test/")); PythonResult(files = input.files) }) {
+        val asking = AiWorkspace({ _, net -> replies += net.request(SandboxHttpRequest("https://example.test/")); PythonResult() }) {
             sent++; SandboxHttpResult(200)
         }
         withContext(SandboxCall({ folder }, { SandboxSettings.ALL_ON.copy(network = network) }) { _, _ -> network = SandboxSwitch.OFF; true }) {

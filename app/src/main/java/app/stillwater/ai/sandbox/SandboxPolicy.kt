@@ -13,7 +13,7 @@ enum class SandboxCapability {
     LIBRARY_WRITE,
 
     /**
-     * Run code, and the sandbox workspace files code runs on (list, read, write, `run_python`): Run code
+     * Run code, and the sandbox folder's files code runs on (list, read, write, delete, make folder, move, `run_python`): Run code
      * not Off. The workspace is the code sandbox's folder, so its file tools follow the same setting.
      */
     CODE,
@@ -57,6 +57,9 @@ object SandboxPolicy {
         "list_sandbox_files" to SandboxCapability.CODE,
         "read_sandbox_file" to SandboxCapability.CODE,
         "write_sandbox_file" to SandboxCapability.CODE,
+        "delete_sandbox_file" to SandboxCapability.CODE,
+        "make_sandbox_folder" to SandboxCapability.CODE,
+        "move_sandbox_file" to SandboxCapability.CODE,
         "run_python" to SandboxCapability.CODE,
         "create_plugin" to SandboxCapability.NONE,
     )
