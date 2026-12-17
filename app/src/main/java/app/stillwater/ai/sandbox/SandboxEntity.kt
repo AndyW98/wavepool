@@ -17,6 +17,9 @@ data class SandboxSettings(
     companion object {
         /** What every new sandbox starts with: everything off. */
         val ALL_OFF = SandboxSettings()
+
+        /** Everything on; nothing in the sandbox asks. */
+        val ALL_ON = SandboxSettings(SandboxSwitch.ON, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true)
     }
 }
 
@@ -25,8 +28,8 @@ enum class SandboxLibraryAccess { NONE, READ_ONLY, READ_WRITE }
 
 /**
  * An assistant sandbox: a named folder of its own under `filesDir/sandboxes/<folder>/` plus the
- * capability settings that apply to chats in it. Every setting defaults to off or none. The settings are
- * stored here; the policy check that enforces them is a separate step.
+ * capability settings that apply to chats in it. Every setting defaults to off or none. [SandboxPolicy]
+ * enforces them on every assistant tool call.
  */
 @Entity(tableName = "ai_sandboxes")
 data class SandboxEntity(

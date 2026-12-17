@@ -49,6 +49,7 @@ import app.stillwater.ai.agent.ChatSession
 import app.stillwater.ai.agent.Decision
 import app.stillwater.ai.agent.MessageDetails
 import app.stillwater.ai.agent.PendingApproval
+import app.stillwater.ai.sandbox.settings
 import app.stillwater.ai.agent.estimateContextTokens
 import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.browser.BrowserActions
@@ -99,6 +100,7 @@ internal fun ChatPanel(
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
         ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent,
+            sandboxFor = { id -> container.sandboxes.forChat(id).settings },
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -652,6 +654,7 @@ internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> U
         Column(Modifier.padding(12.dp)) {
             Text(approval.action.description, style = MaterialTheme.typography.titleSmall)
             approval.host?.let { Text("On $it", color = Sw.TextDim) }
+            approval.sandboxReason?.let { Text(it.replaceFirstChar(Char::uppercase), color = Sw.TextDim) }
             val args = remember(approval.argumentsJson) {
                 runCatching { Json.parseToJsonElement(approval.argumentsJson) as JsonObject }.getOrNull()
             }
@@ -667,7 +670,7 @@ internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> U
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = { onDecision(Decision.ALLOW_ONCE) }) { Text("Allow once") }
-                if (approval.action !is BrowserAction || approval.host != null) {
+                if (approval.sandboxReason == null && (approval.action !is BrowserAction || approval.host != null)) {
                     TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) {
                         Text(if (approval.action is BrowserAction) "Always allow on this site" else "Always allow")
                     }

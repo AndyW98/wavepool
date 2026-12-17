@@ -55,7 +55,8 @@ app/src/main/java/app/stillwater/
   ai                  AI settings, encrypted keys, provider, action approvals and chat persistence
   ai/browser          BrowserPage port, clean WebView profiles and per-site policy
   ai/sandbox          sandboxes: SandboxEntity/SandboxDao (ai_sandboxes), Sandboxes (folders in filesDir/sandboxes/,
-                      Default sandbox seeded from the old Python switches, legacy workspace migration); settings UI in
+                      Default sandbox seeded from the old Python switches, legacy workspace migration), SandboxPolicy
+                      (the one sandbox check on every tool call, wired in AiAgent; unknown tools fail closed); settings UI in
                       ui/settings/SandboxesSection; ai/workspace keeps files in the sandbox folder
   ai/connect          one-click cloud connections: CloudProvider presets (key pages, model preference), OpenRouter PKCE sign-in
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
