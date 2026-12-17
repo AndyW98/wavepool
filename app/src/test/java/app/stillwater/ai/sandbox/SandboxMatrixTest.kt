@@ -7,6 +7,7 @@ import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.actions.OpenLibraryFileAction
+import app.stillwater.ai.actions.toolSpec
 import app.stillwater.ai.agent.AgentEvent
 import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
@@ -26,10 +27,13 @@ import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
-import app.stillwater.ai.provider.LOCAL_TOOLS
+import app.stillwater.ai.provider.AiToolSpec
+import app.stillwater.ai.provider.LOCAL_CONTEXT_TOKENS
+import app.stillwater.ai.provider.LOCAL_TOOL_BUDGET_TOKENS
 import app.stillwater.ai.provider.LocalChatModel
 import app.stillwater.ai.provider.LocalModelProvider
 import app.stillwater.ai.provider.LocalTextEngine
+import app.stillwater.ai.provider.LocalToolSchemas
 import app.stillwater.ai.workspace.AiWorkspace
 import app.stillwater.ai.workspace.PythonResult
 import app.stillwater.ai.workspace.SandboxLibraryCopy
@@ -42,6 +46,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -251,7 +263,7 @@ class SandboxMatrixTest {
         }
     }
 
-    @Test fun `the on-device model gets only its local tools that the sandbox allows`() = runBlocking<Unit> {
+    @Test fun `the on-device model is offered and may call every tool the sandbox allows`() = runBlocking<Unit> {
         val offered = Collections.synchronizedList(mutableListOf<List<String>>())
         val engine = object : LocalTextEngine {
             override fun load() = Unit
@@ -260,9 +272,14 @@ class SandboxMatrixTest {
             override fun close() = Unit
             override fun generate(request: AiRequest, emit: (AiEvent) -> Unit) {
                 if (request.messages.lastOrNull()?.role == AiRole.TOOL) return emit(AiEvent.Text("Answer"))
-                offered += request.tools.map { it.name }
-                // A misbehaving model calls every tool; the provider passes on only its local ones.
-                emit(AiEvent.ToolCalls(registry.actions.map { AiToolCall("call_${it.id}", it.id, "{}") }))
+                if (request.messages.lastOrNull()?.role != AiRole.USER) {
+                    offered += request.tools.map { it.name }
+                    // A misbehaving model calls every tool; calls to tools that weren't offered are invalid (#22)...
+                    emit(AiEvent.ToolCalls(registry.actions.map { AiToolCall("call_${it.id}", it.id, validArguments(it.toolSpec())) }))
+                } else {
+                    // ...so it is corrected and calls only the offered ones, which the agent's sandbox check then decides.
+                    emit(AiEvent.ToolCalls(request.tools.map { AiToolCall("call_${it.name}", it.name, validArguments(it)) }))
+                }
             }
         }
         val file = temp.newFile("model.gguf").apply { writeText("GGUF") }
@@ -270,7 +287,10 @@ class SandboxMatrixTest {
         try {
             val local = LocalModelProvider({ "Local" }, { file }, LocalChatModel({ engine }, {}, scope))
             val recording = RecordingProvider(local)
-            val agent = AiAgent(registry, AiApprovals(db.ai()))
+            val agent = AiAgent(registry, AiApprovals(db.ai()), currentHost = { "example.test" })
+            // The on-device model can't see images, so tools that return a screenshot are left out; nothing else is.
+            val textOnly = registry.actions.filterNot { it is BrowserAction && it.imageOutput }
+            assertEquals(listOf("browser_screenshot"), registry.actions.map { it.id } - textOnly.map { it.id }.toSet())
             for (settings in COMBINATIONS) {
                 offered.clear()
                 val prompts = mutableListOf<Pair<String, String?>>()
@@ -279,17 +299,18 @@ class SandboxMatrixTest {
                     Decision.DENY
                 }.toList()
                 val where = "in $settings"
-                val allowedLocal = LOCAL_TOOLS.filter { expect(it, settings) != Expect.DENY }.toSet()
-                assertEquals(where, allowedLocal, offered.single().toSet())
-                assertEquals(where, allowedLocal, recording.requests.first().tools.map { it.name }.toSet())
+                val allowed = textOnly.filter { expect(it.id, settings) != Expect.DENY }
+                assertEquals(where, allowed.map { it.id }, offered.single())
+                assertEquals(where, allowed.map { it.id }, recording.requests.first().tools.map { it.name })
                 val results = recording.requests[1].messages.filter { it.role == AiRole.TOOL }.associate { it.toolCallId to it.text }
-                assertEquals(where, LOCAL_TOOLS.map { "call_$it" }.toSet(), results.keys)
-                for (id in LOCAL_TOOLS) {
-                    val expected = if (id in allowedLocal) DENIED
-                    else SandboxPolicy.refusal(policy(registry[id]!!, settings) as SandboxVerdict.Denied)
-                    assertEquals("$id $where", expected, results.getValue("call_$id"))
+                assertEquals(where, allowed.map { "call_${it.id}" }.toSet(), results.keys)
+                val expectedPrompts = mutableListOf<Pair<String, String?>>()
+                for (action in allowed) {
+                    val shown = if (action is BrowserAction) PageModel.untrusted(DENIED) else DENIED
+                    assertEquals("${action.id} $where", shown, results.getValue("call_${action.id}"))
+                    expectedPrompts += action.id to if (expect(action.id, settings) == Expect.ASK) "this sandbox asks before running code" else null
                 }
-                assertEquals(where, allowedLocal.map { it to null }.toSet(), prompts.toSet())
+                assertEquals(where, expectedPrompts, prompts)
                 recording.requests.clear()
             }
         } finally {
@@ -297,12 +318,33 @@ class SandboxMatrixTest {
         }
     }
 
-    @Test fun `the agent refuses a non-local tool even if a local provider lets the call through`() = runBlocking<Unit> {
+    @Test fun `the on-device tool list fits its context budget`() {
+        val textOnly = registry.actions.filterNot { it is BrowserAction && it.imageOutput }
+        val builtIn = textOnly.filterNot { it is AiActionSequence }.map { it.toolSpec() }
+        val withPlugins = textOnly.map { it.toolSpec() }
+        val sizes = listOf(builtIn, withPlugins).map { tools ->
+            listOf(tools.size, LocalToolSchemas.estimateTokens(tools), LocalToolSchemas.estimateTokens(tools.map(LocalToolSchemas::compact)))
+        }
+        println("On-device tool schemas (tools, full tokens, compact tokens, estimated as chars/4): built-in ${sizes[0]}, with test plugins ${sizes[1]}")
+        // Every built-in tool in full is over the switch point, so the provider sends them compact: well under half
+        // the context, leaving the rest for the conversation and the reply.
+        for ((tools, full, compact) in sizes) {
+            assertTrue(sizes.toString(), full > LOCAL_TOOL_BUDGET_TOKENS)
+            assertTrue(sizes.toString(), compact < full * 3 / 4)
+            if (tools == builtIn.size) assertTrue(sizes.toString(), compact <= LOCAL_CONTEXT_TOKENS / 2)
+        }
+        assertEquals(builtIn.map(LocalToolSchemas::compact), LocalToolSchemas.fit(builtIn))
+        // Library read alone (the old fixed list) still goes in full.
+        val libraryRead = builtIn.filter { it.name == "search_library" || it.name == "open_library_file" }
+        assertEquals(libraryRead, LocalToolSchemas.fit(libraryRead))
+    }
+
+    @Test fun `the agent refuses a tool its provider filters out even if the provider lets the call through`() = runBlocking<Unit> {
         // The agent's own allowsTool check, in case a provider forgets to filter its calls.
         val leaky = object : AiProvider {
             val requests = mutableListOf<AiRequest>()
             override suspend fun listModels() = listOf("model")
-            override fun allowsTool(name: String) = name in LOCAL_TOOLS
+            override fun allowsTool(name: String) = name in FILTERED
             override fun chat(request: AiRequest) = flowOf(
                 if (requests.isEmpty()) AiEvent.ToolCalls(registry.actions.map { AiToolCall("call_${it.id}", it.id, "{}") })
                 else AiEvent.Text("Answer"),
@@ -313,12 +355,12 @@ class SandboxMatrixTest {
             Decision.DENY
         }.toList()
         assertTrue(events.none { it is AgentEvent.ActionStarted })
-        assertEquals(LOCAL_TOOLS, leaky.requests.first().tools.map { it.name }.toSet())
+        assertEquals(FILTERED, leaky.requests.first().tools.map { it.name }.toSet())
         val results = leaky.requests[1].messages.filter { it.role == AiRole.TOOL }.associate { it.toolCallId to it.text }
         for (action in registry.actions) {
             val result = results.getValue("call_${action.id}")
             when {
-                action.id in LOCAL_TOOLS -> assertEquals(DENIED, result)
+                action.id in FILTERED -> assertEquals(DENIED, result)
                 action is BrowserAction -> assertEquals(action.id, PageModel.untrusted(INVALID), result)
                 else -> assertEquals(action.id, INVALID, result)
             }
@@ -333,8 +375,6 @@ class SandboxMatrixTest {
             if (requests.isEmpty()) AiEvent.ToolCalls(ids.map { AiToolCall("call_$it", it, arguments(it)) }) else AiEvent.Text("Answer"),
             AiEvent.Done,
         ).also { requests += request }
-
-        private fun arguments(id: String) = if (id == "browser_open") """{"url":"https://example.test/"}""" else "{}"
     }
 
     /** Records the requests the agent sends to [delegate]. */
@@ -346,6 +386,32 @@ class SandboxMatrixTest {
     private companion object {
         const val DENIED = "The action was denied"
         const val INVALID = "The model sent an invalid action"
+
+        /** A provider-side filter, for the agent's own allowsTool check. */
+        val FILTERED = setOf("search_library", "open_library_file")
+
+        /** The least arguments [tool]'s schema accepts: each required argument with a value of its type. */
+        fun validArguments(tool: AiToolSpec): String {
+            val schema = Json.parseToJsonElement(tool.parametersJsonSchema).jsonObject
+            val properties = schema["properties"] as? JsonObject ?: return "{}"
+            val required = (schema["required"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
+            return buildJsonObject {
+                for (name in required) put(name, sample(properties.getValue(name).jsonObject))
+            }.toString()
+        }
+
+        private fun sample(property: JsonObject): JsonElement {
+            (property["enum"] as? JsonArray)?.let { return it.first() }
+            return when ((property["type"] as? JsonPrimitive)?.content) {
+                "integer", "number" -> JsonPrimitive(1)
+                "boolean" -> JsonPrimitive(false)
+                "array" -> JsonArray(listOf(sample(property["items"] as? JsonObject ?: JsonObject(emptyMap()))))
+                "object" -> JsonObject(emptyMap())
+                else -> JsonPrimitive("https://example.test/")
+            }
+        }
+
+        fun arguments(id: String) = if (id == "browser_open") """{"url":"https://example.test/"}""" else "{}"
         val CODE_TOOLS = listOf(
             "list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "delete_sandbox_file", "make_sandbox_folder",
             "move_sandbox_file", "run_python",

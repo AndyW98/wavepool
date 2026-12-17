@@ -330,7 +330,25 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v22 sandboxes keep their settings and start without on-device model only`() {
+        helper.createDatabase(DB, 22).apply {
+            execSQL("""INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt, network, libraryAccess, codeExecution, browser)
+                VALUES ('s1', 'Work', 's1', 0, 0, 'ASK', 'READ_ONLY', 'ON', 1)""")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT network, libraryAccess, codeExecution, browser, onDeviceOnly FROM ai_sandboxes").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("ASK", c.getString(0))
+                assertEquals("READ_ONLY", c.getString(1))
+                assertEquals("ON", c.getString(2))
+                assertEquals(1, c.getInt(3))
+                assertEquals(0, c.getInt(4))
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 22 }
+        const val LATEST = 23 }
 }

@@ -200,7 +200,8 @@ internal class ChatViewModel(
             val response = try {
                 client.request {
                     val chat = dao.getChat(session.chatId) ?: return@request null
-                    val connection = chat.connectionId?.let { dao.getConnection(it) } ?: dao.getDefaultConnection()
+                    // The one the reply will use: in an on-device-only sandbox (#24), only an on-device connection.
+                    val connection = session.connection()
                     val attachment = attachmentFor(connection, page)
                     val image = attachment?.render?.invoke()
                     if (attachment != null && image == null) {

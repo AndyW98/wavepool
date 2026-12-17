@@ -200,6 +200,10 @@ class AppContainer(context: Context) {
         scope = appScope,
     ).also { model -> aiSettings.onDisabled { model.releaseNow() } }
 
+    /** Summaries the on-device model wrote of long chats' older messages (#23); in memory only, cleared when AI turns off. */
+    internal val localChatSummaries = app.stillwater.ai.provider.LocalSummaryCache()
+        .also { cache -> aiSettings.onDisabled { cache.clear() } }
+
     private fun localChatProvider(): app.stillwater.ai.provider.AiProvider {
         val useCase = app.stillwater.ai.models.UseCase.CHAT_ON_DEVICE
         return app.stillwater.ai.provider.LocalModelProvider(
@@ -209,6 +213,7 @@ class AppContainer(context: Context) {
                     ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
             },
             model = localChatModel,
+            summaries = localChatSummaries,
         )
     }
 

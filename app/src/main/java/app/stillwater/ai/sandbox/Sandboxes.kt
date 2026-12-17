@@ -113,6 +113,9 @@ class Sandboxes(
 
     suspend fun setBrowser(id: String, browser: Boolean) = dao.setBrowser(id, browser, clock())
 
+    /** #24: whether chats in the sandbox may use only the on-device model. */
+    suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean) = dao.setOnDeviceOnly(id, onDeviceOnly, clock())
+
     /** Deletes a sandbox, its chats (cascade) and its folder. The Default sandbox can't be deleted. */
     suspend fun delete(id: String) {
         require(id != DEFAULT_ID) { "The Default sandbox can't be deleted" }

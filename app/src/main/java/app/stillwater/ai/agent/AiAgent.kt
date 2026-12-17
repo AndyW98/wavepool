@@ -13,11 +13,13 @@ import app.stillwater.ai.browser.StaleElementException
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.provider.AiEvent
+import app.stillwater.ai.provider.ContextCut
 import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
 import app.stillwater.ai.sandbox.ActivityOutcome
+import app.stillwater.ai.sandbox.OnDeviceOnly
 import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxCall
 import app.stillwater.ai.sandbox.SandboxPolicy
@@ -39,6 +41,8 @@ enum class Decision { ALLOW_ONCE, ALWAYS_ALLOW, DENY }
 sealed interface AgentEvent {
     data class Text(val delta: String) : AgentEvent
     data class Context(val images: Int, val tools: Int, val reportedTokens: Long? = null) : AgentEvent
+    /** This round's request was cut to fit the model's context (on-device chat, #23). */
+    data class ContextFitted(val cut: ContextCut) : AgentEvent
     data class ActionStarted(val id: String) : AgentEvent
     data class ActionResult(val id: String, val text: String) : AgentEvent
     data class NeedsApproval(val approval: PendingApproval) : AgentEvent
@@ -96,6 +100,12 @@ class AiAgent(
                 else listOf(AiMessage(AiRole.SYSTEM, "${AiContext.BROWSER_NOTE}\n\n${system.text}")) + messages.drop(1)
             } else messages.toList()
 
+            // #24: the last check before anything is sent. The chat's connection was chosen for its sandbox, but the
+            // sandbox may have changed since; an on-device-only sandbox never reaches another provider.
+            if (!OnDeviceOnly.allows(sandbox().onDeviceOnly, provider)) {
+                emit(AgentEvent.Failed(OnDeviceOnly.CLOUD_REFUSED))
+                return@flow
+            }
             val text = StringBuilder()
             var calls = emptyList<AiToolCall>()
             var failure: String? = null
@@ -109,6 +119,7 @@ class AiAgent(
                     }
                     is AiEvent.ToolCalls -> calls = event.calls
                     is AiEvent.InputUsage -> emit(context.copy(reportedTokens = event.tokens))
+                    is AiEvent.Fitted -> emit(AgentEvent.ContextFitted(event.cut))
                     is AiEvent.Failed -> failure = event.message
                     AiEvent.Done -> Unit
                 }

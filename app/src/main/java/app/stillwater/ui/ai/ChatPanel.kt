@@ -57,6 +57,7 @@ import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
+import app.stillwater.ai.sandbox.OnDeviceOnly
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
@@ -164,7 +165,11 @@ private fun ChatContents(
     var options by remember { mutableStateOf(false) }
     val selected = session
     val chat = chats.firstOrNull { it.id == selected?.chatId }
-    val connection = connections.firstOrNull { it.id == chat?.connectionId } ?: connections.firstOrNull { it.isDefault }
+    val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
+    // #24: in an on-device-only sandbox the chat shows (and uses) only an on-device connection.
+    val onDeviceOnly = chat?.let { chatSandbox(it, sandboxes) }?.onDeviceOnly == true
+    val chosen = connections.firstOrNull { it.id == chat?.connectionId } ?: connections.firstOrNull { it.isDefault }
+    val connection = OnDeviceOnly.connectionFor(chosen, connections, onDeviceOnly)
     val chatState = rememberSaveableStateHolder()
 
     Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
@@ -204,7 +209,7 @@ private fun ChatContents(
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
             chatState.SaveableStateProvider(chat.id) {
-                ChatConversation(vm, selected, chat, connections, connection, target, Modifier.weight(1f), onOpenSettings) {
+                ChatConversation(vm, selected, chat, connections, connection, onDeviceOnly, target, Modifier.weight(1f), onOpenSettings) {
                     chatState.removeState(chat.id)
                 }
             }
@@ -222,6 +227,8 @@ private fun ChatConversation(
     chat: AiChatEntity,
     connections: List<AiConnectionEntity>,
     connection: AiConnectionEntity?,
+    /** The chat's sandbox allows only the on-device model (#24): cloud connections can't be picked. */
+    onDeviceOnly: Boolean,
     target: ChatTarget?,
     modifier: Modifier,
     onOpenSettings: () -> Unit,
@@ -233,6 +240,7 @@ private fun ChatConversation(
     val approval by session.pendingApproval.collectAsStateWithLifecycle()
     val error by session.error.collectAsStateWithLifecycle()
     val requestContext by session.requestContext.collectAsStateWithLifecycle()
+    val contextCut by session.contextCut.collectAsStateWithLifecycle()
     val busy = streaming || preparing == chat.id
     var voiceActive by remember { mutableStateOf(false) }
     val page = vm.attachmentFor(connection, target?.page)
@@ -308,16 +316,29 @@ private fun ChatConversation(
                 if (connections.isNotEmpty()) {
                     Box {
                         TextButton(enabled = !busy && !voiceActive, onClick = { picker = true }) {
-                            Text(connection?.name ?: "Choose connection", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
                             connections.forEach { choice ->
+                                val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
                                 DropdownMenuItem(
-                                    text = { Text("${choice.name} · ${choice.model}") },
+                                    text = {
+                                        Column {
+                                            Text("${choice.name} · ${choice.model}")
+                                            if (!allowed) Text("Not in this sandbox: on-device model only", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    },
+                                    enabled = allowed,
                                     onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
                                 )
                             }
                         }
+                    }
+                    if (onDeviceOnly && connection == null) {
+                        Text(OnDeviceOnly.NO_LOCAL_MODEL, style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
                     }
                 } else {
                     TextButton(onClick = onOpenSettings) { Text("Add a connection in Settings → AI.", style = MaterialTheme.typography.bodySmall) }
@@ -390,6 +411,7 @@ private fun ChatConversation(
                 }
             }
         }
+        contextCut?.takeIf { it.any }?.let { ContextCutNotice(it) }
         approval?.let { ApprovalCard(it, session::resolve) }
         error?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {

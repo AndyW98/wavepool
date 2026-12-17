@@ -324,13 +324,13 @@ It is not a view onto the library: library access is one of its settings
 - **Table** `ai_sandboxes` (`SandboxEntity`, `SandboxDao`, schema v20): `id`, `name`, `folder`,
   `createdAt`, `updatedAt`, and the settings `network` and `codeExecution` (`SandboxSwitch`:
   `OFF`/`ASK`/`ON`), `libraryAccess` (`SandboxLibraryAccess`: `NONE`/`READ_ONLY`/`READ_WRITE`) and
-  `browser` (boolean). Every setting defaults to off or none, in the entity and as SQL column defaults.
+  `browser` (boolean), and `onDeviceOnly` (boolean, schema v23, #24). Every setting defaults to off or none, in the entity and as SQL column defaults.
   `SandboxPolicy` enforces them on every tool call (see **Policy check** below), and Python's folder and
-  network requests follow the chat's sandbox (see **Workspace and Python** below). `SandboxSettings` is the four settings as one value
-  (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser`
+  network requests follow the chat's sandbox (see **Workspace and Python** below). `SandboxSettings` is the settings as one value
+  (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser/setOnDeviceOnly`
   update one column and `updatedAt`; `Sandboxes.observe(id)` follows one sandbox.
 - **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
-  is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its four controls,
+  is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its controls,
   **Rename** and (not for Default) **Delete sandbox**, which confirms with the chat count
   (`AiDao.countChatsInSandbox`) and says the chats and folder go too. **New sandbox** creates one.
 - **Switcher** `ui/ai/ChatSandboxBar.kt`: the chat's sandbox name and `sandboxSummary` under the chat
@@ -437,6 +437,22 @@ It is not a view onto the library: library access is one of its settings
     cancelled only when the AI master switch goes off; turning a sandbox's Network off applies at the next
     request. The registry (`assistantActionRegistry`) always lists the workspace tools and every enabled
     plugin; there is no global gate, so `SandboxPolicy` (`CODE`) alone decides per chat.
+- **On-device model only** (`OnDeviceOnly`, #24). A separate setting from `network` (which stays about
+  code), enforced on model requests, not tool calls. No fallback to the cloud anywhere:
+  - `ChatSession` chooses the chat's connection with `OnDeviceOnly.connectionFor`: the chat's own (or the
+    default) one if it is `ON_DEVICE`, else the default on-device one, else the oldest; none gives
+    `OnDeviceOnly.NO_LOCAL_MODEL`. `ChatSession.connection()` is the same choice for `ChatViewModel.send`
+    (image support) and the chat panel, which shows that connection and disables cloud ones in its picker.
+    After building the provider it refuses one whose `AiProvider.onDevice` is false (only
+    `LocalModelProvider` says true, so a new provider fails closed).
+  - `AiAgent.run` reads the sandbox again before every round's `provider.chat` and ends with
+    `OnDeviceOnly.CLOUD_REFUSED` if the setting is on and the provider isn't on-device.
+  - Chat speech: `ChatSpeechControls` reads `ChatSession.onDeviceOnly()` right before every
+    `AiSpeech.listen/speak/speakStream`, which refuse (`OnDeviceOnly.speechRefusal`) every backend except
+    `OFF` and `ON_DEVICE` before recording or sending anything (`ANDROID` too: Android's recogniser may
+    use its provider's servers). Context summaries (#23) are written by the on-device provider itself.
+  - UI: a switch in `SandboxesSection`, "· On-device model only" at the end of `sandboxSummary`, and
+    `OnDeviceOnlyBadge` under `ChatSandboxBar`.
 - **Policy check** (`SandboxPolicy`, #12). One pure function decides every tool call from the chat's
   `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to a set of
   `SandboxCapability` values (`SandboxPolicy.capabilitiesOf`; one for most tools, two for the copy tools of #19);
@@ -469,7 +485,7 @@ It is not a view onto the library: library access is one of its settings
     (`add`/`remove` lists; new tags are created) and `trash_library_file` (the Trash, never a hard delete).
     They take the ids `search_library` returns and look them up with `LocalLibrary.get`, so only
     `local_files` rows outside the Trash can be named; peers' files live in `remote_files` and never match.
-    They aren't plugin steps and aren't in the on-device model's `LOCAL_TOOLS`.
+    They aren't plugin steps.
 
     **Copying between a sandbox and the library** (#19, `ai/workspace/SandboxLibraryCopy.kt`, one instance in
     `AppContainer.sandboxCopy`). Both directions hold the sandbox folder's lock (`SandboxLocks`) while they touch
@@ -499,14 +515,14 @@ It is not a view onto the library: library access is one of its settings
     sandbox file's ⋮ menu (`SandboxBrowserViewModel.copyToLibrary`, into Unsorted) and **Copy to sandbox…** in
     the library selection bar's ⋮ menu (`AppViewModel.copySelectedToSandbox`, into the top of the chosen
     sandbox's folder; offered only while AI is on, since `AppViewModel.sandboxes` is empty otherwise, and only
-    for this device's files). Neither is a plugin step or in `LOCAL_TOOLS`.
+    for this device's files). Neither is a plugin step.
 
     The check is wired in one place, `AiAgent`. `ChatSession` passes a `sandbox` lambda that reads the
     chat's row and `Sandboxes.settingsForChat(sandboxId)` on every call (a deleted chat, or a sandbox
     deleted after the row was read, gets `ALL_OFF` and no folder; never Default's), so a
     change mid-chat applies to the next round and the next call. Each round, `Denied` tools are left out
-    of the request, the same filter as `provider.allowsTool` (so the on-device model's `LOCAL_TOOLS` and
-    the sandbox both apply). Each call is checked before the approval step: `Denied` returns
+    of the request, together with `provider.allowsTool` (a provider-side filter; no current provider
+    narrows the list, so cloud and on-device models get the same tools, #21). Each call is checked before the approval step: `Denied` returns
     `Not allowed in this chat's sandbox: <reason>` as the tool result; `NeedsAsk` turns an Allow tier into
     a prompt (`PendingApproval.sandboxReason`, shown on the card, which then has no "Always allow"; an
     "always" decision is treated as once). After a prompt the sandbox is read again and a now-`Denied` call
@@ -884,7 +900,96 @@ no ripple or idle motion. The canvas's content description is the mode ("Listeni
 The on-device connection type uses the normal provider, chat history and approval interfaces.
 `LocalModelProvider` passes requests through a JNI port backed by llama.cpp v1.1.0. The engine uses
 the model's Jinja template, streams parsed reply text and uses the upstream parser for tool calls.
-The connection offers only local library tools. Models without tool support receive a text prompt.
+The on-device model gets the same tools as a cloud model (#21): whatever the chat's sandbox, the approval
+tiers and the connection's **Can use tools** switch allow, including sandbox files and Python, library
+writes, copies, browser tools and plugins (not `browser_screenshot`, since it can't see images).
+`LocalModelProvider` passes them to llama.cpp as Chat Completions `tools` JSON; the model's Jinja
+template renders them in its own format and the upstream parser (and its lazy grammar) reads the calls.
+Calls to tools the request didn't offer are dropped, and `AiAgent` checks each call again. A model whose
+template has no tool support (`supports_tool_calls` false, e.g. some imported GGUFs) gets a plain text
+prompt and no tools.
+
+Tool schemas are large for a 4,096-token context, so `LocalToolSchemas.fit` estimates the `tools` JSON
+at four characters per token (Kotlin has no tokenizer for the model) and, above
+`LOCAL_TOOL_BUDGET_TOKENS` (1,024, a quarter of the context), sends every tool in compact form: the
+name, the first sentence of the description (at most 80 characters) and the parameters' names, types,
+enum values and `required` list, without parameter descriptions, limits or nested object shapes. Nothing
+is dropped: which tools are offered stays the sandbox's decision. Measured by `SandboxMatrixTest` on the
+real registry (estimates, before the template's own wrapping):
+
+| Tools offered | Count | Full | Compact |
+|---|---|---|---|
+| Library read only (`search_library`, `open_library_file`) | 2 | about 150, sent in full | — |
+| Every built-in tool a text-only model can get | 25 | about 2,300 | about 1,600 |
+| The same plus the test's 12 plugins | 37 | about 2,900 | about 2,100 |
+
+With the whole set the compact list takes about 40 % of the context. The engine reports the real prompt
+size (`AiEvent.InputUsage`), which the chat's context meter shows; check it, and how well the models
+call tools from the compact list, on a device (#22).
+
+Small models call tools less reliably, so every reply's calls go through `ToolCallAttempts` (#22)
+before the agent sees them:
+
+1. **Calls written as text.** When the template's parser found no call, a reply that is nothing but
+   calls written as JSON (`{"name": …, "arguments": …}`, an array of them, `<tool_call>` tags or a
+   code fence) is read by `TextToolCalls`. While tools are offered, `LeadingCallHoldback` holds back
+   the start of a reply that could be such a call (it begins with `{`, `[`, `<tool_call>` or
+   ```` ``` ````), so raw JSON isn't shown; prose streams as before.
+2. **Validation.** `ToolCallValidator` checks each call against the tool's full schema (not the
+   compact one the model saw): unknown tool, arguments that aren't a JSON object, a missing
+   required argument, wrong type (`string`, `integer`, `number`, `boolean`, `array`, `object`),
+   a value outside `enum`, `minItems`/`maxItems`, array items and nested objects, and unknown
+   arguments where the schema has `"additionalProperties": false`. A blank or double-encoded
+   (JSON string) argument object is unwrapped; an optional argument sent as `null` is accepted.
+   Other keywords are left to the tool, which still checks its own arguments.
+3. **Retry.** If any call is invalid, nothing runs: the request is sent again with the model's
+   reply (as text, since a template may refuse malformed `tool_calls`) and a short user-role
+   correction listing each problem, each named tool's arguments
+   (`search_library {"query": string (required), …}`) and the expected format. At most
+   `LOCAL_TOOL_RETRIES` (2) times, and not after Stop. After that the valid calls go on and the
+   invalid ones are dropped with a one-line note in the reply. Calls to tools the request didn't
+   offer are invalid too, so they are corrected rather than silently dropped.
+
+Only the first try streams. A retry's text is held and shown once at the end, only if nothing was
+shown yet or the retry answered in text instead of calling a tool. Each try reports its prompt size,
+so the context meter shows the last one. The correction wording, and whether retries help each
+model, are measured on a phone with the tool-call benchmark (see [Testing](testing.md)); no
+results are recorded yet.
+
+### Fitting chats into the local context (#23)
+
+Before each reply `LocalModelProvider` runs the request through `LocalContextBudget.fit` (pure, in
+`ai/provider/LocalContextBudget.kt`). The budget for the messages is `localMessageBudget(tools)`: the
+4,096-token context minus the 768-token reply (`LOCAL_REPLY_TOKENS`, matching `kReplyTokens` in the JNI
+code), a 128-token template margin and the (possibly compact) tools. With every built-in tool compact
+that leaves the conversation roughly 800 to 1,400 tokens; with no tools 3,200.
+
+- **Counting.** Kotlin has no tokenizer for the model and the engine has no counting port yet, so
+  `ConservativeTokenCounter` (behind the `TokenCounter` interface) over-counts: one token per 3.5 ASCII
+  characters and one per other character, plus 8 per message for the template. The engine still refuses
+  a prompt that is really too long ("The local chat context is full"). A native token count could
+  replace the estimate behind the same interface.
+- **Shortening.** The system message is capped at 40 % of the budget and any other message at 30 %; the
+  latest turn (newest user message and the tool rounds after it) is halved further until it fits.
+  `shortenText` keeps about three quarters from the start and a quarter from the end, with a
+  `[… N characters cut to fit the on-device model's context …]` marker, and never splits a surrogate pair.
+- **Turns.** Messages are grouped into turns that start at a user message, so an assistant's tool calls
+  are never separated from their results and the kept part starts with a user message (some templates
+  require it). The latest turn always stays; earlier turns stay newest first while they fit.
+- **Summaries.** Older turns go to a `TurnSummariser`. `EngineSummariser` asks the loaded model itself (no
+  tools, at most 120 words) inside the same `LocalChatModel.use`, so Stop also stops it, and a stopped
+  summary is never cached. The summary is appended to the system message after `SUMMARY_HEADER`. When a
+  summary is needed the cut leaves about a third of the room free (`REFILL_SHARE_PERCENT`), and later
+  replies first look for a cached summary of a prefix that still fits, so the summary isn't rewritten
+  every turn. `LocalSummaryCache` (an in-memory LRU of 32, keyed by a SHA-256 of the messages, held by
+  `AppContainer.localChatSummaries` and cleared by the AI switch) also lets a new summary start from the
+  longest already-summarised prefix. If summarising fails or returns nothing, the older turns are dropped
+  and the system message says how many were left out.
+- **Telling the owner.** What was cut is a `ContextCut`, sent as `AiEvent.Fitted` before the reply,
+  forwarded by `AiAgent` as `AgentEvent.ContextFitted` and held by `ChatSession.contextCut` (reset for
+  every request round). `ChatPanel` shows it with `ContextCutNotice` above the message box. Only the
+  request is fitted: the stored chat, exports and server connections still get every message in full.
+
 The CPU context is limited to 4,096 tokens and a reply to 768 tokens; each reply gets a fresh
 context and processes the whole conversation again. `LocalChatModel` keeps one model loaded between
 replies (so tool rounds and follow-ups don't reload it) and frees it 15 seconds after the chat panel

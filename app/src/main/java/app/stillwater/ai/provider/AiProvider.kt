@@ -25,6 +25,8 @@ sealed interface AiEvent {
     data class Text(val delta: String) : AiEvent
     data class InputUsage(val tokens: Long) : AiEvent
     data class ToolCalls(val calls: List<AiToolCall>) : AiEvent
+    /** The provider cut the request to fit the model's context (on-device chat, #23); sent before the reply. */
+    data class Fitted(val cut: ContextCut) : AiEvent
     data object Done : AiEvent
     /** [retryable]: a temporary problem (the provider is busy, rate-limited or unreachable) worth trying again. */
     data class Failed(val message: String, val retryable: Boolean = false) : AiEvent
@@ -34,6 +36,12 @@ sealed interface AiEvent {
 class AiProviderException(message: String) : IOException(message)
 
 interface AiProvider {
+    /**
+     * True only for a provider whose requests never leave the phone (the on-device model). An on-device-only
+     * sandbox (#24) refuses every other provider, so the default is false: a new provider fails closed.
+     */
+    val onDevice: Boolean get() = false
+
     fun allowsTool(name: String): Boolean = true
 
     /** Model ids the server offers; throws [AiProviderException]. */

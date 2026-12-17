@@ -96,6 +96,19 @@ class SandboxesSectionTest {
         awaitText("Network ask each time · Library read only · Code on · Browser off")
     }
 
+    @Test fun `on-device model only is a separate switch that leaves Network alone`() {
+        show()
+        awaitText("Default")
+        val work = runBlocking { container.sandboxes.create("Work") }
+        tap("Work")
+        awaitText(ON_DEVICE_ONLY)
+        compose.onNodeWithContentDescription(ON_DEVICE_ONLY).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) { sandbox(work.id)?.onDeviceOnly == true }
+        assertEquals(SandboxSwitch.OFF, sandbox(work.id)?.network)
+        assertEquals(false, sandbox(Sandboxes.DEFAULT_ID)?.onDeviceOnly)
+        awaitText("Network off · Library no access · Code off · Browser off · On-device model only")
+    }
+
     @Test fun `new sandboxes show all off, and one sandbox is open at a time`() {
         show()
         awaitText("Default")

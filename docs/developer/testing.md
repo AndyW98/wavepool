@@ -32,6 +32,7 @@ Run a single class or test:
 | Backup | `BackupPlanningTest`, `BackupRoundTripTest` | Naming, every restore decision, manifest compatibility, full export → fresh-library restore with real file copies, ids, tags and progress. |
 | Lock & sharing | `AppLockTest`, `SharingPrefsTest`, `SharedTextTest` | Lock timing, share-intent link extraction, background-sharing default off. |
 | AI | `AiDaoTest`, `AiKeyStoreTest`, `AiDataWiperTest`, `OpenAiCompatibleProviderTest`, `AiAgentTest`, `ChatSessionTest`, `AiSettingsViewModelTest`, `ChatViewModelTest`, `ChatExportTest` | Encrypted keys and recovery with fake key material, connection edits preserving chats, HTTP and SSE with MockWebServer, approvals, cancellation, partial replies, attachment metadata, audio request formats, context estimates and Markdown export. |
+| On-device context | `LocalContextBudgetTest`, `LocalModelProviderTest`, `ChatSessionTest`, `ContextCutNoticeTest` | Fitting chats to the local model's context (#23) with a fake token counter and summariser: untouched when it fits, summaries of older turns in the system message, cached summaries reused, drop-with-a-note fallback, long tool results shortened with a marker (start and end kept, no split surrogate pairs), the latest turn squeezed. The provider's summary request goes through a fake engine; the notice reaches the session and the chat. Real token counts and summary quality need a device. |
 | UI state | `AppViewModelTest` | Back stack; source switching; fallback when a peer is removed; invalid links; playlists and duplicates; bulk actions; shared links; grouped cross-device search (offline devices skipped). |
 
 `app/src/test/.../testing/TestLibrary.kt` is a shared fixture: an in-memory Room database, a real
@@ -96,6 +97,7 @@ These need real devices on a real network:
 - selecting and branching versions shared by two real devices, including offline ancestors;
 - the AI assistant with a real local model server, including streaming, model listing, tools and
   image attachments;
+- on-device chat models calling tools: run the tool-call benchmark above;
 - real Android Keystore key creation, restart, recovery and deletion. Robolectric tests use the
   key-store port and an in-memory Tink AEAD;
 - the compact bottom chat sheet on a phone and expanded side sheet on a tablet, including the
@@ -114,6 +116,36 @@ These need real devices on a real network:
   a spoken question and a long recording take, memory use, cancelling mid-transcription, the transcription
   notification, a job pausing while recording and resuming, and "On this device" speech to text in a
   chat and voice mode.
+
+## Tool-call benchmark (on-device models, #22)
+
+How well the on-device chat models call tools can only be measured with the real models on a phone.
+The JVM tests cover the parts around them with fake engines: `ToolCallValidatorTest`,
+`TextToolCallsTest`, `ToolCallAttemptsTest` and the scoring in `ToolCallBenchmarkTest`.
+
+`ToolCallBenchmark` sends a fixed task set (`TOOL_BENCHMARK_TASKS`: 11 requests that need one of nine
+tools, such as searching, queueing a download, renaming, writing a sandbox file or running Python, and
+2 that need none) as fresh chats through the chat's own path: the compact schemas from
+`LocalToolSchemas.fit` and the validation and retries of `ToolCallAttempts`. It offers every built-in
+tool a text-only model can get (no plugins, no `browser_screenshot`), as a sandbox that allows
+everything would. Each task counts as correct when the final calls name the expected tool and its
+arguments contain the expected text (or, for the no-tool tasks, when there's no call).
+
+Debug builds have a `ToolBenchmarkActivity` to run it. Turn on AI, set up the chat model (or copy
+the GGUFs to the app's `files/models/`), then:
+
+```sh
+adb shell am start -n app.wavepool/app.stillwater.debug.ToolBenchmarkActivity \
+    --ei repeats 3                                        # optional, default 1
+#   --es models /data/local/tmp/a.gguf,/data/local/tmp/b.gguf   # optional, default: Gemma 4 E2B and Qwen3.5 0.8B
+adb logcat -s ToolBenchmark                               # progress and the report
+```
+
+Keep the screen open: leaving it stops the run. The Markdown report has one row per model (correct,
+valid on the first try, retried, calls read from text, calls dropped after the last retry, mean
+time per task) and a row per task with the problems found. It is saved to
+`Android/data/app.wavepool/files/tool-benchmark-<time>.md`. No results have been recorded yet;
+add them to `architecture.md` (Local chat) after a device run, with the phone and the date.
 
 Before a release, check by hand:
 

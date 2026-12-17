@@ -50,28 +50,56 @@ class LocalModelProviderTest {
     private fun kotlinx.coroutines.test.TestScope.holder(engines: MutableList<FakeEngine>, make: () -> FakeEngine, memory: (File) -> Unit = {}) =
         holder(backgroundScope, engines, make, memory, StandardTestDispatcher(testScheduler))
 
-    @Test fun `local generation only offers and returns local library tools`() = runTest {
+    @Test fun `the engine gets every tool the request offers and only those calls come back`() = runTest {
         val engines = mutableListOf<FakeEngine>()
         val file = modelFile()
+        val tools = listOf(
+            AiToolSpec("search_library", "Search titles.", """{"type":"object","properties":{"query":{"type":"string"}}}"""),
+            AiToolSpec("write_sandbox_file", "Write a file.", """{"type":"object","properties":{"path":{"type":"string"}}}"""),
+            AiToolSpec("browser_open", "Open a page.", """{"type":"object","properties":{"url":{"type":"string"}}}"""),
+            AiToolSpec("plugin_tidy", "A plugin.", """{"type":"object","properties":{}}"""),
+        )
+        val requests = mutableListOf<AiRequest>()
         val model = holder(engines, {
             FakeEngine { request, emit ->
-                assertEquals(listOf("search_library"), request.tools.map { it.name })
+                // Small enough for the budget: the full schemas go through unchanged.
+                assertEquals(tools, request.tools)
+                requests += request
                 emit(AiEvent.InputUsage(12))
-                emit(AiEvent.Text("Found it."))
-                emit(AiEvent.ToolCalls(listOf(AiToolCall("1", "search_library", "{}"), AiToolCall("2", "web_search", "{}"))))
-                emit(AiEvent.ToolCalls(listOf(AiToolCall("3", "web_search", "{}"))))
+                if (requests.size == 1) {
+                    emit(AiEvent.Text("Found it."))
+                    emit(AiEvent.ToolCalls(listOf(AiToolCall("1", "write_sandbox_file", "{}"), AiToolCall("2", "web_search", "{}"))))
+                } else {
+                    emit(AiEvent.ToolCalls(listOf(AiToolCall("3", "write_sandbox_file", "{\"path\":\"a.txt\"}"))))
+                }
             }
         })
         val provider = LocalModelProvider({ "Local" }, { file }, model)
-        val events = provider.chat(AiRequest("local", emptyList(), listOf(
-            AiToolSpec("search_library", "", "{}"),
-            AiToolSpec("web_search", "", "{}"),
-        ))).toList()
+        val events = provider.chat(AiRequest("local", emptyList(), tools)).toList()
+        // A call to a tool the request didn't offer is never passed on: the model is told and tries again (#22).
         assertEquals(listOf(
-            AiEvent.InputUsage(12), AiEvent.Text("Found it."),
-            AiEvent.ToolCalls(listOf(AiToolCall("1", "search_library", "{}"))), AiEvent.Done,
+            AiEvent.InputUsage(12), AiEvent.Text("Found it."), AiEvent.InputUsage(12),
+            AiEvent.ToolCalls(listOf(AiToolCall("3", "write_sandbox_file", "{\"path\":\"a.txt\"}"))), AiEvent.Done,
         ), events)
-        assertFalse(provider.allowsTool("web_search"))
+        assertEquals(2, requests.size)
+        assertTrue(requests[1].messages.last().text.contains("there is no tool named \"web_search\""))
+        // No fixed list any more: the sandbox (in AiAgent) decides.
+        for (tool in tools) assertTrue(provider.allowsTool(tool.name))
+    }
+
+    @Test fun `a tool list too large for the context is sent in compact form`() = runTest {
+        val engines = mutableListOf<FakeEngine>()
+        val file = modelFile()
+        val long = "Does something useful with a file in this chat's sandbox folder. " + "More detail. ".repeat(40)
+        val schema = """{"type":"object","properties":{"path":{"type":"string","description":"${"x".repeat(200)}"}},"required":["path"]}"""
+        val tools = List(12) { AiToolSpec("tool_$it", long, schema) }
+        assertTrue(LocalToolSchemas.estimateTokens(tools) > LOCAL_TOOL_BUDGET_TOKENS)
+        var sent = emptyList<AiToolSpec>()
+        val model = holder(engines, { FakeEngine { request, _ -> sent = request.tools } })
+        LocalModelProvider({ "Local" }, { file }, model).chat(AiRequest("local", emptyList(), tools)).toList()
+        assertEquals(tools.map { it.name }, sent.map { it.name })
+        assertEquals(tools.map(LocalToolSchemas::compact), sent)
+        assertTrue(LocalToolSchemas.estimateTokens(sent) <= LOCAL_TOOL_BUDGET_TOKENS)
     }
 
     @Test fun `the model stays loaded between replies and is freed after the chat closes`() = runTest {
@@ -195,5 +223,48 @@ class LocalModelProviderTest {
         assertEquals(1, events.size)
         assertTrue(events.single() is AiEvent.Failed)
         assertTrue(engines.isEmpty())
+    }
+
+    @Test fun `a long chat is summarised by the model, reported, and the summary is reused`() = runTest {
+        val engines = mutableListOf<FakeEngine>()
+        val file = modelFile()
+        val requests = mutableListOf<AiRequest>()
+        val model = holder(engines, {
+            FakeEngine { request, emit ->
+                requests += request
+                if (request.messages.first().text == EngineSummariser.SUMMARY_INSTRUCTIONS) emit(AiEvent.Text("They talked about cats."))
+                else emit(AiEvent.Text("Reply"))
+            }
+        })
+        val cache = LocalSummaryCache()
+        val provider = LocalModelProvider({ "Local" }, { file }, model, summaries = cache)
+        val history = listOf(AiMessage(app.stillwater.ai.data.AiRole.SYSTEM, "Be brief.")) + List(40) { i ->
+            AiMessage(if (i % 2 == 0) app.stillwater.ai.data.AiRole.USER else app.stillwater.ai.data.AiRole.ASSISTANT, "Message $i " + "word ".repeat(80))
+        }
+        val events = provider.chat(AiRequest("local", history)).toList()
+
+        val fitted = events.filterIsInstance<AiEvent.Fitted>().single().cut
+        assertTrue(fitted.summarisedMessages > 0)
+        assertEquals(AiEvent.Done, events.last())
+        assertEquals(2, requests.size)
+        val (summaryRequest, reply) = requests
+        assertTrue(summaryRequest.tools.isEmpty())
+        assertTrue(summaryRequest.messages[1].text.contains("Owner: Message 0"))
+        assertTrue(reply.messages.first().text.startsWith("Be brief.\n\n${LocalContextBudget.SUMMARY_HEADER}\nThey talked about cats."))
+        assertEquals(history.last(), reply.messages.last())
+        assertTrue(reply.messages.sumOf { LocalContextBudget().tokens(it) } <= localMessageBudget(emptyList()))
+
+        // The next reply in the same chat finds the summary in the cache.
+        requests.clear()
+        provider.chat(AiRequest("local", history + AiMessage(app.stillwater.ai.data.AiRole.ASSISTANT, "Reply") +
+            AiMessage(app.stillwater.ai.data.AiRole.USER, "Thanks"))).toList()
+        assertEquals(1, requests.size)
+        model.releaseNow()
+    }
+
+    @Test fun `the message budget leaves room for the reply and the tools`() {
+        val tools = listOf(AiToolSpec("search_library", "Search titles.", """{"type":"object"}"""))
+        assertEquals(LOCAL_CONTEXT_TOKENS - LOCAL_REPLY_TOKENS - LOCAL_TEMPLATE_MARGIN_TOKENS, localMessageBudget(emptyList()))
+        assertTrue(localMessageBudget(tools) < localMessageBudget(emptyList()))
     }
 }

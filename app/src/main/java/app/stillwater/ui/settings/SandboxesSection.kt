@@ -37,7 +37,7 @@ import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
 /**
- * Settings → AI → Sandboxes: every sandbox with its four settings. Shown only while AI is on.
+ * Settings → AI → Sandboxes: every sandbox with its settings. Shown only while AI is on.
  * Tap a sandbox to open its settings; one is open at a time (Default at first).
  */
 @Composable
@@ -80,6 +80,7 @@ internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
                     onLibrary = { scope.launch { c.sandboxes.setLibraryAccess(sandbox.id, it) } },
                     onCode = { scope.launch { c.sandboxes.setCodeExecution(sandbox.id, it) } },
                     onBrowser = { scope.launch { c.sandboxes.setBrowser(sandbox.id, it) } },
+                    onOnDeviceOnly = { scope.launch { c.sandboxes.setOnDeviceOnly(sandbox.id, it) } },
                     onRename = { renaming = sandbox.id },
                     onActivity = { onOpenActivity(sandbox.id) },
                     onDelete = { deleting = sandbox.id }.takeIf { sandbox.id != Sandboxes.DEFAULT_ID },
@@ -136,6 +137,7 @@ private fun SandboxControls(
     onLibrary: (SandboxLibraryAccess) -> Unit,
     onCode: (SandboxSwitch) -> Unit,
     onBrowser: (Boolean) -> Unit,
+    onOnDeviceOnly: (Boolean) -> Unit,
     onRename: () -> Unit,
     onActivity: () -> Unit,
     /** Null for Default, which can't be deleted. */
@@ -158,6 +160,12 @@ private fun SandboxControls(
             "Browser", sandbox.browser,
             subtitle = "Whether the assistant can open web pages in its own browser.",
             onChange = onBrowser,
+        )
+        AiToggle(
+            ON_DEVICE_ONLY, sandbox.onDeviceOnly,
+            subtitle = "Chats here use only the model on this phone, and speech only \"On this device\". " +
+                "Nothing is sent to a cloud model; without an on-device model, chats here can't reply.",
+            onChange = onOnDeviceOnly,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onActivity) { Text("Activity") }
@@ -195,10 +203,17 @@ internal fun libraryLabel(value: SandboxLibraryAccess) = when (value) {
     SandboxLibraryAccess.READ_WRITE -> "Read and write"
 }
 
-/** One line under the sandbox's name, e.g. "Network off · Library read only · Code ask each time · Browser on". */
-internal fun sandboxSummary(sandbox: SandboxEntity): String = listOf(
+/** The name of the #24 switch, also the last part of the summary when it is on. */
+internal const val ON_DEVICE_ONLY = "On-device model only"
+
+/**
+ * One line under the sandbox's name, e.g. "Network off · Library read only · Code ask each time · Browser on", ending
+ * in "· On-device model only" when that is on.
+ */
+internal fun sandboxSummary(sandbox: SandboxEntity): String = listOfNotNull(
     "Network ${switchLabel(sandbox.network).lowercase()}",
     "Library ${libraryLabel(sandbox.libraryAccess).lowercase()}",
     "Code ${switchLabel(sandbox.codeExecution).lowercase()}",
     "Browser ${if (sandbox.browser) "on" else "off"}",
+    ON_DEVICE_ONLY.takeIf { sandbox.onDeviceOnly },
 ).joinToString(" · ")

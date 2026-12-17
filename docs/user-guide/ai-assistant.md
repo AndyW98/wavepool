@@ -180,13 +180,40 @@ shown before download. Wave Pool uses Gemma 4 E2B on phones with 8 GB RAM or mor
 and Qwen3.5 0.8B on smaller phones. **Customise models** also accepts a chat GGUF from the
 device. Models stay in Wave Pool's private storage.
 
-Local chat supports text and approved local library actions when the model supports tools.
+Local chat supports text and the same actions as a server model: whatever the chat's sandbox
+allows (library search and changes, sandbox files and Python, the browser and plugins), with the
+usual approvals. Turn off **Can use tools** on the connection to chat without them. A custom model
+whose chat template has no tool support chats without actions. The phone's model has a small
+context, so with many actions allowed Wave Pool sends it a shorter description of each; a sandbox
+with fewer actions leaves more room for the conversation. Small models call actions less reliably
+than server models: Wave Pool checks each of the model's action requests, and when one names an
+action that isn't available or leaves out or garbles what the action needs, it tells the model
+what was wrong and lets it try again (up to twice), which can make that reply take longer. A
+request that is still wrong is not run, and the reply says so. Check the approval card before
+you allow an action.
 The model is loaded with the first message, which can take a while for the larger model, and
 stays loaded while the chat is open; Wave Pool frees its memory shortly after you close the chat
 or leave the app. Use **Stop** to cancel a reply. If the phone doesn't have enough free memory,
 the chat says how much the model needs: close other apps or choose a smaller model under
-**Customise models**. Replies are limited in length, and a long conversation can fill the
-model's context: start a new chat when it does.
+**Customise models**. Replies are limited in length.
+
+The phone's model can only read a few pages of text at once, so Wave Pool fits each message to it:
+
+- Long file contents, action results (such as a page of a website or Python's output) and pasted
+  text are shortened. The start and the end stay, with a note in the middle saying how many
+  characters were cut.
+- When the conversation gets long, the model writes a short summary of the older messages and
+  reads that instead of them. Your latest message and the actions after it always go in full or
+  shortened, never summarised. If no summary can be written, the older messages are left out and
+  the model is told so.
+
+A line above the message box says when this happened, for example *To fit the on-device model,
+6 earlier messages were summarised.* Your chat history itself isn't changed: the full messages stay
+in the chat, in exports, and are sent in full if you switch the chat to a server connection.
+Writing a summary takes a little extra time on the reply that needs it; the next few replies reuse
+it. Summaries are kept in memory only and are cleared when you turn AI off. A sandbox with fewer
+actions leaves more room for the conversation. For long documents or chats, a server model with a
+bigger context gives better answers.
 
 ### Custom models from Hugging Face
 
@@ -299,7 +326,7 @@ Browser use requires an Android System WebView version that keeps separate brows
 
 ## Sandboxes
 
-Every chat belongs to a sandbox: a folder of the assistant's own on this phone, plus four settings
+Every chat belongs to a sandbox: a folder of the assistant's own on this phone, plus settings
 for what the assistant may do in that chat. Find them in **Settings → AI → Sandboxes** (shown while
 the AI assistant is on). Tap a sandbox to open its settings.
 
@@ -309,8 +336,9 @@ the AI assistant is on). Tap a sandbox to open its settings.
 | **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library: add links to the download queue, and create notes and rename, move, tag or delete files (see [Change your library](#change-your-library)). |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
 | **Browser** | Off / On | Whether the assistant can open web pages in its own browser. |
+| **On-device model only** | Off / On | Whether chats in the sandbox use only the model on this phone, so nothing in them is sent to a cloud model. See [On-device model only](#on-device-model-only). |
 
-New sandboxes start with everything off. The **Default** sandbox, which holds your existing chats, starts
+New sandboxes start with everything off (including **On-device model only**). The **Default** sandbox, which holds your existing chats, starts
 with what the assistant could already do: **Your library** set to read and write, **Browser** on, and
 **Run code** and **Network** on only if the old **Python sandbox** and **Sandbox network access**
 switches were on before you updated. Those two switches are gone: each sandbox's **Run code** and
@@ -324,6 +352,26 @@ new folder, move).
 the card says why it's asking and has no **Always allow**.
 [Approvals](#approvals) still apply on top: a setting that is on still asks first when the action's
 approval says Ask, and an action set to **Never** stays hidden.
+
+### On-device model only
+
+Turn on **On-device model only** for a sandbox whose chats should never leave the phone. In such a chat:
+
+- Replies come only from the **On this device** connection (see [Chat on this device](#chat-on-this-device)).
+  If the chat was set to a cloud connection, it uses the on-device one instead, and the connection
+  menu shows cloud connections as **Not in this sandbox**.
+- If there is no on-device connection, the chat doesn't fall back to the cloud: it says so and can't
+  send until you add one or move the chat to another sandbox.
+- Speaking to the assistant and reading replies aloud work only with **On this device** speech.
+  **OpenAI-compatible audio** and **Android speech services** (which may send audio to their
+  provider) are refused with a message saying so.
+- The top of the chat shows **On-device model only: nothing in this chat is sent to a cloud model**,
+  and the sandbox's summary ends in **On-device model only**.
+
+It's checked again right before every request, so turning it on in the middle of a reply stops the
+next cloud request. It covers the models only: **Network** and **Browser** still decide whether
+Python and the assistant's browser may reach the internet. It's off for every existing sandbox,
+including Default.
 
 ### Switch a chat's sandbox
 
