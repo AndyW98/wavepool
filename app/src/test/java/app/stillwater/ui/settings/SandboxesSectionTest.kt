@@ -29,8 +29,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/**
+ * A large window (as in NoteScreenTest and IsolatePartUiTest): in Robolectric's default 320×470dp window the
+ * open sandbox's library chips and Browser switch are laid out below the bottom edge, so clicks on them
+ * never arrive and the waits for the saved setting time out.
+ */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-mdpi")
 class SandboxesSectionTest {
     @get:Rule val compose = createComposeRule()
     private val container get() = ApplicationProvider.getApplicationContext<StillwaterApp>().container
