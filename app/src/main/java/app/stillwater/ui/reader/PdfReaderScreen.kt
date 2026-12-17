@@ -227,7 +227,7 @@ private fun Reader(
         onDispose { if (activity?.isChangingConfigurations != true) vm.close() }
     }
     val ink = remember { AndroidInkCanvas() }
-    val recordingError by container.scoreRecorder.message.collectAsStateWithLifecycle()
+    val recordingError by container.takeRecorder.message.collectAsStateWithLifecycle()
     val scoreFlow = remember(fileId, local) { if (local) container.localLibrary.video(fileId) else flowOf(null) }
     val score by scoreFlow.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
@@ -251,15 +251,15 @@ private fun Reader(
         layoutKey = "$source:$fileId",
         handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
-        recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
-        record = { if (local) StopRecordingAction(container.scoreRecorder, fileId) },
+        recordingMessage = recordingError?.text?.takeIf { local && recordingError?.fileId == fileId },
+        record = { if (local) StopRecordingAction(container.takeRecorder, fileId) },
         recordOptions = if (local) {
             { dismiss -> RecordOptionsDialog(container, fileId, score, dismiss) }
         } else null,
-        recordingIndicator = { if (local) ScoreRecordingIndicator(container.scoreRecorder, fileId) },
+        recordingIndicator = { if (local) RecordingIndicator(container.takeRecorder, fileId) },
         recordings = if (local && onOpenRecording != null) {
             { dismiss ->
-                ScoreRecordingsDialog(recordings, onDismiss = dismiss, onOpen = { id ->
+                RecordingsDialog(recordings, onDismiss = dismiss, onOpen = { id ->
                     scope.launch {
                         val card = container.sources.source(SourceId.ThisDevice)?.file(id)?.first()?.card
                         if (card != null) vm.requestLeave { onOpenRecording(card) }

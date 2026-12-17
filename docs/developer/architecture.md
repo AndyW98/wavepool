@@ -453,21 +453,21 @@ shown. The note screen reads the original into memory (at most 1 MB), including 
 viewing never stores a copy. Web pictures go through Coil only when the owner allows them.
 
 The print adapter flattens the selected branch through `PrintedPdfDocument`. It renders one
-bitmap per page and recycles it before requesting the next. `ScoreRecorder` uses the Android
+bitmap per page and recycles it before requesting the next. `TakeRecorder` uses the Android
 microphone through a `Recorder` port (see [Recording](#recording)).
 
 ### Recording
 
 `recording/` holds one microphone session per install, started from **Reader options → Record this
-score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
-`ScoreRecordingIndicator`). Nothing in it touches the database schema.
+score…** (`ui/reader/RecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
+`RecordingIndicator`). Nothing in it touches the database schema.
 
 - **Profiles and sources (#26).** `RecordingQuality` (`STANDARD`, `HIGH`, remembered by
   `RecordingPrefs`) maps through `RecordingProfiles.candidates` to AAC profiles (sample rate,
   channels, bitrate), filtered by what the chosen `InputDevice` reports. `RecordingProfiles.attempts`
   orders the configurations to try: each profile on `AudioSource.UNPROCESSED` first when
   `PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED` is `"true"`, then `MIC`, then the same on the default
-  input. `ScoreRecorder.startTake` tries them until `Recorder.start(out, config)` succeeds and
+  input. `TakeRecorder.startTake` tries them until `Recorder.start(out, config)` succeeds and
   tells the player when it fell back.
 - **Inputs.** `InputDevices` (`AndroidInputDevices`: `AudioManager.getDevices(GET_DEVICES_INPUTS)` plus an
   `AudioDeviceCallback` flow) lists built-in, USB and wired inputs. A device is remembered by `key`
@@ -493,10 +493,10 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   staging input for the normal startup ingest recovery.
 - **Background recording (Stillwater #25).** `RecordingPrefs.keepRunning` (Settings › Library & playback › Recording, default off) decides.
   When on, the Record action (foreground, from the dialog) calls `RecordingService.start`, a foreground service of type
-  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `ScoreRecorder.start(..., background = true)`. The recorder stays the
+  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `TakeRecorder.start(..., background = true)`. The recorder stays the
   process-wide owner of the take (so the reader only observes it and leaving the reader doesn't stop it); the service keeps
-  the process alive and renders `BackgroundRecordingSession` (pure state machine over `ScoreRecorder.state`/`busy`):
-  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `ScoreRecorder.stop`, and the
+  the process alive and renders `BackgroundRecordingSession` (pure state machine over `TakeRecorder.state`/`busy`):
+  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `TakeRecorder.stop`, and the
   service ends only when `busy` is false, i.e. after ingest, so crash-recovery markers are removed by `TakeIngest` as before.
   `StopRecordingAction` stops on `ON_STOP`/dispose only for non-`background` takes. If notifications are off or the start is
   refused, the take is foreground-only. The service is `START_NOT_STICKY`: if it is killed, `RecordingRecovery` picks the take
@@ -506,7 +506,7 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   space as three copies of a 90-minute take and warns below 20% battery
   while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
 - **Tests.** `LevelsTest`, `SoundCheckTest`, `RecordingProfilesTest`, `AdtsAndPreflightTest`,
-  `RecordingRecoveryTest` and `ScoreRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
+  `RecordingRecoveryTest` and `TakeRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
   `AudioFinalizer`. Real levels, USB microphones, `MediaExtractor`/`MediaMuxer` on ADTS and process death
   need a device.
 

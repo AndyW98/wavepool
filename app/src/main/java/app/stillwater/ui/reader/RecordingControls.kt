@@ -49,21 +49,21 @@ import app.stillwater.recording.Preflight
 import app.stillwater.recording.RecordingProfiles
 import app.stillwater.recording.RecordingQuality
 import app.stillwater.recording.RecordingService
-import app.stillwater.recording.ScoreRecorder
+import app.stillwater.recording.TakeRecorder
 import app.stillwater.ui.theme.Sw
-import app.stillwater.versions.ScoreRecordingEntry
+import app.stillwater.versions.RecordingEntry
 import kotlinx.coroutines.flow.Flow
 import java.util.Locale
 
 /** The Stop button while this score is recording. Starting is from Reader options → Record this score. */
 @Composable
-internal fun StopRecordingAction(recorder: ScoreRecorder, fileId: String) {
+internal fun StopRecordingAction(recorder: TakeRecorder, fileId: String) {
     val recording by recorder.state.collectAsStateWithLifecycle()
     // A take under the foreground service (Settings › Recording) outlives the screen and the reader; any other take ends with them.
     fun endsWithReader() = recorder.state.value?.background != true
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (endsWithReader()) recorder.stop(fileId) }
     DisposableEffect(recorder, fileId) { onDispose { if (endsWithReader()) recorder.stop(fileId) } }
-    if (recording?.scoreId == fileId) {
+    if (recording?.fileId == fileId) {
         IconButton(onClick = { recorder.stop(fileId) }) {
             Icon(Icons.Rounded.Stop, contentDescription = "Stop recording", tint = Sw.Danger)
         }
@@ -73,7 +73,7 @@ internal fun StopRecordingAction(recorder: ScoreRecorder, fileId: String) {
 /** Sound check and Start, opened from the Reader options menu. */
 @Composable
 internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score: LocalFile?, onDismiss: () -> Unit) {
-    val recorder = container.scoreRecorder
+    val recorder = container.takeRecorder
     val soundCheck = container.soundCheck
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -191,10 +191,10 @@ private fun InputRow(label: String, selected: Boolean, enabled: Boolean, onClick
 private enum class PendingAction { SOUND_CHECK, RECORD }
 
 @Composable
-internal fun ScoreRecordingIndicator(recorder: ScoreRecorder, fileId: String) {
+internal fun RecordingIndicator(recorder: TakeRecorder, fileId: String) {
     val recording by recorder.state.collectAsStateWithLifecycle()
     val meter by recorder.meter.collectAsStateWithLifecycle()
-    val elapsedMs = recording?.takeIf { it.scoreId == fileId }?.elapsedMs ?: return
+    val elapsedMs = recording?.takeIf { it.fileId == fileId }?.elapsedMs ?: return
     val seconds = elapsedMs / 1000
     val elapsed = remember(seconds) { String.format(Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -204,8 +204,8 @@ internal fun ScoreRecordingIndicator(recorder: ScoreRecorder, fileId: String) {
 }
 
 @Composable
-internal fun ScoreRecordingsDialog(
-    flow: Flow<List<ScoreRecordingEntry>>,
+internal fun RecordingsDialog(
+    flow: Flow<List<RecordingEntry>>,
     onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {

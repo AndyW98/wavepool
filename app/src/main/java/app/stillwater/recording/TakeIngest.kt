@@ -79,9 +79,9 @@ class TakeIngest(
             return TakeOutcome.KeptForRetry
         }
         // The score may have been deleted since a crash: then the recording still goes in, unlinked, in the library root.
-        val score = take.scoreId.takeIf { it.isNotEmpty() }?.let { library.get(it) }
+        val score = take.fileId.takeIf { it.isNotEmpty() }?.let { library.get(it) }
         val timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone).format(Instant.ofEpochMilli(take.startedAt))
-        val title = "${take.scoreTitle} — recording $timestamp" + if (recovered) " (recovered)" else ""
+        val title = "${take.fileTitle} — recording $timestamp" + if (recovered) " (recovered)" else ""
         try {
             val added = library.ingestTake(
                 id,

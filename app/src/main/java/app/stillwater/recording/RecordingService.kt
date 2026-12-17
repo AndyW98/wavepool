@@ -27,7 +27,7 @@ import kotlinx.coroutines.cancel
 /**
  * Keeps a take recording with the screen off or the app in the background (#25), as a foreground service of type
  * `microphone` with an ongoing notification (elapsed time, **Stop**; tapping opens the app). It is started only from the
- * Record button while the app is in the foreground. The recorder is the process-wide [ScoreRecorder]; this service keeps the
+ * Record button while the app is in the foreground. The recorder is the process-wide [TakeRecorder]; this service keeps the
  * process alive and shows its state through [BackgroundRecordingSession].
  */
 class RecordingService : Service() {
@@ -38,7 +38,7 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val recorder = (application as StillwaterApp).container.scoreRecorder
+        val recorder = (application as StillwaterApp).container.takeRecorder
         if (intent?.action == ACTION_STOP) {
             session?.stop() ?: stopSelf()
             return START_NOT_STICKY
@@ -124,11 +124,11 @@ class RecordingService : Service() {
          * Starts the service from the Record button. False when Android refuses (notifications off, or a background-start
          * restriction): the take then records as before and stops when the app leaves the foreground.
          */
-        fun start(context: Context, scoreTitle: String): Boolean {
+        fun start(context: Context, fileTitle: String): Boolean {
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
             return runCatching {
                 ContextCompat.startForegroundService(
-                    context, Intent(context, RecordingService::class.java).putExtra(EXTRA_TITLE, scoreTitle),
+                    context, Intent(context, RecordingService::class.java).putExtra(EXTRA_TITLE, fileTitle),
                 )
             }.isSuccess
         }

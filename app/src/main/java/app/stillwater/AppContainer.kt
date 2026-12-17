@@ -255,7 +255,7 @@ class AppContainer(context: Context) {
     val recordingPrefs = app.stillwater.recording.RecordingPrefs(appContext)
     val inputDevices: app.stillwater.recording.InputDevices = app.stillwater.recording.AndroidInputDevices(appContext)
 
-    val scoreRecorder = app.stillwater.recording.ScoreRecorder(
+    val takeRecorder = app.stillwater.recording.TakeRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
         takeStore, app.stillwater.recording.AndroidAudioFinalizer(),
         soundCheck = soundCheck,
@@ -265,7 +265,7 @@ class AppContainer(context: Context) {
     )
 
     /** True while the microphone records; part isolation steps aside meanwhile. Overridable for tests. */
-    var recordingInProgress: () -> kotlinx.coroutines.flow.Flow<Boolean> = { scoreRecorder.state.map { it != null } }
+    var recordingInProgress: () -> kotlinx.coroutines.flow.Flow<Boolean> = { takeRecorder.state.map { it != null } }
 
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =

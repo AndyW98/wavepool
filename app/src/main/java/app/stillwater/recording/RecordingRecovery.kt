@@ -13,7 +13,7 @@ class RecordingRecovery(private val store: TakeStore, private val ingest: TakeIn
             .filter { it != active?.audio }
             .map(store::unlabelled)
         for (take in takes) {
-            val what = if (take.scoreId.isEmpty()) "an unfinished recording" else "the unfinished recording of “${take.scoreTitle}”"
+            val what = if (take.fileId.isEmpty()) "an unfinished recording" else "the unfinished recording of “${take.fileTitle}”"
             notices += when (ingest.ingest(take, recovered = true)) {
                 is TakeOutcome.Added ->
                     "Recovered $what after the app closed unexpectedly. It is in your library."

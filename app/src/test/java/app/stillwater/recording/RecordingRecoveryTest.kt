@@ -115,6 +115,15 @@ class RecordingRecoveryTest {
         assertEquals(2, lib.db.localFiles().allIds().size)
     }
 
+    @Test fun `a take whose marker uses the old score keys is still recovered and linked`() = runBlocking {
+        val take = stage(frames = 10)
+        take.marker.writeText("scoreId=${score.id}\nscoreTitle=${score.title}\nstartedAt=0\n")
+
+        assertTrue(recovery().recover().single().contains("Recovered"))
+
+        assertEquals(1, lib.db.versions().linkedFrom(score.id, "recording_of").size)
+    }
+
     @Test fun `playable audio with a corrupted marker is still recovered`() = runBlocking {
         val take = stage(frames = 10)
         take.marker.writeText("startedAt=0")

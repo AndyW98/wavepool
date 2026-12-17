@@ -19,11 +19,11 @@ import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 /** [background] is true when the take runs under the microphone foreground service and so outlives the screen. */
-data class Recording(val scoreId: String, val elapsedMs: Long = 0, val title: String = "", val background: Boolean = false)
-data class RecordingMessage(val scoreId: String, val text: String)
+data class Recording(val fileId: String, val elapsedMs: Long = 0, val title: String = "", val background: Boolean = false)
+data class RecordingMessage(val fileId: String, val text: String)
 
 /** One microphone session per install. The reader owns its lifetime, and ingest can finish after it closes. */
-class ScoreRecorder(
+class TakeRecorder(
     private val recorder: Recorder,
     private val library: LocalLibrary,
     private val storage: LibraryStorage,
@@ -128,7 +128,7 @@ class ScoreRecorder(
         return null
     }
 
-    private fun notices(scoreId: String, setup: Setup) {
+    private fun notices(fileId: String, setup: Setup) {
         val text = when {
             setup.missing -> "The microphone you chose isn't connected. Recording on the phone's microphone."
             setup.wanted != null && setup.used.deviceId == null ->
@@ -138,13 +138,13 @@ class ScoreRecorder(
                     if (setup.used.profile.channels == 2) "stereo." else "mono."
             else -> null
         }
-        if (text != null) messages.value = RecordingMessage(scoreId, text)
+        if (text != null) messages.value = RecordingMessage(fileId, text)
         val key = setup.wanted?.takeIf { setup.used.deviceId != null }?.key
         deviceWatch?.cancel()
         deviceWatch = if (key != null && devices != null) scope.launch {
             devices.changes.collect { now ->
                 if (InputSelection.change(key, now) == InputChange.Lost) {
-                    messages.value = RecordingMessage(scoreId, "The microphone was disconnected. The take continues on the phone's microphone.")
+                    messages.value = RecordingMessage(fileId, "The microphone was disconnected. The take continues on the phone's microphone.")
                     deviceWatch?.cancel()
                 }
             }
@@ -159,8 +159,8 @@ class ScoreRecorder(
 
     /** Stops the microphone immediately. The returned job submits and links the finished recording. */
     @MainThread
-    fun stop(scoreId: String): Job? {
-        val session = active?.takeIf { it.score.id == scoreId } ?: return null
+    fun stop(fileId: String): Job? {
+        val session = active?.takeIf { it.score.id == fileId } ?: return null
         active = null
         finishing.update { it + 1 } // before the state clears, so `busy` never dips between recording and saving
         // A recorder that fails to finalise still leaves the raw AAC on disk, which is kept: audio is never dropped here.
@@ -176,22 +176,22 @@ class ScoreRecorder(
         recording.value = null
         if (clips != null && messages.value == null) {
             messages.value = RecordingMessage(
-                scoreId, "This take clipped: the input was too loud. Lower the volume or move back next time.",
+                fileId, "This take clipped: the input was too loud. Lower the volume or move back next time.",
             )
         }
         return scope.launch {
             try {
                 when (takeIngest.ingest(session.take, recovered = false)) {
                     is TakeOutcome.Added -> Unit
-                    TakeOutcome.Empty -> messages.value = RecordingMessage(scoreId, "Couldn't finish recording: no sound was captured")
+                    TakeOutcome.Empty -> messages.value = RecordingMessage(fileId, "Couldn't finish recording: no sound was captured")
                     TakeOutcome.KeptForRetry -> messages.value = RecordingMessage(
-                        scoreId, "The recording is saved on this phone but couldn't be added yet. Wave Pool will try again next time it opens.",
+                        fileId, "The recording is saved on this phone but couldn't be added yet. Wave Pool will try again next time it opens.",
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                messages.value = RecordingMessage(scoreId, "Couldn't add the recording to your library")
+                messages.value = RecordingMessage(fileId, "Couldn't add the recording to your library")
             } finally {
                 finishing.update { it - 1 }
             }

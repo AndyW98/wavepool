@@ -33,7 +33,7 @@ class BackgroundRecordingTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var lib: TestLibrary
     private lateinit var score: LocalFile
-    private lateinit var recorder: ScoreRecorder
+    private lateinit var recorder: TakeRecorder
     private lateinit var store: TakeStore
     private val mic = FakeMic()
     private val finalizer = AudioFinalizer { adts, out -> out.writeBytes(adts.readBytes()); true }
@@ -43,7 +43,7 @@ class BackgroundRecordingTest {
         store = TakeStore(tmp.newFolder("in-progress"))
         val id = lib.add(IngestRequest.File("file:///Etude.pdf", keepInPlace = false, folderId = lib.library.createFolder("Scores")))
         score = checkNotNull(lib.library.get(id))
-        recorder = ScoreRecorder(mic, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
+        recorder = TakeRecorder(mic, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
     }
 
     @After fun tearDown() { scope.cancel(); lib.close() }
@@ -106,7 +106,7 @@ class BackgroundRecordingTest {
         session.begin()
         session.setInterrupted(true)
         withTimeout(5_000) { while (contents.none { it.text.contains("may be silent") }) delay(10) }
-        assertEquals(score.id, recorder.state.value?.scoreId)
+        assertEquals(score.id, recorder.state.value?.fileId)
         recorder.stop(score.id)?.join()
         Unit
     }
@@ -116,7 +116,7 @@ class BackgroundRecordingTest {
         assertFalse(recorder.state.value!!.background)
         assertEquals(1, store.list().size) // the marker stays until admission, so the next launch recovers it (#30)
         mic.output!!.writeBytes(Adts.frame(100) + Adts.frame(100))
-        val fresh = ScoreRecorder(FakeMic(), lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
+        val fresh = TakeRecorder(FakeMic(), lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
         assertEquals(1, fresh.recoverUnfinished().size)
     }
 

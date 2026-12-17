@@ -77,18 +77,18 @@ interface VersionDao {
         SELECT x.id, x.title, x.partOf FROM (
             SELECT f.id AS id, f.title AS title, NULL AS partOf, f.id AS grp, f.addedAt AS addedAt, 0 AS ord
             FROM file_links l JOIN local_files f ON f.id = l.fromId
-            WHERE l.toId = :scoreId AND l.relation = 'recording_of' AND f.status = 'READY'
+            WHERE l.toId = :fileId AND l.relation = 'recording_of' AND f.status = 'READY'
             UNION ALL
             SELECT p.id, p.title, r.id, r.id, r.addedAt, 1
             FROM file_links l
             JOIN local_files r ON r.id = l.fromId
             JOIN file_links pl ON pl.toId = r.id AND pl.relation IN ('part_of', 'transcript_of')
             JOIN local_files p ON p.id = pl.fromId
-            WHERE l.toId = :scoreId AND l.relation = 'recording_of' AND r.status = 'READY' AND p.status = 'READY'
+            WHERE l.toId = :fileId AND l.relation = 'recording_of' AND r.status = 'READY' AND p.status = 'READY'
         ) x
         ORDER BY x.addedAt DESC, x.grp, x.ord, x.id
     """)
-    fun observeRecordings(scoreId: String): Flow<List<ScoreRecordingEntry>>
+    fun observeRecordings(fileId: String): Flow<List<RecordingEntry>>
 
     @Query("SELECT * FROM file_links")
     suspend fun allLinks(): List<FileLinkEntity>
@@ -98,4 +98,4 @@ interface VersionDao {
 data class VersionCount(val fileId: String, val count: Int)
 
 /** A recording of a score, or (when [partOf] is the recording's id) one isolated part or transcript of it. */
-data class ScoreRecordingEntry(val id: String, val title: String, val partOf: String? = null)
+data class RecordingEntry(val id: String, val title: String, val partOf: String? = null)
