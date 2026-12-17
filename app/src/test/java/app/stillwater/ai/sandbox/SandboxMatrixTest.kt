@@ -109,7 +109,7 @@ class SandboxMatrixTest {
             OpenLibraryFileAction { _, _ -> error("Nothing may run in this test") },
             plugins,
             BrowserActions(session, { AiTier.ALLOW }),
-            AiWorkspace({ _, _ -> error("Nothing may run in this test") }) { error("No network") },
+            AiWorkspace({ _, _ -> error("Nothing may run in this test") }, { error("No network") }),
         )
         // Every tool asks (never Never, so the tier hides nothing). With the owner always answering Deny,
         // a prompt without a sandbox reason means the sandbox allowed the call and nothing ever runs.

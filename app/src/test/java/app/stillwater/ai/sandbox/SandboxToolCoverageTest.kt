@@ -55,7 +55,7 @@ class SandboxToolCoverageTest {
                 OpenLibraryFileAction { _, _ -> emptyList() },
                 plugins,
                 BrowserActions(session, { AiTier.ALLOW }),
-                AiWorkspace({ _, _ -> PythonResult() }) { error("No network") },
+                AiWorkspace({ _, _ -> PythonResult() }, { error("No network") }),
             )
 
             val actions = registry.actions
