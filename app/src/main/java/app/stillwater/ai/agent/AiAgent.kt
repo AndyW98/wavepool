@@ -19,6 +19,7 @@ import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
 import app.stillwater.ai.sandbox.ActivityOutcome
+import app.stillwater.ai.sandbox.OnDeviceOnly
 import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxCall
 import app.stillwater.ai.sandbox.SandboxPolicy
@@ -99,6 +100,12 @@ class AiAgent(
                 else listOf(AiMessage(AiRole.SYSTEM, "${AiContext.BROWSER_NOTE}\n\n${system.text}")) + messages.drop(1)
             } else messages.toList()
 
+            // #24: the last check before anything is sent. The chat's connection was chosen for its sandbox, but the
+            // sandbox may have changed since; an on-device-only sandbox never reaches another provider.
+            if (!OnDeviceOnly.allows(sandbox().onDeviceOnly, provider)) {
+                emit(AgentEvent.Failed(OnDeviceOnly.CLOUD_REFUSED))
+                return@flow
+            }
             val text = StringBuilder()
             var calls = emptyList<AiToolCall>()
             var failure: String? = null

@@ -3,6 +3,8 @@ package app.stillwater.ai.agent
 import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiKeyException
 import app.stillwater.ai.actions.AiAction
+import app.stillwater.ai.data.AiChatEntity
+import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiDao
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
@@ -10,6 +12,7 @@ import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.ContextCut
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.sandbox.OnDeviceOnly
 import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxActivityLog
 import app.stillwater.ai.sandbox.SandboxSettings
@@ -152,12 +155,18 @@ class ChatSession(
         var completed = false
         try {
             val chat = dao.getChat(chatId) ?: return
-            val connection = chat.connectionId?.let { dao.getConnection(it) } ?: dao.getDefaultConnection()
+            val onDeviceOnly = sandboxFor(chat.sandboxId).onDeviceOnly
+            val connection = connectionFor(chat, onDeviceOnly)
             if (connection == null) {
-                _error.value = "Add a connection in Settings → AI."
+                _error.value = if (onDeviceOnly) OnDeviceOnly.NO_LOCAL_MODEL else "Add a connection in Settings → AI."
                 return
             }
             val provider = client.provider(connection) ?: return
+            // #24: never build a request for a cloud provider in an on-device-only sandbox (AiAgent checks again).
+            if (!OnDeviceOnly.allows(onDeviceOnly, provider)) {
+                _error.value = OnDeviceOnly.CLOUD_REFUSED
+                return
+            }
             if (images.isNotEmpty() && !connection.canSeeImages) {
                 _error.value = "This connection can't see images."
                 return
@@ -243,6 +252,23 @@ class ChatSession(
                 }
             }
         }
+    }
+
+    /**
+     * The connection this chat's next reply uses: its own (or the default), except that in an on-device-only
+     * sandbox (#24) only an on-device connection qualifies; null when there is none to use.
+     */
+    suspend fun connection(): AiConnectionEntity? {
+        val chat = dao.getChat(chatId) ?: return null
+        return connectionFor(chat, sandboxFor(chat.sandboxId).onDeviceOnly)
+    }
+
+    /** Whether the chat's sandbox allows only the on-device model now (#24); read before every speech request too. */
+    suspend fun onDeviceOnly(): Boolean = sandbox().onDeviceOnly
+
+    private suspend fun connectionFor(chat: AiChatEntity, onDeviceOnly: Boolean): AiConnectionEntity? {
+        val chosen = chat.connectionId?.let { dao.getConnection(it) } ?: dao.getDefaultConnection()
+        return if (onDeviceOnly) OnDeviceOnly.connectionFor(chosen, dao.connections(), onDeviceOnly = true) else chosen
     }
 
     /** Read at every check, so changing the sandbox's settings mid-chat applies to the next call; a deleted chat gets nothing. */

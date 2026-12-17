@@ -138,6 +138,8 @@ internal class LocalModelProvider(
     private val summaries: LocalSummaryCache = LocalSummaryCache(),
     private val budget: LocalContextBudget = LocalContextBudget(),
 ) : AiProvider {
+    override val onDevice: Boolean get() = true
+
     override suspend fun listModels(): List<String> = listOf(modelName())
 
     override fun chat(request: AiRequest) = channelFlow {

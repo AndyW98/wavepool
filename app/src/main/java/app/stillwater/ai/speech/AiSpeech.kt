@@ -5,6 +5,7 @@ import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiProviderException
+import app.stillwater.ai.sandbox.OnDeviceOnly
 import app.stillwater.ai.useAiKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -57,7 +58,14 @@ class AiSpeech internal constructor(
     }
 
     @android.annotation.SuppressLint("MissingPermission")
-    suspend fun listen(settings: SpeechSettings, connection: AiConnectionEntity?, onTranscribing: () -> Unit = {}): String {
+    suspend fun listen(
+        settings: SpeechSettings,
+        connection: AiConnectionEntity?,
+        /** #24: the chat's sandbox allows only on-device models, so only Whisper on this device may listen. */
+        onDeviceOnly: Boolean = false,
+        onTranscribing: () -> Unit = {},
+    ): String {
+        OnDeviceOnly.speechRefusal(onDeviceOnly, settings.input, listening = true)?.let { throw AiProviderException(it) }
         if (settings.input != SpeechBackend.OFF && !context.hasMicrophonePermission()) {
             throw AiProviderException("Allow microphone access to use speech input.")
         }
@@ -102,8 +110,10 @@ class AiSpeech internal constructor(
     }
 
     /** Reads a whole [text] aloud (Markdown is not spoken), one synthesis ahead of playback. */
-    suspend fun speak(text: String, settings: SpeechSettings, connection: AiConnectionEntity?, onPlaying: () -> Unit = {}) =
-        speakStream(flowOf(text), settings, connection, onPlaying)
+    suspend fun speak(
+        text: String, settings: SpeechSettings, connection: AiConnectionEntity?, onDeviceOnly: Boolean = false,
+        onPlaying: () -> Unit = {},
+    ) = speakStream(flowOf(text), settings, connection, onDeviceOnly, onPlaying)
 
     /**
      * Reads a reply aloud while it streams: [text] emits the whole reply so far and completes when it is done.
@@ -114,8 +124,11 @@ class AiSpeech internal constructor(
         text: Flow<String>,
         settings: SpeechSettings,
         connection: AiConnectionEntity?,
+        /** #24: the chat's sandbox allows only on-device models, so only Kokoro on this device may speak. */
+        onDeviceOnly: Boolean = false,
         onPlaying: () -> Unit = {},
     ) {
+        OnDeviceOnly.speechRefusal(onDeviceOnly, settings.output, listening = false)?.let { throw AiProviderException(it) }
         val chunks = text.speakableChunks().flowOn(Dispatchers.Default)
         when (settings.output) {
             SpeechBackend.OFF -> text.collect {}
