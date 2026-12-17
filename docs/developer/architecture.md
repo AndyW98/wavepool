@@ -303,7 +303,7 @@ cancellation, or a five-minute wait. It exchanges a received code at `/api/v1/au
 AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
 The browser round trip and each key page URL need checking on a device.
 
-Room has six `ai_*` tables for connections, chats, messages, approval tiers, site exceptions and sandboxes. The activity-scoped
+Room has seven `ai_*` tables for connections, chats, messages, approval tiers, site exceptions, sandboxes and sandbox activity. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
@@ -511,8 +511,44 @@ It is not a view onto the library: library access is one of its settings
     a prompt (`PendingApproval.sandboxReason`, shown on the card, which then has no "Always allow"; an
     "always" decision is treated as once). After a prompt the sandbox is read again and a now-`Denied` call
     is refused. Approval tiers (allow / ask / never) still apply on top.
-- **Deletion and backup.** "Delete all AI data" deletes every `ai_sandboxes` row (`AiDao.wipeAll`, after the
-  chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
+- **Activity log** (#20). `ai_sandbox_activity` (`SandboxActivityEntity`, `SandboxActivityDao`, schema v22) holds one
+  row per thing done in a sandbox: `sandboxId` (foreign key to `ai_sandboxes`, `ON DELETE CASCADE`), `at`, `actor`
+  (`ASSISTANT`/`OWNER`), `kind` (`TOOL`, `NETWORK`, `PYTHON_RUN`, `FILE`), `chatId` (not a foreign key, so the log
+  outlives a chat; null for the owner), `action` (tool id, HTTP method, `python`, or `delete`/`copy_to_library`/
+  `copy_to_sandbox`), `summary`, `outcome` (`DONE`, `REFUSED` by the sandbox, `DENIED` by the owner, `FAILED`),
+  `result`, and `durationMs`/`filesChanged` for Python runs. Indexed on `(sandboxId, at)`.
+    - **One recording point for tool calls.** `AiAgent.runAction`/`runBrowser` wrap the call and pass a
+      `SandboxActivity.ToolCall` (tool id, raw arguments, outcome, result) to the `activity` callback of
+      `AiAgent.run`: invalid or unknown → `FAILED`, sandbox `Denied` (before or after the card) → `REFUSED`,
+      Never tier or Deny on the card → `DENIED`, a thrown exception → `FAILED` (then rethrown), otherwise from the
+      result text (`Couldn't…`, "Nothing was copied." → `FAILED`). A plugin's steps go through `runAction` again,
+      so each step is its own row; the plugin row takes its last step's outcome. A cancelled call isn't logged.
+    - **Python** reports through the `SandboxCall.record` hook the agent puts in the context: `AiWorkspace` adds a
+      `NetworkRequest` per request (refused by the sandbox, denied on the card, or sent with its HTTP status or
+      error) and a `PythonRun` per run (monotonic duration, changed + deleted files; a failed run keeps only
+      the traceback's last line).
+    - **Owner actions.** `SandboxBrowserViewModel.confirmDelete`/`copyToLibrary` and
+      `AppViewModel.copySelectedToSandbox` call `SandboxActivityLog.owner`.
+    - **`SandboxActivityLog`** (`AppContainer.sandboxActivity`) resolves nothing itself: `ChatSession` records in
+      the sandbox the chat is in when the entry is made (null → Default). It records nothing while the AI master
+      switch is off, drops entries for a sandbox that no longer exists (`SandboxActivityDao.record` checks inside a
+      transaction), and never lets a database error break the action (logged and dropped; written under
+      `NonCancellable`). Each insert prunes that sandbox to its newest 1,000 rows and 90 days;
+      `StillwaterApp` also runs `pruneOld()` at start-up.
+    - **Redaction** happens once, in `SandboxActivityLog`: argument summaries show at most six keys, values cut to
+      60 characters and the line to 200; content keys (`text`, `code`, `content`, `body`, `data`, `headers`, …) keep
+      only their length; keys that look secret (`key`, `token`, `secret`, `password`, `auth`, `cookie`, …) show
+      `(hidden)`; URLs keep host and path only (no scheme, user info, query or fragment); values matching
+      bearer tokens, `key=…`, `sk-…`, `ghp_…`, `AIza…`, `xox…-`, JWTs or any 32+ character alphanumeric run become
+      `•••`. A successful result of a content tool (`read_sandbox_file`, `list_sandbox_files`, `run_python`,
+      `open_library_file`, `search_library`, `browser_*`) or any multi-line or long result is stored as
+      "Returned N characters"; other results keep a redacted first line of at most 120 characters.
+    - **UI** `ui/sandbox/SandboxActivityScreen.kt` (`Screen.SandboxActivity`, closed with the other sandbox
+      screens when AI is turned off): reached from **Activity** in each sandbox's settings and the history icon in
+      the sandbox folder header; newest first, grouped by local day, with **Clear activity** (confirmed;
+      `SandboxActivityDao.clear`).
+- **Deletion and backup.** "Delete all AI data" deletes every `ai_sandbox_activity` and `ai_sandboxes` row
+  (`AiDao.wipeAll`, after the chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
   Sandboxes are not in library backups (the exporter walks library rows) and the app sets
   `allowBackup="false"`, like the rest of the AI data.
 

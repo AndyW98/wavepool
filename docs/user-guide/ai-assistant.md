@@ -355,7 +355,8 @@ is a chip at the end of the folder chips). Tap a sandbox to see its folder:
 
 - **Folders** come first, then files with their sizes. Tap a folder to open it; **Back** goes up one
   level. The header shows where you are and how much of the sandbox's 256 MiB is used. Tap
-  **Refresh** to see files the assistant saved while the folder was open.
+  **Refresh** to see files the assistant saved while the folder was open, or **Activity** (the history
+  icon) to see the sandbox's [activity log](#sandbox-activity).
 - **Text files** (such as `.md`, `.txt`, `.csv`, `.json` or `.py`) open read-only inside Wave Pool,
   up to their first 512 KiB. Other files (PDFs, images, videos and anything else) open in another app
   through Android's **Open with** chooser: Wave Pool's own reader, player and image viewer only show
@@ -397,6 +398,27 @@ like `report (2).pdf`. A copy that would take the sandbox over its 256 MiB is re
 Trash, files still being added, and files on your other devices can't be copied into a sandbox. A
 linked file (one kept where it was, with **Copy into the library** off) is copied from where it is, as long as Wave Pool
 can still read it there.
+
+### Sandbox activity
+
+Each sandbox keeps a log of what happened in it: what the assistant read, wrote, ran and fetched there,
+and what you deleted or copied by hand. Open it with **Activity** in the sandbox's settings
+(**Settings → AI → Sandboxes**) or the history icon at the top of the sandbox's folder in the file
+manager. The newest entries are at the top, grouped by day. Each entry shows:
+
+- the time, who did it (**Assistant** or **You**) and what: a tool, a Python run (with how long it took
+  and how many files it changed), a network request from Python (its method, site and path), or your
+  delete or copy;
+- a short summary of what it was given, such as the file's path;
+- how it ended: **Done**, **Refused by sandbox** (the sandbox's settings don't allow it), **Denied by
+  you** (you said no, or set it to **Never**) or **Failed**, with a short result line.
+
+The log never keeps file contents, the text the assistant wrote, Python code, request bodies, or keys,
+tokens and passwords: long or secret-looking values are hidden, web addresses keep only the site and
+path, and a tool that returns content (reading a file, running Python, a web page) is shown as how many
+characters it returned. Each sandbox keeps its last 1,000 entries from the last 90 days. Tap the
+**Clear activity** icon to empty the log (Wave Pool asks first). Deleting a sandbox deletes its log,
+and **Delete all AI data** deletes every log. Nothing is recorded while the AI assistant is off.
 
 ## Python workspace and plugins
 
@@ -468,5 +490,5 @@ library backups and peer sharing.
 Turn off **AI assistant** to hide the chat and cancel active requests. Connections, saved keys,
 approvals and chats are kept unless you select **Also delete all AI data** in the confirmation.
 While the assistant is on, **Delete all AI data** in Settings removes the saved conversations,
-connections, keys, approvals, custom instructions, workspace files and plugins. Markdown files you've saved or shared
+connections, keys, approvals, custom instructions, sandboxes with their files and activity logs, and plugins. Markdown files you've saved or shared
 are managed by their destination apps.
