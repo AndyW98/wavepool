@@ -23,6 +23,9 @@ sealed interface SandboxActivity {
 
     /** One Python run. */
     data class PythonRun(val durationMs: Long, val filesChanged: Int, val outcome: ActivityOutcome, val result: String) : SandboxActivity
+
+    /** #27: one file the browser downloaded into the sandbox ([url] is stored as host and path only), by the owner or the assistant. */
+    data class BrowserDownload(val url: String, val byOwner: Boolean, val outcome: ActivityOutcome, val result: String) : SandboxActivity
 }
 
 /**
@@ -65,6 +68,10 @@ class SandboxActivityLog(
                 sandboxId, ActivityActor.ASSISTANT, ActivityKind.PYTHON_RUN, chatId, PYTHON, "", activity.outcome,
                 line(activity.result), activity.durationMs, activity.filesChanged,
             )
+            is SandboxActivity.BrowserDownload -> entry(
+                sandboxId, if (activity.byOwner) ActivityActor.OWNER else ActivityActor.ASSISTANT, ActivityKind.DOWNLOAD,
+                chatId, BROWSER_DOWNLOAD, hostAndPath(activity.url), activity.outcome, line(activity.result),
+            )
         }
         insert(entry)
     }
@@ -97,6 +104,8 @@ class SandboxActivityLog(
         const val KEEP_DAYS = 90
         private const val KEEP_MILLIS = KEEP_DAYS * 24L * 60 * 60 * 1000
         const val PYTHON = "python"
+        /** #27: a file the browser downloaded into the sandbox. */
+        const val BROWSER_DOWNLOAD = "browser_download"
         const val OWNER_DELETE = "delete"
         const val OWNER_COPY_TO_LIBRARY = "copy_to_library"
         const val OWNER_COPY_TO_SANDBOX = "copy_to_sandbox"

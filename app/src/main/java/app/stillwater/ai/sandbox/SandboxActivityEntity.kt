@@ -18,6 +18,8 @@ enum class ActivityKind {
     PYTHON_RUN,
     /** Something the owner did to the sandbox's files by hand (delete, copy). */
     FILE,
+    /** #27: a file the browser downloaded into the sandbox's Downloads folder (by the owner or the assistant). */
+    DOWNLOAD,
 }
 
 /** How it ended. */
@@ -49,7 +51,7 @@ data class SandboxActivityEntity(
     val kind: ActivityKind,
     /** The chat the assistant was in; null for the owner's own actions. Not a foreign key: the log outlives a chat. */
     val chatId: String?,
-    /** The tool id, the HTTP method, "python", or the owner's action ("delete", "copy_to_library", "copy_to_sandbox"). */
+    /** The tool id, the HTTP method, "python", "browser_download", or the owner's action ("delete", "copy_to_library", "copy_to_sandbox"). */
     val action: String,
     /** A short, redacted summary of the arguments (a path, a host and path, …). */
     val summary: String,
