@@ -252,7 +252,7 @@ before anything changes:
 
 When you name a folder or tag that doesn't exist yet, the assistant creates it. It finds files with
 library search, so it works only with files on this device: never files on your other devices, files
-in the Trash or sandbox files. In a **Read only** sandbox it can only search and open files; with
+in the Trash or sandbox files (it can [copy a sandbox file into the library](#copy-between-a-sandbox-and-your-library) instead). In a **Read only** sandbox it can only search and open files; with
 **No access** it can't use your library at all.
 
 On wider screens, the folders pane has a collapse button (|←) at the top of the pane; once it's
@@ -361,7 +361,8 @@ is a chip at the end of the folder chips). Tap a sandbox to see its folder:
   through Android's **Open with** chooser: Wave Pool's own reader, player and image viewer only show
   library files for now.
 - **⋮** on a file offers **Open with…** and **Share…** (the other app gets read-only access to that
-  one file) and **Delete**. On a folder it offers **Delete**, which removes the folder and everything
+  one file), **Copy to library** (see [Copy between a sandbox and your library](#copy-between-a-sandbox-and-your-library))
+  and **Delete**. On a folder it offers **Delete**, which removes the folder and everything
   in it.
 - **Delete** always asks first and can't be undone. If the assistant is working in that sandbox at the
   time, the delete waits until its current step has finished.
@@ -370,6 +371,32 @@ Sandbox files stay separate from your library: they don't appear in **All files*
 on your other devices, and the assistant's library tools don't see them. Names starting with `.` are
 kept for Wave Pool's own use and aren't shown. Turning the AI assistant off hides the Sandboxes section
 and closes any sandbox you had open; the files stay where they are.
+
+### Copy between a sandbox and your library
+
+A copy is the only way a file crosses between a sandbox and your library, and the original always
+stays where it was.
+
+- **Sandbox → library, by hand**: tap **⋮** on a sandbox file, then **Copy to library**. The copy is
+  added to **Unsorted** like any file you add, so it shows up in your library, search and on your other
+  devices. Copy folders one file at a time.
+- **Library → sandbox, by hand**: select one or more files in your library (long-press), open **⋮** in
+  the selection bar and tap **Copy to sandbox…**, then pick the sandbox. The copies go into the top of
+  that sandbox's folder. This is offered while the AI assistant is on, and only for this device's files:
+  download a file from another device first.
+- **By the assistant**: in a chat, the assistant can copy a file from the chat's sandbox into your
+  library (optionally into a folder, which it creates if needed), or copy a library file into the
+  chat's sandbox (optionally into a folder there) so Python can work on it. Both start on **Ask every
+  time**. Copying into the library needs the sandbox's **Your library** set to **Read and write**;
+  copying into the sandbox needs **Read only** or **Read and write**. Both also need **Run code** on
+  (with **Ask each time**, you're asked before each copy), because the sandbox's files follow
+  **Run code**.
+
+A copy never replaces a file: if the sandbox already has a file with that name, the copy is named
+like `report (2).pdf`. A copy that would take the sandbox over its 256 MiB is refused. Files in the
+Trash, files still being added, and files on your other devices can't be copied into a sandbox. A
+linked file (one kept where it was, with **Copy into the library** off) is copied from where it is, as long as Wave Pool
+can still read it there.
 
 ## Python workspace and plugins
 
