@@ -1,0 +1,256 @@
+package app.stillwater.ai.sandbox
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.stillwater.ai.data.AiChatEntity
+import app.stillwater.data.db.StillwaterDatabase
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SandboxesTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private lateinit var db: StillwaterDatabase
+    private lateinit var legacy: SharedPreferences
+    private lateinit var root: File
+    private lateinit var sandboxes: Sandboxes
+    private var now = 100L
+    private var ids = 0
+
+    @Before fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, StillwaterDatabase::class.java).allowMainThreadQueries().build()
+        legacy = context.getSharedPreferences("sandboxes-test-legacy", Context.MODE_PRIVATE)
+        root = File(temp.root, "sandboxes")
+        sandboxes = Sandboxes(db.sandboxes(), root, legacy, clock = { now }, newId = { "s${++ids}" })
+    }
+
+    @After fun tearDown() = db.close()
+
+    private fun chat(id: String, sandboxId: String?) =
+        AiChatEntity(id = id, title = id, connectionId = null, createdAt = 1, updatedAt = 1, sandboxId = sandboxId)
+
+    @Test fun `Default is created once, with everything off and its own folder`() = runBlocking {
+        val first = sandboxes.ensureDefault()
+        now = 200L
+        val second = sandboxes.ensureDefault()
+
+        assertEquals(first, second)
+        assertEquals(Sandboxes.DEFAULT_ID, first.id)
+        assertEquals("Default", first.name)
+        assertEquals(100L, first.createdAt)
+        assertEquals(SandboxSwitch.OFF, first.network)
+        assertEquals(SandboxLibraryAccess.NONE, first.libraryAccess)
+        assertEquals(SandboxSwitch.OFF, first.codeExecution)
+        assertFalse(first.browser)
+        assertEquals(File(root, "default"), sandboxes.defaultFolder())
+        assertTrue(File(root, "default").isDirectory)
+        assertEquals(listOf(first), db.sandboxes().observeAll().first())
+    }
+
+    @Test fun `a chat without a sandbox, or with an unknown one, belongs to Default`() = runBlocking {
+        assertEquals(Sandboxes.DEFAULT_ID, sandboxes.forChat(null).id)
+        assertEquals(Sandboxes.DEFAULT_ID, sandboxes.forChat("gone").id)
+        val work = sandboxes.create("Work")
+        assertEquals(work, sandboxes.forChat(work.id))
+    }
+
+    @Test fun `enforcement fails closed for a sandbox that no longer exists`() = runBlocking<Unit> {
+        val seeded = Sandboxes(db.sandboxes(), root, legacy, defaultSettings = { SandboxSettings.ALL_ON }, clock = { now })
+        assertEquals(SandboxSettings.ALL_ON, seeded.settingsForChat(null))
+        assertEquals(SandboxSettings.ALL_ON, seeded.settingsForChat(Sandboxes.DEFAULT_ID))
+        assertEquals(File(root, "default"), seeded.folderForChat(null))
+        val work = seeded.create("Work")
+        seeded.setCodeExecution(work.id, SandboxSwitch.ON)
+        assertEquals(SandboxSettings.ALL_OFF.copy(codeExecution = SandboxSwitch.ON), seeded.settingsForChat(work.id))
+        assertEquals(seeded.folderOf(work), seeded.folderForChat(work.id))
+
+        // A chat read just before its sandbox was deleted must not borrow Default's (here: everything on) settings or folder.
+        seeded.delete(work.id)
+        assertEquals(SandboxSettings.ALL_OFF, seeded.settingsForChat(work.id))
+        assertNull(seeded.folderForChat(work.id))
+        assertEquals(SandboxSettings.ALL_OFF, seeded.settingsForChat("never-existed"))
+        assertNull(seeded.folderForChat("never-existed"))
+    }
+
+    @Test fun `the old preferences workspace moves into Default as files, once`() = runBlocking {
+        legacy.edit().putString(
+            Sandboxes.LEGACY_KEY,
+            """{"notes.txt":"hello","script.py":"print(1)","../escape.txt":"bad"}""",
+        ).commit()
+        File(root, "default").mkdirs()
+        File(root, "default/script.py").writeText("kept")
+
+        val folder = sandboxes.defaultFolder()
+
+        assertEquals("hello", File(folder, "notes.txt").readText())
+        assertEquals("existing files are never overwritten", "kept", File(folder, "script.py").readText())
+        assertFalse(File(root, "escape.txt").exists())
+        assertNull(legacy.getString(Sandboxes.LEGACY_KEY, null))
+        assertEquals(setOf("notes.txt", "script.py"), folder.list()!!.toSet())
+    }
+
+    @Test fun `an unreadable preferences workspace is dropped`() = runBlocking {
+        legacy.edit().putString(Sandboxes.LEGACY_KEY, "not json").commit()
+        val folder = sandboxes.defaultFolder()
+        assertTrue(folder.list()!!.isEmpty())
+        assertNull(legacy.getString(Sandboxes.LEGACY_KEY, null))
+    }
+
+    @Test fun `new sandboxes start with everything off and an empty folder of their own`() = runBlocking<Unit> {
+        val work = sandboxes.create("  Work ")
+        assertEquals("s1", work.id)
+        assertEquals("Work", work.name)
+        assertEquals(SandboxEntity("s1", "Work", "s1", 100L, 100L), work)
+        assertTrue(sandboxes.folderOf(work).isDirectory)
+        assertEquals(File(root, "s1"), sandboxes.folderOf(work))
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { sandboxes.create(" ") } }
+    }
+
+    @Test fun `rename updates the name and time`() = runBlocking {
+        val work = sandboxes.create("Work")
+        now = 300L
+        sandboxes.rename(work.id, "Taxes")
+        val renamed = sandboxes.get(work.id)!!
+        assertEquals("Taxes", renamed.name)
+        assertEquals(300L, renamed.updatedAt)
+    }
+
+    @Test fun `deleting a sandbox deletes its chats and folder but Default stays`() = runBlocking {
+        sandboxes.ensureDefault()
+        val work = sandboxes.create("Work")
+        File(sandboxes.folderOf(work), "a.txt").writeText("x")
+        db.ai().createChat(chat("in-work", work.id))
+        db.ai().createChat(chat("in-default", null))
+
+        sandboxes.delete(work.id)
+
+        assertNull(sandboxes.get(work.id))
+        assertFalse(File(root, work.folder).exists())
+        assertEquals(listOf("in-default"), db.ai().observeChats().first().map { it.id })
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { sandboxes.delete(Sandboxes.DEFAULT_ID) } }
+        assertTrue(File(root, "default").isDirectory)
+    }
+
+    @Test fun `folder names are single safe path segments`() {
+        assertTrue(Sandboxes.validFolderName("default"))
+        assertTrue(Sandboxes.validFolderName("0b9c-41_ab"))
+        assertFalse(Sandboxes.validFolderName(".."))
+        assertFalse(Sandboxes.validFolderName("a/b"))
+        assertFalse(Sandboxes.validFolderName(""))
+        assertThrows(IllegalArgumentException::class.java) {
+            sandboxes.folderOf(SandboxEntity("x", "X", "../x", 0, 0))
+        }
+    }
+
+    @Test fun `wiping AI data removes the rows, folders and legacy workspace, and Default comes back empty`() = runBlocking {
+        File(sandboxes.defaultFolder(), "notes.txt").writeText("hello")
+        val work = sandboxes.create("Work")
+        db.ai().createChat(chat("in-work", work.id))
+        legacy.edit().putString(Sandboxes.LEGACY_KEY, """{"late.txt":"x"}""").commit()
+
+        db.ai().wipeAll()
+        sandboxes.deleteAllFiles()
+
+        assertTrue(db.sandboxes().all().isEmpty())
+        assertFalse(root.exists())
+        assertNull(legacy.getString(Sandboxes.LEGACY_KEY, null))
+        val folder = sandboxes.defaultFolder()
+        assertTrue(folder.list()!!.isEmpty())
+        assertEquals(listOf(Sandboxes.DEFAULT_ID), sandboxes.all().map { it.id })
+    }
+
+    @Test fun `Default takes its settings from the seed once, on creation only`() = runBlocking {
+        var seed = SandboxSettings(SandboxSwitch.ON, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true)
+        val seeded = Sandboxes(db.sandboxes(), root, legacy, defaultSettings = { seed }, clock = { now }, newId = { "s${++ids}" })
+
+        val first = seeded.ensureDefault()
+        assertEquals(seed, first.settings)
+
+        seed = SandboxSettings.ALL_OFF
+        seeded.setNetwork(Sandboxes.DEFAULT_ID, SandboxSwitch.ASK)
+        assertEquals("an existing Default keeps its own settings", SandboxSwitch.ASK, seeded.ensureDefault().network)
+        assertEquals(SandboxSwitch.ON, seeded.ensureDefault().codeExecution)
+        assertEquals("new sandboxes ignore the seed", SandboxSettings.ALL_OFF, seeded.create("Work").settings)
+    }
+
+    @Test fun `Default is seeded from the old global Python settings`() {
+        assertEquals(
+            SandboxSettings(SandboxSwitch.OFF, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.OFF, browser = true),
+            Sandboxes.seedDefault(pythonEnabled = false, pythonNetwork = false),
+        )
+        assertEquals(
+            "network without Python was never usable",
+            SandboxSwitch.OFF, Sandboxes.seedDefault(pythonEnabled = false, pythonNetwork = true).network,
+        )
+        assertEquals(
+            SandboxSettings(SandboxSwitch.OFF, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true),
+            Sandboxes.seedDefault(pythonEnabled = true, pythonNetwork = false),
+        )
+        assertEquals(
+            SandboxSettings(SandboxSwitch.ON, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true),
+            Sandboxes.seedDefault(pythonEnabled = true, pythonNetwork = true),
+        )
+    }
+
+    @Test fun `each setting is saved on its own and observed`() = runBlocking {
+        val work = sandboxes.create("Work")
+        val observed = sandboxes.observe(work.id)
+        now = 400L
+
+        sandboxes.setNetwork(work.id, SandboxSwitch.ASK)
+        assertEquals(SandboxSettings(network = SandboxSwitch.ASK), observed.first()!!.settings)
+        sandboxes.setLibraryAccess(work.id, SandboxLibraryAccess.READ_ONLY)
+        sandboxes.setCodeExecution(work.id, SandboxSwitch.ON)
+        sandboxes.setBrowser(work.id, true)
+
+        val saved = observed.first()!!
+        assertEquals(
+            SandboxSettings(SandboxSwitch.ASK, SandboxLibraryAccess.READ_ONLY, SandboxSwitch.ON, browser = true),
+            saved.settings,
+        )
+        assertEquals(400L, saved.updatedAt)
+        assertEquals("Work", saved.name)
+        assertEquals(SandboxSettings.ALL_OFF, sandboxes.ensureDefault().settings)
+
+        sandboxes.delete(work.id)
+        assertNull(observed.first())
+    }
+
+    @Test fun `a chat moves between sandboxes and chats are counted per sandbox`() = runBlocking<Unit> {
+        sandboxes.ensureDefault()
+        val work = sandboxes.create("Work")
+        db.ai().createChat(chat("a", null))
+        db.ai().createChat(chat("b", work.id))
+        assertEquals(1, db.ai().countChatsInSandbox(work.id))
+
+        db.ai().setChatSandbox("a", work.id)
+        assertEquals(work.id, db.ai().getChat("a")?.sandboxId)
+        assertEquals(2, db.ai().countChatsInSandbox(work.id))
+
+        db.ai().setChatSandbox("b", null)
+        assertNull(db.ai().getChat("b")?.sandboxId)
+        assertEquals(1, db.ai().countChatsInSandbox(work.id))
+
+        sandboxes.delete(work.id)
+        assertEquals(listOf("b"), db.ai().observeChats().first().map { it.id })
+    }
+}

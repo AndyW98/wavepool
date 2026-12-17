@@ -17,13 +17,19 @@ import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.sandbox.SandboxCall
+import app.stillwater.ai.sandbox.SandboxPolicy
+import app.stillwater.ai.sandbox.SandboxSettings
+import app.stillwater.ai.sandbox.SandboxVerdict
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import java.io.File
 
 enum class Decision { ALLOW_ONCE, ALWAYS_ALLOW, DENY }
 
@@ -52,13 +58,27 @@ class AiAgent(
         model: String,
         history: List<AiMessage>,
         toolsEnabled: Boolean,
+        /**
+         * The chat's sandbox settings, read again for every round and every call (they can change mid-chat).
+         * [SandboxPolicy] decides from them which tools are offered and whether a call may run.
+         */
+        sandbox: suspend () -> SandboxSettings,
         canSeeImages: Boolean = false,
+        /**
+         * The folder of the chat's sandbox, read again for every tool call (a chat can switch sandbox between
+         * rounds). Tools get it, with [sandbox], through the [SandboxCall] in their coroutine context.
+         */
+        sandboxFolder: suspend () -> File? = { null },
         decide: suspend (PendingApproval) -> Decision,
     ): Flow<AgentEvent> = flow {
         val messages = history.toMutableList()
         repeat(maxRounds + 1) { round ->
             val offered = if (toolsEnabled) {
-                registry.actions.filter { provider.allowsTool(it.id) && isOffered(it) && offeredByTier(it) && (it !is BrowserAction || !it.imageOutput || canSeeImages) }
+                val settings = sandbox()
+                registry.actions.filter {
+                    provider.allowsTool(it.id) && isOffered(it) && verdict(it, settings) !is SandboxVerdict.Denied &&
+                        offeredByTier(it) && (it !is BrowserAction || !it.imageOutput || canSeeImages)
+                }
             } else emptyList()
             val requestMessages = if (
                 offered.any { it is BrowserAction } && approvals.capabilityTier(BrowserCapability.BROWSE) != AiTier.NEVER
@@ -105,12 +125,12 @@ class AiAgent(
                     val output = when {
                         action == null || !toolsEnabled -> BrowserResult(INVALID)
                         !isOffered(action) || (action.imageOutput && !canSeeImages) -> BrowserResult(DENIED)
-                        else -> runBrowser(action, call.argumentsJson, decide)
+                        else -> runBrowser(action, call.argumentsJson, sandbox, decide)
                     }
                     output.image?.let(images::add)
                     PageModel.untrusted(output.text)
                 } else {
-                    runAction(registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, decide)
+                    runAction(registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, sandbox, sandboxFolder, decide)
                 }
                 AiMessage(AiRole.TOOL, result, toolCallId = call.id)
             }
@@ -124,6 +144,10 @@ class AiAgent(
         }
     }
 
+    /** The one sandbox check: a plugin's steps are looked up in the registry. */
+    private fun verdict(action: AiAction, settings: SandboxSettings): SandboxVerdict =
+        SandboxPolicy.check(settings, action) { registry[it] }
+
     /** Browser tools are hidden only when the whole capability is Never; site rules apply at call time. */
     private suspend fun offeredByTier(action: AiAction): Boolean = when (action) {
         is BrowserAction -> approvals.capabilityTier(action.capability)
@@ -133,21 +157,31 @@ class AiAgent(
     private suspend fun FlowCollector<AgentEvent>.runAction(
         action: AiAction?,
         arguments: String,
+        sandbox: suspend () -> SandboxSettings,
+        folder: suspend () -> File?,
         decide: suspend (PendingApproval) -> Decision,
     ): String {
         val objectArgs = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
         if (action == null || objectArgs == null || action is BrowserAction) return INVALID
-        when (approvals.tierFor(action, arguments)) {
+        // The sandbox comes first; the action's own approval tier applies on top of it.
+        val verdict = verdict(action, sandbox())
+        if (verdict is SandboxVerdict.Denied) return SandboxPolicy.refusal(verdict)
+        val sandboxAsk = (verdict as? SandboxVerdict.NeedsAsk)?.reason
+        val tier = approvals.tierFor(action, arguments).let { if (sandboxAsk != null && it == AiTier.ALLOW) AiTier.ASK else it }
+        when (tier) {
             AiTier.NEVER -> return DENIED
             AiTier.ALLOW -> Unit
             AiTier.ASK -> {
-                val approval = PendingApproval(action, arguments)
+                val approval = PendingApproval(action, arguments, sandboxReason = sandboxAsk)
                 emit(AgentEvent.NeedsApproval(approval))
                 when (decide(approval)) {
                     Decision.DENY -> return DENIED
                     Decision.ALLOW_ONCE -> Unit
-                    Decision.ALWAYS_ALLOW -> approvals.alwaysAllow(action.id)
+                    // A sandbox's "Ask each time" asks every time: don't turn it into a standing approval.
+                    Decision.ALWAYS_ALLOW -> if (sandboxAsk == null) approvals.alwaysAllow(action.id)
                 }
+                // The sandbox may have been changed while the card was open.
+                (verdict(action, sandbox()) as? SandboxVerdict.Denied)?.let { return SandboxPolicy.refusal(it) }
             }
         }
         currentCoroutineContext().ensureActive()
@@ -157,10 +191,17 @@ class AiAgent(
             if (action is AiActionSequence) {
                 action.steps().joinResults { id, args ->
                     val delegate = registry[id]?.takeUnless { it is AiActionSequence }
-                    if (delegate == null && id in REMOVED_ACTIONS) REMOVED_ACTIONS.getValue(id)
-                    else runAction(delegate, args, decide)
+                    if (delegate == null && id in SandboxPolicy.REMOVED) SandboxPolicy.REMOVED.getValue(id)
+                    else runAction(delegate, args, sandbox, folder, decide)
                 }
-            } else action.run(arguments)
+            } else {
+                // The tool sees the chat's sandbox (its folder, and Python's network check) through the context.
+                // A network "Ask each time" uses the same approval card; it can't become a standing approval.
+                val call = SandboxCall(folder, sandbox) { reason, request ->
+                    decide(PendingApproval(SandboxCall.NETWORK_REQUEST, request, sandboxReason = reason)) != Decision.DENY
+                }
+                withContext(call) { action.run(arguments) }
+            }
         } catch (_: IllegalArgumentException) {
             INVALID
         }
@@ -171,24 +212,31 @@ class AiAgent(
     private suspend fun FlowCollector<AgentEvent>.runBrowser(
         action: BrowserAction,
         arguments: String,
+        sandbox: suspend () -> SandboxSettings,
         decide: suspend (PendingApproval) -> Decision,
     ): BrowserResult {
+        suspend fun sandboxRefusal(): BrowserResult? =
+            (verdict(action, sandbox()) as? SandboxVerdict.Denied)?.let { BrowserResult(SandboxPolicy.refusal(it)) }
         if (runCatching { Json.parseToJsonElement(arguments) }.getOrNull() !is JsonObject) return BrowserResult(INVALID)
         fun hostNow() = approvals.hostOf(action, arguments, currentHost())
         val document = action.elementDocument().takeIf { action.capability == BrowserCapability.INTERACT }
         while (true) {
             currentCoroutineContext().ensureActive()
+            val verdict = verdict(action, sandbox())
+            if (verdict is SandboxVerdict.Denied) return BrowserResult(SandboxPolicy.refusal(verdict))
+            val sandboxAsk = (verdict as? SandboxVerdict.NeedsAsk)?.reason
             val now = currentHost()
             val host = approvals.hostOf(action, arguments, now)
                 ?: return BrowserResult(if (action.id == "browser_open") "Only http and https pages can be opened" else PageModel.NO_PAGE)
             if (approvals.capabilityTier(action.capability) == AiTier.NEVER) return BrowserResult(DENIED)
             val tier = approvals.tierFor(action, arguments, now)
+                .let { if (sandboxAsk != null && it == AiTier.ALLOW) AiTier.ASK else it }
             if (host != hostNow()) continue
             when (tier) {
                 AiTier.NEVER -> return BrowserResult("Not allowed on $host")
                 AiTier.ALLOW -> Unit
                 AiTier.ASK -> {
-                    val approval = PendingApproval(action, arguments, host, action.elementLabel(arguments)?.take(80))
+                    val approval = PendingApproval(action, arguments, host, action.elementLabel(arguments)?.take(80), sandboxAsk)
                     emit(AgentEvent.NeedsApproval(approval))
                     val decision = decide(approval)
                     if (decision == Decision.DENY) return BrowserResult(DENIED)
@@ -197,7 +245,8 @@ class AiAgent(
                     if (approvals.tierFor(action, arguments, now) == AiTier.NEVER ||
                         approvals.capabilityTier(action.capability) == AiTier.NEVER
                     ) return BrowserResult("Not allowed on $host")
-                    if (decision == Decision.ALWAYS_ALLOW) approvals.allowOnSite(action.capability, host)
+                    sandboxRefusal()?.let { return it }
+                    if (decision == Decision.ALWAYS_ALLOW && sandboxAsk == null) approvals.allowOnSite(action.capability, host)
                 }
             }
             currentCoroutineContext().ensureActive()
@@ -226,13 +275,14 @@ class AiAgent(
         for ((id, args) in this@joinResults) {
             val result = run(id, args)
             appendLine("$id: $result")
-            if (result == DENIED || result == INVALID || result.startsWith("Not allowed on ") || result in REMOVED_ACTIONS.values) break
+            if (result == DENIED || result == INVALID || result.startsWith("Not allowed on ") ||
+                result.startsWith(SandboxPolicy.REFUSAL_PREFIX) || result in SandboxPolicy.REMOVED.values
+            ) break
         }
     }.trimEnd()
 
     private companion object {
         const val INVALID = "The model sent an invalid action"
         const val DENIED = "The action was denied"
-        val REMOVED_ACTIONS = mapOf("web_search" to "web_search is no longer available; use the browser")
     }
 }

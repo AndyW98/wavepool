@@ -9,6 +9,7 @@ import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.sandbox.SandboxSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.util.UUID
 
 data class PendingApproval(
@@ -31,6 +33,8 @@ data class PendingApproval(
     val argumentsJson: String,
     val host: String? = null,
     val elementLabel: String? = null,
+    /** Set when the chat's sandbox says "Ask each time": why it asks. Such a prompt can't be made "always". */
+    val sandboxReason: String? = null,
 )
 
 @Serializable
@@ -53,8 +57,12 @@ class ChatSession(
     internal val chatId: String,
     private val dao: AiDao,
     private val agent: AiAgent,
+    /** A chat's sandbox settings by its `sandboxId` (null = Default); see [app.stillwater.ai.sandbox.Sandboxes.settingsForChat]. */
+    private val sandboxFor: suspend (String?) -> SandboxSettings,
     private val client: AiClient,
     private val scope: CoroutineScope,
+    /** A chat's sandbox folder by its `sandboxId` (null = Default); see [app.stillwater.ai.sandbox.Sandboxes.folderForChat]. */
+    private val folderFor: suspend (String?) -> File? = { null },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -172,7 +180,10 @@ class ChatSession(
                 }
                 if (!retrying) add(AiMessage(AiRole.USER, text, images))
             }
-            agent.run(provider, connection.model, history, connection.canUseTools, connection.canSeeImages, ::ask).collect { event ->
+            agent.run(
+                provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
+                sandboxFolder = ::sandboxFolder, decide = ::ask,
+            ).collect { event ->
                 val current = checkNotNull(draft)
                 when (event) {
                     is AgentEvent.Text -> {
@@ -216,6 +227,18 @@ class ChatSession(
                 }
             }
         }
+    }
+
+    /** Read at every check, so changing the sandbox's settings mid-chat applies to the next call; a deleted chat gets nothing. */
+    private suspend fun sandbox(): SandboxSettings {
+        val chat = dao.getChat(chatId) ?: return SandboxSettings.ALL_OFF
+        return sandboxFor(chat.sandboxId)
+    }
+
+    /** Resolved for every tool call, like [sandbox]: the chat may have switched sandbox since the last one. */
+    private suspend fun sandboxFolder(): File? {
+        val chat = dao.getChat(chatId) ?: return null
+        return folderFor(chat.sandboxId)
     }
 
     private suspend fun ask(approval: PendingApproval): Decision {

@@ -15,6 +15,9 @@ import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.sandbox.SandboxSettings
+import app.stillwater.ai.sandbox.Sandboxes
+import app.stillwater.ai.sandbox.settings
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +32,9 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -42,6 +47,8 @@ class ChatViewModelTest {
     private lateinit var settings: AiSettings
     private lateinit var client: AiClient
     private lateinit var vm: ChatViewModel
+    private lateinit var sandboxes: Sandboxes
+    @get:Rule val temp = TemporaryFolder()
     private val connection = AiConnectionEntity("local", "Local", AiProviderType.OPENAI_COMPATIBLE,
         "http://localhost/v1", "model", null, isDefault = true, createdAt = 1)
     private val letFinish = CompletableDeferred<Unit>()
@@ -76,7 +83,13 @@ class ChatViewModelTest {
             dao.createChat(AiChatEntity("chat", "Chat", connection.id, 1, 1, "Chat instruction"))
         }
         settings.setCustomInstructions("Global instruction")
-        vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        sandboxes = Sandboxes(
+            db.sandboxes(), java.io.File(temp.root, "sandboxes"),
+            context.getSharedPreferences("chat-vm-test-legacy", android.content.Context.MODE_PRIVATE),
+        )
+        vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)), { SandboxSettings.ALL_ON },
+            sandboxes = sandboxes,
             collectionTitle = { id -> mapOf("notes" to "Trip notes", "score" to "Practice score")[id] },
         ) { "File metadata" }
     }
@@ -260,4 +273,66 @@ class ChatViewModelTest {
         assertEquals(listOf("chat"), vm.chats.first().map { it.id })
     }
 
+    @Test fun `switching a chat's sandbox saves it and new chats start in the last one picked`() = runBlocking<Unit> {
+        val dao = db.ai()
+        val work = sandboxes.create("Work")
+        assertNull("new chats start in Default", vm.sandboxForNewChat())
+
+        withTimeout(5000) { vm.setSandbox("chat", work.id).join() }
+        assertEquals(work.id, dao.getChat("chat")?.sandboxId)
+        assertEquals(work.id, settings.lastSandboxId)
+
+        withTimeout(5000) { vm.newChat().join() }
+        val created = checkNotNull(vm.selected.value).chatId
+        assertEquals(work.id, dao.getChat(created)?.sandboxId)
+
+        withTimeout(5000) { vm.setSandbox("chat", Sandboxes.DEFAULT_ID).join() }
+        assertNull("Default is stored as null", dao.getChat("chat")?.sandboxId)
+        assertNull(settings.lastSandboxId)
+    }
+
+    @Test fun `an unknown or deleted sandbox is never assigned and new chats fall back to Default`() = runBlocking<Unit> {
+        val dao = db.ai()
+        withTimeout(5000) { vm.setSandbox("chat", "missing").join() }
+        assertNull(dao.getChat("chat")?.sandboxId)
+
+        val work = sandboxes.create("Work")
+        withTimeout(5000) { vm.setSandbox("chat", work.id).join() }
+        sandboxes.delete(work.id)
+        assertNull("the chat went with its sandbox", dao.getChat("chat"))
+        assertNull(vm.sandboxForNewChat())
+    }
+
+    @Test fun `a new sandbox from the chat starts with everything off and takes the chat`() = runBlocking<Unit> {
+        withTimeout(5000) { vm.createSandbox("chat", "  Taxes ").join() }
+        val id = checkNotNull(db.ai().getChat("chat")?.sandboxId)
+        val taxes = checkNotNull(sandboxes.get(id))
+        assertEquals("Taxes", taxes.name)
+        assertEquals(SandboxSettings.ALL_OFF, taxes.settings)
+        assertEquals(setOf("Default", "Taxes"), sandboxes.all().map { it.name }.toSet())
+        assertEquals(id, settings.lastSandboxId)
+    }
+
+    @Test fun `the sandbox can't change while the chat is replying`() = runBlocking<Unit> {
+        val work = sandboxes.create("Work")
+        val session = vm.sessionFor("chat")
+        val job = vm.send(session, "Hello")
+        withTimeout(5000) { session.messages.first { it.lastOrNull()?.content == "First " } }
+        withTimeout(5000) { vm.setSandbox("chat", work.id).join() }
+        assertNull(db.ai().getChat("chat")?.sandboxId)
+        letFinish.complete(Unit)
+        withTimeout(5000) { job.join() }
+        withTimeout(5000) { vm.setSandbox("chat", work.id).join() }
+        assertEquals(work.id, db.ai().getChat("chat")?.sandboxId)
+    }
+
+    @Test fun `history rows and the bar fall back to Default`() {
+        val default = app.stillwater.ai.sandbox.SandboxEntity(Sandboxes.DEFAULT_ID, "Default", "default", 1, 1)
+        val work = app.stillwater.ai.sandbox.SandboxEntity("w", "Work", "w", 2, 2)
+        val chat = AiChatEntity("c", "C", null, 1, 1)
+        assertEquals(default, chatSandbox(chat, listOf(default, work)))
+        assertEquals(work, chatSandbox(chat.copy(sandboxId = "w"), listOf(default, work)))
+        assertEquals(default, chatSandbox(chat.copy(sandboxId = "gone"), listOf(default, work)))
+        assertNull(chatSandbox(chat, emptyList()))
+    }
 }

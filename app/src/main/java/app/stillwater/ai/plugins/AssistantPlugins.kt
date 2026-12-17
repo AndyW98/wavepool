@@ -85,9 +85,8 @@ internal class AssistantPlugins(context: Context) {
         }
     }
 
-    fun enabledActions(sandboxEnabled: Boolean): List<AiAction> = plugins.value
-        .filter { it.enabled && (sandboxEnabled || it.permissions.none { permission -> permission in sandboxActions }) }
-        .map(::PluginAction)
+    /** Every enabled plugin. Whether a chat is offered one is up to its sandbox: each step goes through `SandboxPolicy`. */
+    fun enabledActions(): List<AiAction> = plugins.value.filter { it.enabled }.map(::PluginAction)
 
     private class PluginAction(private val plugin: AssistantPlugin) : AiActionSequence {
         override val id = plugin.id

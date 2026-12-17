@@ -12,6 +12,7 @@ import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiDao
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
+import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.source.SourceId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -35,12 +36,17 @@ internal class ChatViewModel(
     private val settings: AiSettings,
     private val client: AiClient,
     private val agent: AiAgent,
+    /** A chat's sandbox settings by its `sandboxId` (null = Default). */
+    private val sandboxFor: suspend (String?) -> app.stillwater.ai.sandbox.SandboxSettings,
+    private val sandboxes: Sandboxes,
     private val collectionTitle: suspend (String) -> String? = { null },
     private val describeTarget: suspend (ChatTarget?) -> String,
 ) : ViewModel() {
     val chats = dao.observeChats()
     fun searchChats(query: String) = if (query.isBlank()) chats else dao.searchChats(query.trim())
     val connections = dao.observeConnections()
+    /** Every sandbox, for the switcher at the top of a chat. */
+    val sandboxList = sandboxes.observe()
     val instructions = settings.customInstructions
     private val sessions = mutableMapOf<String, ChatSession>()
     private val _selected = MutableStateFlow<ChatSession?>(null)
@@ -50,7 +56,7 @@ internal class ChatViewModel(
     private var preparation: Job? = null
 
     fun sessionFor(id: String): ChatSession = sessions.getOrPut(id) {
-        ChatSession(id, dao, agent, client, viewModelScope).also { session ->
+        ChatSession(id, dao, agent, sandboxFor, client, viewModelScope, sandboxes::folderForChat).also { session ->
             viewModelScope.launch { session.restore() }
         }
     }
@@ -69,10 +75,45 @@ internal class ChatViewModel(
     fun newChat() = viewModelScope.launch {
         client.request {
             val now = System.currentTimeMillis()
-            val chat = AiChatEntity(UUID.randomUUID().toString(), "New chat", dao.getDefaultConnection()?.id, now, now)
+            val chat = AiChatEntity(
+                UUID.randomUUID().toString(), "New chat", dao.getDefaultConnection()?.id, now, now,
+                sandboxId = sandboxForNewChat(),
+            )
             dao.createChat(chat)
             select(chat.id)
         }
+    }
+
+    /** Creates the Default sandbox if missing, so the switcher always has it to show. */
+    suspend fun prepareSandboxes() { sandboxes.ensureDefault() }
+
+    /** Where a new chat goes: the last sandbox picked in the assistant if it still exists, otherwise Default (null). */
+    internal suspend fun sandboxForNewChat(): String? =
+        settings.lastSandboxId?.let { sandboxes.get(it) }?.id?.takeUnless { it == Sandboxes.DEFAULT_ID }
+
+    /**
+     * Moves a chat to another sandbox. The agent reads the chat's sandbox on every round, so the move limits
+     * (or allows) what the assistant may do from the next message on. Not while the chat is replying.
+     * New chats then start in this sandbox.
+     */
+    fun setSandbox(chatId: String, sandboxId: String) = viewModelScope.launch {
+        client.request { moveToSandbox(chatId, sandboxId) }
+    }
+
+    /** Creates a sandbox (everything off) and moves the chat into it. */
+    fun createSandbox(chatId: String, name: String) = viewModelScope.launch {
+        if (name.isBlank() || isBusy(chatId)) return@launch
+        client.request { moveToSandbox(chatId, sandboxes.create(name).id) }
+    }
+
+    private fun isBusy(chatId: String) = _preparing.value == chatId || sessions[chatId]?.busy?.value == true
+
+    private suspend fun moveToSandbox(chatId: String, sandboxId: String) {
+        if (isBusy(chatId)) return
+        val target = if (sandboxId == Sandboxes.DEFAULT_ID) sandboxes.ensureDefault() else sandboxes.get(sandboxId) ?: return
+        val stored = target.id.takeUnless { it == Sandboxes.DEFAULT_ID }
+        dao.setChatSandbox(chatId, stored)
+        settings.setLastSandboxId(stored)
     }
 
     fun rename(chatId: String, title: String) = viewModelScope.launch {

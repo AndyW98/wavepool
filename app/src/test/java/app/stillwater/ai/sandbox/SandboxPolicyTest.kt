@@ -1,0 +1,174 @@
+package app.stillwater.ai.sandbox
+
+import app.stillwater.ai.actions.AiAction
+import app.stillwater.ai.actions.AiActionSequence
+import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserCapability
+import app.stillwater.ai.sandbox.SandboxCapability.BROWSER
+import app.stillwater.ai.sandbox.SandboxCapability.CODE
+import app.stillwater.ai.sandbox.SandboxCapability.LIBRARY_READ
+import app.stillwater.ai.sandbox.SandboxCapability.LIBRARY_WRITE
+import app.stillwater.ai.sandbox.SandboxCapability.NETWORK
+import app.stillwater.ai.sandbox.SandboxCapability.NONE
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SandboxPolicyTest {
+    private val allowed = SandboxVerdict.Allowed
+    private fun denied(reason: String) = SandboxVerdict.Denied(reason)
+
+    private class Tool(override val id: String) : AiAction {
+        override val description = id
+        override val parametersJsonSchema = """{"type":"object"}"""
+        override val readOnly = true
+        override suspend fun run(argumentsJson: String) = id
+    }
+
+    private class Browser(override val capability: BrowserCapability) : BrowserAction {
+        override val id = "browser_${capability.name.lowercase()}"
+        override val description = id
+        override val parametersJsonSchema = """{"type":"object"}"""
+        override val readOnly = capability == BrowserCapability.BROWSE
+        override fun hostFor(argumentsJson: String, currentHost: String?) = currentHost
+        override suspend fun run(argumentsJson: String) = id
+    }
+
+    private class Plugin(vararg val ids: String) : AiActionSequence {
+        override val id = "plugin_test"
+        override val description = id
+        override val parametersJsonSchema = """{"type":"object"}"""
+        override val readOnly = false
+        override fun steps() = ids.map { it to "{}" }
+        override suspend fun run(argumentsJson: String) = error("Plugins delegate")
+    }
+
+    private val tools = (SandboxPolicy.BUILT_IN.keys.map(::Tool) + Plugin("search_library")).associateBy { it.id }
+    private fun check(settings: SandboxSettings, action: AiAction) = SandboxPolicy.check(settings, action) { tools[it] }
+
+    @Test fun `library read needs read only or read and write`() {
+        val reason = "this sandbox has no access to your library"
+        assertEquals(denied(reason), SandboxPolicy.check(SandboxSettings(libraryAccess = SandboxLibraryAccess.NONE), LIBRARY_READ))
+        assertEquals(allowed, SandboxPolicy.check(SandboxSettings(libraryAccess = SandboxLibraryAccess.READ_ONLY), LIBRARY_READ))
+        assertEquals(allowed, SandboxPolicy.check(SandboxSettings(libraryAccess = SandboxLibraryAccess.READ_WRITE), LIBRARY_READ))
+    }
+
+    @Test fun `library write needs read and write`() {
+        assertEquals(
+            denied("this sandbox has no access to your library"),
+            SandboxPolicy.check(SandboxSettings(libraryAccess = SandboxLibraryAccess.NONE), LIBRARY_WRITE),
+        )
+        assertEquals(
+            denied("this sandbox can only read your library"),
+            SandboxPolicy.check(SandboxSettings(libraryAccess = SandboxLibraryAccess.READ_ONLY), LIBRARY_WRITE),
+        )
+        assertEquals(allowed, SandboxPolicy.check(SandboxSettings(libraryAccess = SandboxLibraryAccess.READ_WRITE), LIBRARY_WRITE))
+    }
+
+    @Test fun `code follows the run code switch`() {
+        assertEquals(denied("running code is off in this sandbox"), SandboxPolicy.check(SandboxSettings(codeExecution = SandboxSwitch.OFF), CODE))
+        assertEquals(
+            SandboxVerdict.NeedsAsk("this sandbox asks before running code"),
+            SandboxPolicy.check(SandboxSettings(codeExecution = SandboxSwitch.ASK), CODE),
+        )
+        assertEquals(allowed, SandboxPolicy.check(SandboxSettings(codeExecution = SandboxSwitch.ON), CODE))
+    }
+
+    @Test fun `network follows the network switch`() {
+        assertEquals(denied("network access is off in this sandbox"), SandboxPolicy.network(SandboxSettings(network = SandboxSwitch.OFF)))
+        assertEquals(
+            SandboxVerdict.NeedsAsk("this sandbox asks before using the network"),
+            SandboxPolicy.network(SandboxSettings(network = SandboxSwitch.ASK)),
+        )
+        assertEquals(allowed, SandboxPolicy.check(SandboxSettings(network = SandboxSwitch.ON), NETWORK))
+    }
+
+    @Test fun `the browser follows the browser switch`() {
+        assertEquals(denied("the browser is off in this sandbox"), SandboxPolicy.check(SandboxSettings(browser = false), BROWSER))
+        assertEquals(allowed, SandboxPolicy.check(SandboxSettings(browser = true), BROWSER))
+        for (capability in BrowserCapability.entries) {
+            assertEquals(BROWSER, SandboxPolicy.capabilityOf(Browser(capability)))
+            assertEquals(allowed, check(SandboxSettings(browser = true), Browser(capability)))
+            assertTrue(check(SandboxSettings.ALL_ON.copy(browser = false), Browser(capability)) is SandboxVerdict.Denied)
+        }
+    }
+
+    @Test fun `each setting governs only its own capability`() {
+        // With one setting off and the rest on, only that setting's tools are denied.
+        val cases = mapOf(
+            SandboxSettings.ALL_ON.copy(libraryAccess = SandboxLibraryAccess.NONE) to setOf(LIBRARY_READ, LIBRARY_WRITE),
+            SandboxSettings.ALL_ON.copy(libraryAccess = SandboxLibraryAccess.READ_ONLY) to setOf(LIBRARY_WRITE),
+            SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.OFF) to setOf(CODE),
+            SandboxSettings.ALL_ON.copy(network = SandboxSwitch.OFF) to setOf(NETWORK),
+            SandboxSettings.ALL_ON.copy(browser = false) to setOf(BROWSER),
+            SandboxSettings.ALL_ON to emptySet(),
+            SandboxSettings.ALL_OFF to setOf(LIBRARY_READ, LIBRARY_WRITE, CODE, NETWORK, BROWSER),
+        )
+        for ((settings, expected) in cases) {
+            val deniedCapabilities = SandboxCapability.entries.filter { SandboxPolicy.check(settings, it) is SandboxVerdict.Denied }.toSet()
+            assertEquals(settings.toString(), expected, deniedCapabilities)
+        }
+    }
+
+    @Test fun `create_plugin touches nothing a sandbox controls`() {
+        assertEquals(NONE, SandboxPolicy.capabilityOf(Tool("create_plugin")))
+        assertEquals(allowed, check(SandboxSettings.ALL_OFF, Tool("create_plugin")))
+    }
+
+    @Test fun `built-in tools map to the documented capabilities`() {
+        assertEquals(
+            mapOf(
+                "search_library" to LIBRARY_READ, "open_library_file" to LIBRARY_READ, "queue_download" to LIBRARY_WRITE,
+                "list_sandbox_files" to CODE, "read_sandbox_file" to CODE, "write_sandbox_file" to CODE, "run_python" to CODE,
+                "create_plugin" to NONE,
+            ),
+            SandboxPolicy.BUILT_IN,
+        )
+    }
+
+    @Test fun `an unknown tool is denied even with everything on`() {
+        assertNull(SandboxPolicy.capabilityOf(Tool("delete_everything")))
+        assertEquals(
+            denied("delete_everything isn't a tool this sandbox knows"),
+            check(SandboxSettings.ALL_ON, Tool("delete_everything")),
+        )
+    }
+
+    @Test fun `a plugin is denied when any step is denied`() {
+        val settings = SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.OFF)
+        assertEquals(
+            denied("plugin_test step run_python: running code is off in this sandbox"),
+            check(settings, Plugin("search_library", "run_python")),
+        )
+        assertEquals(allowed, check(settings, Plugin("search_library")))
+    }
+
+    @Test fun `a plugin whose steps ask is offered and its steps ask when they run`() {
+        val settings = SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.ASK)
+        assertEquals(allowed, check(settings, Plugin("search_library", "run_python")))
+        assertTrue(check(settings, Tool("run_python")) is SandboxVerdict.NeedsAsk)
+    }
+
+    @Test fun `a plugin with a missing, removed or nested step is denied`() {
+        assertEquals(
+            denied("plugin_test step web_search: web_search is no longer available; use the browser"),
+            check(SandboxSettings.ALL_ON, Plugin("web_search")),
+        )
+        assertEquals(
+            denied("plugin_test step mystery: mystery isn't an available tool"),
+            check(SandboxSettings.ALL_ON, Plugin("mystery")),
+        )
+        assertEquals(
+            denied("plugin_test step plugin_test: a plugin can't run another plugin"),
+            check(SandboxSettings.ALL_ON, Plugin("plugin_test")),
+        )
+    }
+
+    @Test fun `a refusal carries the reason`() {
+        assertEquals(
+            "Not allowed in this chat's sandbox: the browser is off in this sandbox",
+            SandboxPolicy.refusal(denied("the browser is off in this sandbox")),
+        )
+    }
+}

@@ -6,15 +6,13 @@ import android.net.Uri
 import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
 import app.stillwater.ai.AiSettings
-import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.OpenLibraryFileAction
-import app.stillwater.ai.actions.QueueDownloadAction
 import app.stillwater.ai.plugins.AssistantPlugins
 import app.stillwater.ai.workspace.AiWorkspace
+import app.stillwater.ai.workspace.SandboxHttp
 import app.stillwater.ai.workspace.WebViewPythonRunner
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import app.stillwater.ai.actions.SearchLibraryAction
 import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
 import app.stillwater.ai.browser.AndroidWebProfiles
@@ -92,17 +90,28 @@ class AppContainer(context: Context) {
     val aiClient = AiClient(aiSettings, http, aiKeyStore, ::localChatProvider)
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
-    internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext, aiSettings))
+    /** Assistant sandboxes: rows in `ai_sandboxes`, folders under `filesDir/sandboxes/`. */
+    val sandboxes = app.stillwater.ai.sandbox.Sandboxes(
+        dao = db.sandboxes(),
+        root = File(appContext.filesDir, "sandboxes"),
+        legacyWorkspace = appContext.getSharedPreferences("assistant_workspace", Context.MODE_PRIVATE),
+        defaultSettings = {
+            app.stillwater.ai.sandbox.Sandboxes.seedDefault(
+                pythonEnabled = aiSettings.legacyPythonSandbox, pythonNetwork = aiSettings.legacySandboxNetwork,
+            )
+        },
+    )
+    internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request)
     internal val assistantPlugins = AssistantPlugins(appContext)
     val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { deleteLocalAiData() }
 
     /** The on-device part of "Delete all AI data" (the wiper deletes the database rows and keys). */
     internal fun deleteLocalAiData() {
         aiExportDirectory.deleteRecursively()
-        aiWorkspace.clear()
+        sandboxes.deleteAllFiles()
         assistantPlugins.clear()
-        aiSettings.setSandboxNetworkEnabled(false)
-        aiSettings.setSandboxEnabled(false)
+        aiSettings.forgetLegacySandboxSwitches()
+        aiSettings.setLastSandboxId(null)
         partIsolation.cancelAll()
         transcription.cancelAll()
         modelStore.deleteAll()
@@ -312,13 +321,9 @@ class AppContainer(context: Context) {
     }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
-    val aiActions = AiActionRegistry(
-        listOf(SearchLibraryAction(localLibrary), aiOpenFiles, QueueDownloadAction(localLibrary), assistantPlugins.proposalAction) +
-            browserActions.actions,
-    ) {
-        val sandbox = aiSettings.sandboxEnabled.value
-        aiWorkspace.actions.takeIf { sandbox }.orEmpty() + assistantPlugins.enabledActions(sandbox)
-    }
+    val aiActions = app.stillwater.ai.agent.assistantActionRegistry(
+        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace,
+    )
     val aiAgent = AiAgent(
         aiActions, aiApprovals,
         currentHost = { browserSession.active.value?.currentHost() },

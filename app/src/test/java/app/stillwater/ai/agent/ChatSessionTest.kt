@@ -15,6 +15,7 @@ import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -73,7 +74,7 @@ class ChatSessionTest {
             }
         }
         val client = AiClient(settings) { provider }
-        val session = ChatSession("chat", db.ai(), agent, client, this)
+        val session = ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this)
         session.send("hello")
         withTimeout(5000) { began.await() }
         settings.setEnabled(false)
@@ -101,8 +102,8 @@ class ChatSessionTest {
             }
         }
         val client = AiClient(settings) { provider }
-        ChatSession("chat", db.ai(), agent, client, this).send("first")
-        ChatSession("second", db.ai(), agent, client, this).send("second")
+        ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this).send("first")
+        ChatSession("second", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this).send("second")
         withTimeout(5000) { repeat(2) { began.receive() } }
         val keys = object : AiKeyStore {
             override fun encrypt(plain: String, connectionId: String): ByteArray = error("Unused")
@@ -116,7 +117,7 @@ class ChatSessionTest {
     @Test fun `restoring a partial response marks it stopped and drops pending approvals`() = runBlocking {
         db.ai().insertMessage(AiMessageEntity("draft", "chat", AiRole.ASSISTANT, "Partial", ChatSession.STREAMING, 2))
         val client = AiClient(settings) { error("Restoring must not build a provider") }
-        val session = ChatSession("chat", db.ai(), agent, client, this)
+        val session = ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this)
         session.restore()
         assertEquals("Partial\n\n(Stopped)", db.ai().observeMessages("chat").first().single().content)
         assertNull(session.pendingApproval.value)

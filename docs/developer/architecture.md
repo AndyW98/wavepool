@@ -288,16 +288,122 @@ cancellation, or a five-minute wait. It exchanges a received code at `/api/v1/au
 AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
 The browser round trip and each key page URL need checking on a device.
 
-Room has five `ai_*` tables for connections, chats, messages, approval tiers and site exceptions. The activity-scoped
+Room has six `ai_*` tables for connections, chats, messages, approval tiers, site exceptions and sandboxes. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
 
-`AiAgent` offers actions from the registry according to their approval tiers. An action defaults to
+`AiAgent` offers actions from the registry that the chat's sandbox allows (see **Policy check** under
+Sandboxes) according to their approval tiers. An action defaults to
 Allow when read-only and Ask otherwise. The agent checks the tier before executing, returns
 results to the model, and limits each user turn to eight tool rounds. The first action searches
 the local library index. Chat context uses source metadata, with an optional JPEG from the
 reader's open `PdfPages` document. The stored image attachment is represented by its page number.
+
+### Sandboxes (`ai/sandbox`)
+
+A sandbox is a named folder of the assistant's own plus the capability settings for chats in it.
+It is not a view onto the library: library access is one of its settings
+([#28](https://github.com/AndyW98/wave-pool/issues/28) assumption).
+
+- **Table** `ai_sandboxes` (`SandboxEntity`, `SandboxDao`, schema v20): `id`, `name`, `folder`,
+  `createdAt`, `updatedAt`, and the settings `network` and `codeExecution` (`SandboxSwitch`:
+  `OFF`/`ASK`/`ON`), `libraryAccess` (`SandboxLibraryAccess`: `NONE`/`READ_ONLY`/`READ_WRITE`) and
+  `browser` (boolean). Every setting defaults to off or none, in the entity and as SQL column defaults.
+  `SandboxPolicy` enforces them on every tool call (see **Policy check** below), and Python's folder and
+  network requests follow the chat's sandbox (see **Workspace and Python** below). `SandboxSettings` is the four settings as one value
+  (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser`
+  update one column and `updatedAt`; `Sandboxes.observe(id)` follows one sandbox.
+- **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
+  is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its four controls,
+  **Rename** and (not for Default) **Delete sandbox**, which confirms with the chat count
+  (`AiDao.countChatsInSandbox`) and says the chats and folder go too. **New sandbox** creates one.
+- **Switcher** `ui/ai/ChatSandboxBar.kt`: the chat's sandbox name and `sandboxSummary` under the chat
+  header, with a menu to pick another sandbox, create one (**New sandbox…**, which also moves the chat) or
+  open the settings. Switching an existing chat is allowed: `ChatViewModel.setSandbox` writes
+  `AiDao.setChatSandbox` (Default stored as null) and is refused while that chat is preparing or replying;
+  `AiAgent` reads the chat's sandbox each round, so the change applies from the next message. The last
+  sandbox picked is kept in `AiSettings.lastSandboxId` (cleared by "Delete all AI data") and new chats start
+  there if it still exists, otherwise in Default. Branches copy their chat's sandbox.
+- **Folders** live in `filesDir/sandboxes/<folder>/` (app-private, not the library). `folder` is one path
+  segment matching `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`; `Sandboxes.folderOf` refuses anything else. New
+  sandboxes use their UUID id as the folder name. The database is the source of truth; folders follow it.
+- **Chats** have a nullable `ai_chats.sandboxId`. Null means the Default sandbox, so chats from before
+  v20 need no data migration. The foreign key cascades: deleting a sandbox deletes its chats.
+- **Default** (id and folder `default`) always exists. `Sandboxes.ensureDefault()` inserts it on first use
+  (fresh install, upgrade, or after "Delete all AI data") rather than in the migration or a Room callback,
+  so there is one code path. The first call also moves the pre-sandbox workspace (a JSON map in the
+  `assistant_workspace` preferences) into Default's folder as real files, never overwriting a file
+  that exists, and then removes the preference. Default can't be deleted.
+- **Default's settings are seeded once**, when `ensureDefault` inserts the row, from the
+  `defaultSettings` lambda (`AppContainer` passes `Sandboxes.seedDefault` over the old global switches'
+  stored values, `AiSettings.legacyPythonSandbox`/`legacySandboxNetwork`: the `sandbox` and `sandbox_network`
+  booleans in the `ai` preferences), so enforcing per-sandbox settings doesn't take
+  away what the assistant could do before: code execution `ON` if the Python sandbox was on (`ON`, not
+  `ASK`, because each run already has its own approval), network `ON` if sandbox network access was also
+  on, library `READ_WRITE` (search and open were always offered, and so was `queue_download`, which writes
+  to the library and keeps its Ask approval), browser on (always offered while AI is on, where WebView
+  supports it). With the stored values absent (new installs, and after "Delete all AI data", which
+  removes them with `forgetLegacySandboxSwitches` before Default is recreated) Default is: network off,
+  library read and write, code off, browser on. An existing Default row is never re-seeded. Every other new
+  sandbox starts all off. The global switches themselves were removed in #14 (no setters, no UI): only
+  these stored values are read, and only for this seed.
+- **Workspace and Python** (#14). `AiAgent` runs every non-plugin tool inside `withContext(SandboxCall(...))`
+  (`ai/sandbox/SandboxCall.kt`): a coroutine context element with the chat's sandbox `folder` and `settings`
+  lambdas and an `ask` hook onto the chat's approval card. `ChatSession` resolves the folder from the chat's
+  `sandboxId` (`Sandboxes.folderForChat(id)`) on every call, like the settings, so a chat that switches
+  sandbox between rounds moves with it; nothing is cached. `AiWorkspace` (`list/read/write_sandbox_file`,
+  `run_python`) reads the folder from that context once per call (a call with no `SandboxCall` is refused)
+  and keeps its old limits: at most 16 UTF-8 files with flat names, 16 KiB each, 64 KiB in total. Other
+  entries in the folder (hidden files, subfolders) are ignored and never deleted. Files are written through
+  a temp file and renamed. `run_python` gives the runner (`PythonRunner.run(input, network)`) only that
+  folder's files and saves the returned files back there.
+
+    Python's network is a `PythonNetwork` built per run: `offered` is false when `SandboxPolicy.network`
+    is `Denied` (the page then refuses every request itself), and each request goes through
+    `SandboxCall.networkRefusal` before `SandboxHttp` sends it: `Denied` → refused with the policy's reason,
+    `NeedsAsk` → the agent's `decide` with a `PendingApproval` whose action is the display-only
+    `SandboxCall.NETWORK_REQUEST`, arguments `{"method","url"}` and `sandboxReason` (no "Always allow"; the
+    sandbox is read again after the card), `Allowed` → sent. No `NeedsApproval` event is emitted for these
+    prompts, because the request comes from the runner's main-thread context, outside the flow's own.
+    `WebViewPythonRunner` and `control.js` pause their time limits while a request is pending. The runner is
+    cancelled only when the AI master switch goes off; turning a sandbox's Network off applies at the next
+    request. The registry (`assistantActionRegistry`) always lists the workspace tools and every enabled
+    plugin; there is no global gate, so `SandboxPolicy` (`CODE`) alone decides per chat.
+- **Policy check** (`SandboxPolicy`, #12). One pure function decides every tool call from the chat's
+  `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to one
+  `SandboxCapability`; a tool with no mapping is denied (fail closed), so a new tool must be added to
+  `SandboxPolicy.BUILT_IN` (or be a `BrowserAction`) before it can be offered.
+
+    | Capability | Tools | Allowed when |
+    | --- | --- | --- |
+    | `LIBRARY_READ` | `search_library`, `open_library_file` | library Read only or Read and write |
+    | `LIBRARY_WRITE` | `queue_download` | library Read and write |
+    | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
+    | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
+    | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
+    | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
+
+    The workspace file tools follow **Run code** because the workspace is the code sandbox's folder.
+    A plugin (`AiActionSequence`) is denied when any step is (an unknown, removed or nested-plugin step
+    included) and otherwise allowed; each step is checked again as it runs, which is where a step's Ask
+    prompts. `assistantActionRegistry` (`ai/agent/AssistantTools.kt`) builds the real tool list, and
+    `SandboxToolCoverageTest` fails if any tool in it has no capability.
+
+    The check is wired in one place, `AiAgent`. `ChatSession` passes a `sandbox` lambda that reads the
+    chat's row and `Sandboxes.settingsForChat(sandboxId)` on every call (a deleted chat, or a sandbox
+    deleted after the row was read, gets `ALL_OFF` and no folder; never Default's), so a
+    change mid-chat applies to the next round and the next call. Each round, `Denied` tools are left out
+    of the request, the same filter as `provider.allowsTool` (so the on-device model's `LOCAL_TOOLS` and
+    the sandbox both apply). Each call is checked before the approval step: `Denied` returns
+    `Not allowed in this chat's sandbox: <reason>` as the tool result; `NeedsAsk` turns an Allow tier into
+    a prompt (`PendingApproval.sandboxReason`, shown on the card, which then has no "Always allow"; an
+    "always" decision is treated as once). After a prompt the sandbox is read again and a now-`Denied` call
+    is refused. Approval tiers (allow / ask / never) still apply on top.
+- **Deletion and backup.** "Delete all AI data" deletes every `ai_sandboxes` row (`AiDao.wipeAll`, after the
+  chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
+  Sandboxes are not in library backups (the exporter walks library rows) and the app sets
+  `allowBackup="false"`, like the rest of the AI data.
 
 ## Isolate a part (on-device separation)
 

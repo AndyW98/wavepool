@@ -170,7 +170,10 @@ private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit) {
                 }
                 SettingsPage.Ai -> {
                     AiSection()
-                    if (assistantEnabled) PluginsSection()
+                    if (assistantEnabled) {
+                        SandboxesSection()
+                        PluginsSection()
+                    }
                 }
                 SettingsPage.Backup -> BackupSection()
                 SettingsPage.About -> {

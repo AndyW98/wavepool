@@ -2,6 +2,20 @@
 
 let worker;
 let timer;
+// Time left on the run's limit. The timer is paused while a network request is pending, because the app
+// may be waiting for the owner to allow it ("Ask each time").
+let remaining = 0;
+let started = 0;
+
+function startTimer() {
+    started = Date.now();
+    timer = setTimeout(() => complete({ error: "Python execution timed out." }), remaining);
+}
+
+function pauseTimer() {
+    clearTimeout(timer);
+    remaining = Math.max(0, remaining - (Date.now() - started));
+}
 window.stillwaterMessage = null;
 
 function complete(result) {
@@ -14,6 +28,7 @@ function complete(result) {
 window.stillwaterHttpResult = function (response) {
     if (window.stillwaterMessage?.request === undefined || !worker) return;
     window.stillwaterMessage = null;
+    startTimer();
     worker.postMessage({ httpResult: JSON.stringify(response) });
 };
 
@@ -25,6 +40,7 @@ window.stillwaterRun = function (input, networkEnabled) {
     worker.onmessage = ({ data }) => {
         if (typeof data?.request === "string") {
             if (window.stillwaterMessage?.request !== undefined) return;
+            pauseTimer();
             window.stillwaterMessage = { request: data.request };
             if (!networkEnabled) window.stillwaterHttpResult({ error: "Sandbox network access is off." });
             else if (data.request.length > 64 * 1024) window.stillwaterHttpResult({ error: "The HTTP request exceeded 64 KiB." });
@@ -49,6 +65,7 @@ window.stillwaterRun = function (input, networkEnabled) {
         complete({ output, files });
     };
     worker.onerror = () => complete({ error: "Couldn't start the Python runtime." });
-    timer = setTimeout(() => complete({ error: "Python execution timed out." }), 18000);
+    remaining = 18000;
+    startTimer();
     worker.postMessage({ ...input, networkEnabled });
 };
