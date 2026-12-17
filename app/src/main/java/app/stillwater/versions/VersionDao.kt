@@ -72,12 +72,12 @@ interface VersionDao {
     @Query("SELECT fromId FROM file_links WHERE toId = :toId AND relation = :relation")
     suspend fun linkedFrom(toId: String, relation: String): List<String>
 
-    /** A file's READY recordings (newest first), each followed by its READY isolated parts and transcripts. */
+    /** A file's READY recordings not in the Trash (newest first), each followed by its READY isolated parts and transcripts. */
     @Query("""
         SELECT x.id, x.title, x.partOf FROM (
             SELECT f.id AS id, f.title AS title, NULL AS partOf, f.id AS grp, f.addedAt AS addedAt, 0 AS ord
             FROM file_links l JOIN local_files f ON f.id = l.fromId
-            WHERE l.toId = :fileId AND l.relation = 'recording_of' AND f.status = 'READY'
+            WHERE l.toId = :fileId AND l.relation = 'recording_of' AND f.status = 'READY' AND f.trashedAt IS NULL
             UNION ALL
             SELECT p.id, p.title, r.id, r.id, r.addedAt, 1
             FROM file_links l
@@ -85,6 +85,7 @@ interface VersionDao {
             JOIN file_links pl ON pl.toId = r.id AND pl.relation IN ('part_of', 'transcript_of')
             JOIN local_files p ON p.id = pl.fromId
             WHERE l.toId = :fileId AND l.relation = 'recording_of' AND r.status = 'READY' AND p.status = 'READY'
+              AND r.trashedAt IS NULL AND p.trashedAt IS NULL
         ) x
         ORDER BY x.addedAt DESC, x.grp, x.ord, x.id
     """)

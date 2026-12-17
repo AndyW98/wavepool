@@ -25,7 +25,7 @@ class BackupExporter(
 ) {
     /** Total size of the files an export with files would copy. */
     suspend fun filesSize(): Long = db.localFiles().all().map { it.file }
-        .filter { it.status == IngestStatus.READY && it.storageMode == StorageMode.MANAGED }
+        .filter { it.trashedAt == null && it.status == IngestStatus.READY && it.storageMode == StorageMode.MANAGED }
         .sumOf { v -> v.location?.let { runCatching { storage.resolve(it).length() }.getOrDefault(0) } ?: 0 } +
         db.versions().allVersions().sumOf { storage.resolve(it.payloadPath).length() }
 
@@ -36,7 +36,8 @@ class BackupExporter(
     ): ExportResult = withContext(Dispatchers.IO) {
         val folders = db.folders().all()
         val folderNames = folders.associate { it.id to it.name }
-        val rows = db.localFiles().all()
+        // The Trash isn't backed up (#18): a restored backup shouldn't bring back files the owner threw away.
+        val rows = db.localFiles().all().filter { it.file.trashedAt == null }
         val tagLinks = db.tags().allLinks().groupBy({ it.fileId }, { it.tagId })
         val allVersions = db.versions().allVersions().groupBy { it.fileId }
         val taken = mutableSetOf<String>()

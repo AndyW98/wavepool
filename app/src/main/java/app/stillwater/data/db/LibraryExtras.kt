@@ -32,7 +32,8 @@ data class TagWithCount(val id: Long, val name: String, val videoCount: Int)
 interface TagDao {
     @Query(
         """SELECT t.id, t.name, COUNT(ft.fileId) AS videoCount FROM tags t
-           LEFT JOIN file_tags ft ON ft.tagId = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE""",
+           LEFT JOIN file_tags ft ON ft.tagId = t.id
+           AND ft.fileId IN (SELECT id FROM local_files WHERE trashedAt IS NULL) GROUP BY t.id ORDER BY t.name COLLATE NOCASE""",
     )
     fun observeWithCounts(): Flow<List<TagWithCount>>
 

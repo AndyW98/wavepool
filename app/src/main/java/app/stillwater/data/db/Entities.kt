@@ -65,6 +65,12 @@ data class LocalFileEntity(
     @ColumnInfo(defaultValue = "VIDEO") val kind: FileKind = FileKind.VIDEO,
     /** What the file is for (#65); null until the person says. */
     val role: app.stillwater.core.model.ContentRole? = null,
+    /**
+     * When the file was moved to the Trash (#18), or null when it isn't there. A trashed row keeps its bytes but is
+     * hidden from lists, search, counts and peers until it's restored, deleted forever, or purged after
+     * `LocalLibrary.TRASH_DAYS`.
+     */
+    val trashedAt: Long? = null,
 )
 
 /** Video-only facts about a [LocalFileEntity]. */
