@@ -133,6 +133,11 @@ Before a release, check by hand:
   sandbox and verify its profile is gone (Browser details in debug mode, or no sign-in when a new
   sandbox is made). Check browser data stays separate from the Python sandbox. Repeat browser and chat
   switching on a phone.
+- Network and the browser (#26): with a sandbox's **Network** off, check that the **Browser** tab and
+  **Open browser** refuse with the reason, and that switching Network off while its page is open
+  ends the session. With **Ask each time**, check that the first visit to each site asks once per
+  session, that a link to a new site stays put until approved, and that **Always allow on this
+  site** stops the question in later sessions of that sandbox only.
 
 Verified on device only: the Android Keystore master key behind the AI key store (`TinkAiKeyStore`).
 Robolectric has no Keystore, so tests exercise the same class through an in-memory Tink keyset.

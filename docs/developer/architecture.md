@@ -467,7 +467,7 @@ It is not a view onto the library: library access is one of its settings
     | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `delete_sandbox_file`, `make_sandbox_folder`, `move_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
     | `LIBRARY_WRITE` + `CODE` | `copy_sandbox_file_to_library` | library Read and write, and Run code On (Ask → `NeedsAsk`) |
     | `LIBRARY_READ` + `CODE` | `copy_library_file_to_sandbox` | library Read only or Read and write, and Run code On (Ask → `NeedsAsk`) |
-    | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
+    | `BROWSER` + `NETWORK` | every `browser_*` (`BrowserAction`, `SandboxPolicy.BROWSER_NEEDS`) | Browser on, and Network On (Ask → `NeedsAsk`, asked once per new host in a browser session: see **Browser and Network (#26)**) |
     | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
     | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
 
@@ -646,6 +646,26 @@ foreign key (Default's row is created lazily), so `SandboxDao.delete` deletes th
 transaction. Capability tiers (`ai_approvals`) stay global. A parent Never rule overrides subdomain allowances. Main-frame cross-host
 navigation is gated during assistant control. Form POSTs require Take over, so the owner can
 submit them directly. Download links use the separately approved `queue_download` action.
+
+**Browser and Network (#26).** Every `BrowserAction` needs `BROWSER` and `NETWORK`, so with Network Off the
+`browser_*` tools aren't offered and a forced call gets the policy's refusal. The owner can't open the browser
+for such a sandbox either: `SandboxPolicy.ownerBrowserRefusal(name, settings)` is shown in a snackbar from the
+**Browser** tab (`AppShell.openBrowser`) and under the disabled **Open browser** item of the assistant's options
+menu. `AppContainer.followBrowserNetwork()` (started in `StillwaterApp.startBackgroundWork`) watches the
+sandboxes and calls `BrowserSession.enforceNetwork`, which ends the running page when its sandbox's Network is
+now Off.
+
+With Network "Ask each time" the agent asks once per host and session, not per call: `AiAgent.attemptBrowser`
+asks (reason `AiAgent.BROWSER_NETWORK_ASK`, `PendingApproval.canAlwaysAllow = true`) unless the host is in
+`BrowserSession.networkApproved(sandbox, host)` (hosts the owner allowed in this session, kept per profile and
+dropped when that sandbox's session ends or another sandbox's session starts) or the sandbox has a Browse
+site exception of Allow (`AiApprovals.siteAllowsBrowse`). Allow once and Always allow record the host with
+`approveNetwork`; Always allow also writes the site exception (Browse, plus the action's own capability). The
+page's own navigation (links, redirects, back/forward) goes through `BrowserActions.gate`, which reads the
+sandbox's Network again from the `BrowserCall` (`BrowserCall.network`): Off is Never, Ask is Ask (the model is
+told to request the host with `browser_open`) for a host neither approved in the session nor always allowed,
+On is the Browse tier as before. Owner navigation after Take over isn't gated, as before. A host the owner
+visited and then handed back still asks before the assistant's first call on it.
 
 Browser tool responses label page content as untrusted. The transcript stores tool text and a
 screenshot marker. Image bytes stay in the live model request.
