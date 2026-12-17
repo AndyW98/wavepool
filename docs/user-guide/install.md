@@ -80,3 +80,17 @@ The first launch takes a few extra seconds in the background while the link down
   background.
 
 Next: [Tour of the app](tour.md).
+
+## Check for updates in Wave Pool
+
+Open **Settings → About → Check for updates** to see a newer compatible release, its notes, and its
+download size. Production releases are selected by default. Turn on **Include prereleases** if you
+want to see preview builds.
+
+Tap **Download update** to fetch the APK from GitHub. Tap the progress button to cancel. Wave Pool
+checks the downloaded file before making **Install update** available. Android shows its own
+installation confirmation. If Android asks you to allow installs from Wave Pool, change the setting,
+return to About, and tap **Install update** again.
+
+If you installed Wave Pool from a store or on a managed device, use that installation source for
+updates. Checking is manual, so offline use and startup work without a GitHub connection.

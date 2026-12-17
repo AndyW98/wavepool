@@ -6,8 +6,8 @@ import android.graphics.Bitmap
  * Least-recently-used cache of rendered PDF pages, keyed by page, render width and version. Keeps at most
  * [maxPages] bitmaps and recycles the ones it evicts, except a page still on screen ([pin]ned):
  * that one is recycled when its last [unpin] comes, so a drawn bitmap is never recycled under it.
- * Main thread only. Assumes a single holder: one reader owns the cache and its bitmaps are
- * never handed elsewhere, which is what makes [clear] safe to recycle everything.
+ * Main thread only. Each reader visit has its own cache. A closing visit retains only pinned
+ * bitmaps, until their display leases release them.
  */
 class PageCache(private val maxPages: Int = 3) {
     /** [version] is the version id whose ink the page shows (null: the original), less the unsaved [erased] strokes. */
@@ -17,8 +17,10 @@ class PageCache(private val maxPages: Int = 3) {
     /** Evicted while pinned: recycled on the last unpin. */
     private val retired = HashMap<Key, Bitmap>()
     private val pins = HashMap<Key, Int>()
+    private var closed = false
 
     operator fun get(key: Key): Bitmap? {
+        if (closed) return null
         entries[key]?.let { return it }
         // Still on screen after eviction: take it back rather than render it again.
         return retired.remove(key)?.also { put(key, it) }
@@ -43,10 +45,11 @@ class PageCache(private val maxPages: Int = 3) {
         retired.remove(key)?.recycle()
     }
 
-    /** Recycles everything, pinned or not (the reader is closing). */
-    fun clear() {
-        (entries.values + retired.values).forEach { it.recycle() }
-        entries.clear(); retired.clear(); pins.clear()
+    /** Recycles unused bitmaps. A displayed page lives until its final lease is closed. */
+    fun close() {
+        closed = true
+        entries.forEach { (key, bitmap) -> discard(key, bitmap) }
+        entries.clear()
     }
 
     private fun discard(key: Key, bitmap: Bitmap) {

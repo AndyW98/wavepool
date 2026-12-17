@@ -1,7 +1,5 @@
 package app.stillwater.recording
 
-import java.io.File
-
 /**
  * On launch, finds takes the previous run never finished (the app was killed, crashed or lost power mid-take) and
  * rescues them into the library, linked to their score, then says what it did. Nothing is dropped silently: a take
@@ -13,9 +11,7 @@ class RecordingRecovery(private val store: TakeStore, private val ingest: TakeIn
         val notices = mutableListOf<String>()
         val takes = store.list().filter { it.id != active?.id } + store.orphanAudio()
             .filter { it != active?.audio }
-            .map { file ->
-                PendingTake(file.nameWithoutExtension, file, File(file.parentFile, file.nameWithoutExtension + ".take"), "", "Recording", null, file.lastModified())
-            }
+            .map(store::unlabelled)
         for (take in takes) {
             val what = if (take.scoreId.isEmpty()) "an unfinished recording" else "the unfinished recording of “${take.scoreTitle}”"
             notices += when (ingest.ingest(take, recovered = true)) {

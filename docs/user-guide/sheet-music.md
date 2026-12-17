@@ -77,9 +77,29 @@ Recording starts from a menu, so there is no record button in the way while you 
    first if storage or battery is too low for a 90-minute take. A red timer and the level meter
    show while recording. If the sound clips (peaks at full scale), a red warning stays on screen
    until you tap it, and is repeated once after the take if you never saw it.
-6. Tap **Stop recording**, leave the reader, or put the app in the background to finish.
+6. Tap **Stop recording** to finish. By default a take also ends when you leave the reader, the screen
+   turns off or the app goes to the background. To keep recording instead, turn on
+   **Settings → Library & playback → Recording → Keep recording with the screen off** (off until you choose it;
+   see below).
 7. Open **Reader options → Recordings of this score** to play it. Wave Pool stores the AAC audio
    in the score's folder as `<score title> — recording <yyyy-MM-dd HH:mm>`.
+
+### Keep recording with the screen off
+
+With **Keep recording with the screen off** on, a take continues when the screen turns off, the phone
+locks, you open another app or you leave the reader. The Record dialog says so, and Android shows an
+ongoing notification with the score's name, the elapsed time and **Stop**. Tap the notification to
+return to the app. **Stop** in the notification or in the reader finishes the take exactly as before:
+it is added to your library and linked to the score. Nothing records until you tap **Start recording**.
+
+- On Android 13 and later Wave Pool asks to show notifications when you start. If you refuse, or
+  notifications are switched off, that take records the ordinary way and stops when the app leaves the screen.
+- If a call or another app takes the microphone, the take is not stopped, but it can be silent while the
+  other app uses the microphone; the notification says so.
+- If Android ends the app anyway (very low memory, battery management), the take is saved as it
+  goes and is recovered the next time you open Wave Pool.
+- Holding the phone with the screen off is the long-take case; long takes can still be limited by your
+  phone's battery settings. Allow Wave Pool to run unrestricted if a take is cut short.
 
 In Concert Mode nothing about recording appears on screen.
 
@@ -87,7 +107,8 @@ In Concert Mode nothing about recording appears on screen.
 
 A take is saved as it is recorded, so a crash, a force-close or a flat battery should not lose it.
 The next time Wave Pool opens, it adds the unfinished take to your library, linked to its score
-and titled `… (recovered)`, and shows a message. If nothing had been saved, it tells you that
+and titled `… (recovered)`, and shows a message. If the score link was damaged, look for the
+recovered take in the library. If nothing had been saved, Wave Pool tells you that
 instead. The last fraction of a second before the interruption may be missing. If a take can't be
 added yet (for example the phone is out of space), it stays on the phone and Wave Pool tries
 again at the next start.

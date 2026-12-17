@@ -65,6 +65,12 @@ class SettingsPagesTest {
         assertPage("TROUBLESHOOTING", "Open-source licences ›", absent = listOf("BACKUP & RESTORE"))
     }
 
+    @Test fun `About offers manual updates while AI is off`() {
+        container.aiSettings.setEnabled(false)
+        show(WindowWidthSizeClass.Expanded, page = SettingsPage.About)
+        assertPage("Check for updates", "Include prereleases", "GitHub release notes", absent = listOf("Download update"))
+    }
+
     @Test fun `the AI page is only the switch while AI is off, and adds the rest when on`() {
         container.aiSettings.setEnabled(false)
         show(WindowWidthSizeClass.Compact, page = SettingsPage.Ai)

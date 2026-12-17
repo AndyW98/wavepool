@@ -65,6 +65,11 @@ layout; `FitLayout` scales the layer down to fit the screen. Turns come from `pa
 (per page, `ReaderLayoutPrefs`, SharedPreferences `reader_layout`) are device preferences, not database
 state. Two-up only applies when the screen is wider than tall (`effectiveMode`).
 
+The PDF reader opens a fresh document and bitmap cache when the same PDF is reopened (Stillwater #89).
+An in-progress render finishes before its document closes. A page's display lease keeps its
+bitmap alive through disposal, and the next visit uses its own cache. **Retry page** repeats a
+failed page render at the same reading position.
+
 Read aloud for PDFs (#66): `PdfDoc.pageText(index)` returns the embedded text layer (no OCR) through
 `PdfRenderer.Page.getTextContents()`, Android 15 / API 35+ only (null below that, "" for a scan).
 `PdfSpeechText` tidies it (hyphens, whitespace, page numbers, repeated headers), and `PdfReadAloud`
@@ -480,11 +485,23 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   `MediaMuxer`, no re-encode) in the normal recording staging area, ingests it with the `recording_of`
   link, and only then removes the take's files. `RecordingRecovery` runs from
   `StillwaterApp.startBackgroundWork`: every marker (and any `.aac` without one) goes through the same
-  `TakeIngest`; empty or unreadable takes are removed, takes that can't be finished are kept for the next
-  launch, and each outcome is a message (a toast).
-- **Limits.** If the process dies between the library accepting the take and the files being removed, the
-  next launch adds it again (a duplicate, never a loss). A stream with only a torn frame is reported as
-  empty. `Preflight` estimates free space as three copies of a 90-minute take and warns below 20% battery
+  `TakeIngest`. A missing or corrupt marker can still yield an unlinked recording. Read or
+  staging failures preserve the source audio for another launch. A stable library ID derived from
+  the take ID makes admission and its score link idempotent. Existing queued files retain their
+  staging input for the normal startup ingest recovery.
+- **Background recording (Stillwater #25).** `RecordingPrefs.keepRunning` (Settings › Library & playback › Recording, default off) decides.
+  When on, the Record action (foreground, from the dialog) calls `RecordingService.start`, a foreground service of type
+  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `ScoreRecorder.start(..., background = true)`. The recorder stays the
+  process-wide owner of the take (so the reader only observes it and leaving the reader doesn't stop it); the service keeps
+  the process alive and renders `BackgroundRecordingSession` (pure state machine over `ScoreRecorder.state`/`busy`):
+  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `ScoreRecorder.stop`, and the
+  service ends only when `busy` is false, i.e. after ingest, so crash-recovery markers are removed by `TakeIngest` as before.
+  `StopRecordingAction` stops on `ON_STOP`/dispose only for non-`background` takes. If notifications are off or the start is
+  refused, the take is foreground-only. The service is `START_NOT_STICKY`: if it is killed, `RecordingRecovery` picks the take
+  up at next launch. It holds audio focus (`GAIN_TRANSIENT_MAY_DUCK`); a loss marks the notification "may be silent" and never
+  stops the take. Tests: `BackgroundRecordingTest`, `RecordingServiceTest`.
+- **Limits.** A stream with only a torn frame is reported as empty. `Preflight` estimates free
+  space as three copies of a 90-minute take and warns below 20% battery
   while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
 - **Tests.** `LevelsTest`, `SoundCheckTest`, `RecordingProfilesTest`, `AdtsAndPreflightTest`,
   `RecordingRecoveryTest` and `ScoreRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
@@ -683,3 +700,13 @@ reported), else Qwen, because Gemma needs about 4.1 GB free. Google's Gemma 4 E2
 (3,349,516,256 bytes) and the compact Qwen3.5 0.8B model (532,517,120 bytes) are Apache-2.0.
 We verified both pinned URLs with anonymous byte-range requests. They are installed through
 the same app-private model store as the speech models.
+
+## App updates
+
+About checks the public GitHub Releases API on demand. `ReleaseCatalog` filters drafts and optional
+prereleases, compares versions, and selects an asset for the device's ABI using the release
+workflow's filename convention. `AppUpdates` fetches the selected APK and its SHA-256 through
+fixed repository URLs. It bounds the response sizes and removes partial downloads on failure
+or cancellation. Before the APK reaches the installer's dedicated FileProvider directory, Android's
+package parser must report the expected package name, version and signing certificates. Store-installed apps and devices
+with installation restrictions use their own update path. Android owns the final install and consent.

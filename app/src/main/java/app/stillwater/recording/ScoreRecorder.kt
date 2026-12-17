@@ -9,13 +9,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
-data class Recording(val scoreId: String, val elapsedMs: Long = 0)
+/** [background] is true when the take runs under the microphone foreground service and so outlives the screen. */
+data class Recording(val scoreId: String, val elapsedMs: Long = 0, val title: String = "", val background: Boolean = false)
 data class RecordingMessage(val scoreId: String, val text: String)
 
 /** One microphone session per install. The reader owns its lifetime, and ingest can finish after it closes. */
@@ -42,6 +46,10 @@ class ScoreRecorder(
     private val messages = MutableStateFlow<RecordingMessage?>(null)
     val message = messages.asStateFlow()
     private val meterState = MutableStateFlow<MeterState?>(null)
+    private val finishing = MutableStateFlow(0)
+
+    /** True while a take is recording or still being added to the library: the foreground service stays up until it is false. */
+    val busy: Flow<Boolean> = combine(recording, finishing) { r, n -> r != null || n > 0 }.distinctUntilChanged()
 
     /** Live input level of the running take (peak only: the recorder reports no average). Null when not recording. */
     val meter = meterState.asStateFlow()
@@ -56,7 +64,7 @@ class ScoreRecorder(
     }
 
     @MainThread
-    fun start(score: LocalFile, microphoneAllowed: Boolean) {
+    fun start(score: LocalFile, microphoneAllowed: Boolean, background: Boolean = false) {
         if (active != null) return
         messages.value = null
         if (!microphoneAllowed) {
@@ -83,7 +91,7 @@ class ScoreRecorder(
             return
         }
         val started = elapsedClock()
-        recording.value = Recording(score.id)
+        recording.value = Recording(score.id, title = score.title, background = background)
         meterState.value = MeterState()
         metering = scope.launch {
             while (true) {
@@ -154,6 +162,7 @@ class ScoreRecorder(
     fun stop(scoreId: String): Job? {
         val session = active?.takeIf { it.score.id == scoreId } ?: return null
         active = null
+        finishing.update { it + 1 } // before the state clears, so `busy` never dips between recording and saving
         // A recorder that fails to finalise still leaves the raw AAC on disk, which is kept: audio is never dropped here.
         runCatching { recorder.stop() }
         timer?.cancel()
@@ -183,6 +192,8 @@ class ScoreRecorder(
                 throw e
             } catch (_: Exception) {
                 messages.value = RecordingMessage(scoreId, "Couldn't add the recording to your library")
+            } finally {
+                finishing.update { it - 1 }
             }
         }
     }

@@ -51,8 +51,13 @@ class AndroidPdfPages : PdfPages {
                 val h = (page.height * scale).roundToInt().coerceAtLeast(1)
                 // Pages are transparent; paint white first so they read like paper (and JPEG well).
                 val bitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                bitmap
+                try {
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bitmap
+                } catch (e: Exception) {
+                    bitmap.recycle()
+                    throw e
+                }
             }
 
             override fun pageText(index: Int): String? {

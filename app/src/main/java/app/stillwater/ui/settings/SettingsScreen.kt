@@ -136,6 +136,7 @@ private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit) {
                 }
                 SettingsPage.Library -> {
                     PlaybackSection()
+                    RecordingSection()
                     PageTurnSection()
                     AnnotationToolbarSection()
                     NotesSection()
