@@ -29,8 +29,11 @@ internal data class SandboxHttpResult(
     val error: String? = null,
 )
 
-/** A dedicated client with no connection keys, cookies or browser data. */
-internal class SandboxHttp(private val allowed: () -> Boolean) {
+/**
+ * A dedicated client with no connection keys, cookies or browser data. It makes any valid request it is
+ * given: whether code may use the network is decided before, by the chat's sandbox (`SandboxCall`).
+ */
+internal class SandboxHttp {
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .retryOnConnectionFailure(false)
@@ -38,7 +41,6 @@ internal class SandboxHttp(private val allowed: () -> Boolean) {
         .build()
 
     suspend fun request(input: SandboxHttpRequest): SandboxHttpResult {
-        if (!allowed()) return SandboxHttpResult(error = "Sandbox network access is off.")
         val url = input.url.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() }
             ?: return SandboxHttpResult(error = "Use an HTTP or HTTPS URL.")
         val method = input.method.uppercase()

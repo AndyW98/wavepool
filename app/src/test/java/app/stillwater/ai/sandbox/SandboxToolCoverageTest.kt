@@ -39,7 +39,6 @@ class SandboxToolCoverageTest {
     @Test fun `every tool in the real registry has a sandbox capability`() = runBlocking {
         val fixture = TestLibrary(temp.newFolder())
         try {
-            val folder = temp.newFolder("sandbox")
             val plugins = AssistantPlugins(context)
             val allSteps = proposalStepIds(plugins)
             val steps = allSteps.joinToString(",") { """{"action":"$it","arguments":{}}""" }
@@ -56,8 +55,8 @@ class SandboxToolCoverageTest {
                 OpenLibraryFileAction { _, _ -> emptyList() },
                 plugins,
                 BrowserActions(session, { AiTier.ALLOW }),
-                AiWorkspace({ folder }) { PythonResult() },
-            ) { true }
+                AiWorkspace({ _, _ -> PythonResult() }) { error("No network") },
+            )
 
             val actions = registry.actions
             assertTrue(actions.any { it is AiActionSequence })
@@ -74,6 +73,16 @@ class SandboxToolCoverageTest {
                 listOf("create_plugin"),
                 actions.filter { SandboxPolicy.check(SandboxSettings.ALL_OFF, it) { id -> registry[id] } !is SandboxVerdict.Denied }
                     .map { it.id },
+            )
+            // No global switch decides any more: the workspace tools and the plugin are always registered, and
+            // the chat's sandbox decides. Run code Off hides them (the plugin has a run_python step) and nothing else.
+            assertTrue(SandboxPolicy.BUILT_IN.filterValues { it == SandboxCapability.CODE }.keys.all { registry[it] != null })
+            val noCode = SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.OFF)
+            val deniedWithoutCode = actions.filter { SandboxPolicy.check(noCode, it) { id -> registry[id] } is SandboxVerdict.Denied }
+                .map { it.id }.toSet()
+            assertEquals(
+                SandboxPolicy.BUILT_IN.filterValues { it == SandboxCapability.CODE }.keys + plugins.plugins.value.single().id,
+                deniedWithoutCode,
             )
             // Plugins may only use classified built-in tools.
             assertTrue(allSteps.isNotEmpty())

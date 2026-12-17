@@ -9,6 +9,7 @@ import app.stillwater.ai.AiSettings
 import app.stillwater.ai.actions.OpenLibraryFileAction
 import app.stillwater.ai.plugins.AssistantPlugins
 import app.stillwater.ai.workspace.AiWorkspace
+import app.stillwater.ai.workspace.SandboxHttp
 import app.stillwater.ai.workspace.WebViewPythonRunner
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -96,11 +97,11 @@ class AppContainer(context: Context) {
         legacyWorkspace = appContext.getSharedPreferences("assistant_workspace", Context.MODE_PRIVATE),
         defaultSettings = {
             app.stillwater.ai.sandbox.Sandboxes.seedDefault(
-                pythonEnabled = aiSettings.sandboxEnabled.value, pythonNetwork = aiSettings.sandboxNetworkEnabled.value,
+                pythonEnabled = aiSettings.legacyPythonSandbox, pythonNetwork = aiSettings.legacySandboxNetwork,
             )
         },
     )
-    internal val aiWorkspace = AiWorkspace(sandboxes::defaultFolder, WebViewPythonRunner(appContext, aiSettings))
+    internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request)
     internal val assistantPlugins = AssistantPlugins(appContext)
     val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { deleteLocalAiData() }
 
@@ -109,8 +110,7 @@ class AppContainer(context: Context) {
         aiExportDirectory.deleteRecursively()
         sandboxes.deleteAllFiles()
         assistantPlugins.clear()
-        aiSettings.setSandboxNetworkEnabled(false)
-        aiSettings.setSandboxEnabled(false)
+        aiSettings.forgetLegacySandboxSwitches()
         aiSettings.setLastSandboxId(null)
         partIsolation.cancelAll()
         transcription.cancelAll()
@@ -323,7 +323,7 @@ class AppContainer(context: Context) {
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
     val aiActions = app.stillwater.ai.agent.assistantActionRegistry(
         localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace,
-    ) { aiSettings.sandboxEnabled.value }
+    )
     val aiAgent = AiAgent(
         aiActions, aiApprovals,
         currentHost = { browserSession.active.value?.currentHost() },

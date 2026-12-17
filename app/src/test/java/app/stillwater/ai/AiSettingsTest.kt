@@ -1,10 +1,6 @@
 package app.stillwater.ai
 
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,33 +47,22 @@ class AiSettingsTest {
         assertEquals("https://www.google.com/", AiSettings(context).browserHomePage.value)
     }
 
-    @Test fun `sandbox network access defaults off and requires AI and Python`() {
+    @Test fun `the old global sandbox switches are gone and only read to seed the Default sandbox`() {
+        val names = AiSettings::class.java.methods.map { it.name }
+        for (removed in listOf("getSandboxEnabled", "setSandboxEnabled", "getSandboxNetworkEnabled", "setSandboxNetworkEnabled")) {
+            assertFalse("$removed is still public", removed in names)
+        }
         val settings = AiSettings(context)
-        assertFalse(settings.sandboxNetworkEnabled.value)
-        settings.setSandboxNetworkEnabled(true)
-        assertFalse(settings.sandboxNetworkAllowed)
-        settings.setEnabled(true)
-        assertFalse(settings.sandboxNetworkAllowed)
-        settings.setSandboxEnabled(true)
-        assertTrue(settings.sandboxNetworkAllowed)
-        assertTrue(AiSettings(context).sandboxNetworkAllowed)
-        settings.setSandboxEnabled(false)
-        assertFalse(settings.sandboxNetworkAllowed)
-        settings.setSandboxNetworkEnabled(false)
-        assertFalse(AiSettings(context).sandboxNetworkEnabled.value)
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test fun `turning network access off revokes an online run`() = runTest {
-        val settings = AiSettings(context)
-        settings.setEnabled(true)
-        settings.setSandboxEnabled(true)
-        settings.setSandboxNetworkEnabled(true)
-        val revocation = async { settings.awaitSandboxRevocation(online = true) }
-        runCurrent()
-        assertFalse(revocation.isCompleted)
-        settings.setSandboxNetworkEnabled(false)
-        runCurrent()
-        assertTrue(revocation.isCompleted)
+        assertFalse(settings.legacyPythonSandbox)
+        assertFalse(settings.legacySandboxNetwork)
+        // Values stored by an older version are still read, so the Default sandbox keeps what was allowed.
+        context.getSharedPreferences("ai", android.content.Context.MODE_PRIVATE).edit()
+            .putBoolean("sandbox", true).putBoolean("sandbox_network", true).commit()
+        val upgraded = AiSettings(context)
+        assertTrue(upgraded.legacyPythonSandbox)
+        assertTrue(upgraded.legacySandboxNetwork)
+        upgraded.forgetLegacySandboxSwitches()
+        assertFalse(AiSettings(context).legacyPythonSandbox)
+        assertFalse(AiSettings(context).legacySandboxNetwork)
     }
 }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -31,24 +32,41 @@ internal data class PythonResult(val output: String = "", val files: Map<String,
 @Serializable
 private data class PythonMessage(val result: PythonResult? = null, val request: String? = null)
 
+/**
+ * Python's way to the network for one run, from the chat's sandbox (see `AiWorkspace`): every request goes
+ * through the sandbox's Network setting at the moment it is made.
+ */
+internal interface PythonNetwork {
+    /** Whether `stillwater_http` is usable at all in this run: the sandbox's Network wasn't Off when it started. */
+    val offered: Boolean
+
+    /** Makes [request] if the sandbox allows it now (asking the owner for "Ask each time"), or says why not. */
+    suspend fun request(request: SandboxHttpRequest): SandboxHttpResult
+
+    companion object {
+        val NONE = object : PythonNetwork {
+            override val offered = false
+            override suspend fun request(request: SandboxHttpRequest) = SandboxHttpResult(error = "Sandbox network access is off.")
+        }
+    }
+}
+
 internal fun interface PythonRunner {
-    suspend fun run(input: PythonInput): PythonResult
+    suspend fun run(input: PythonInput, network: PythonNetwork): PythonResult
 }
 
 /** Python runs in a dedicated web worker with an in-memory filesystem and a private asset origin. */
 internal class WebViewPythonRunner(private val context: Context, private val settings: AiSettings) : PythonRunner {
-    private val http = SandboxHttp(allowed = { settings.sandboxNetworkAllowed })
-
     @SuppressLint("SetJavaScriptEnabled")
-    override suspend fun run(input: PythonInput): PythonResult = withContext(Dispatchers.Main.immediate) {
-        if (!settings.sandboxActive) return@withContext PythonResult(error = "The Python sandbox is off.")
-        val online = settings.sandboxNetworkAllowed
+    override suspend fun run(input: PythonInput, network: PythonNetwork): PythonResult = withContext(Dispatchers.Main.immediate) {
+        if (!settings.enabled.value) return@withContext PythonResult(error = "The assistant is off.")
+        val online = network.offered
         val ready = CompletableDeferred<Unit>()
         val web = WebView(context)
         val run = coroutineContext.job
         val watch = launch {
-            settings.awaitSandboxRevocation(online)
-            run.cancel(CancellationException("Sandbox access revoked"))
+            settings.enabled.first { !it }
+            run.cancel(CancellationException("The assistant was turned off"))
         }
         try {
             web.settings.apply {
@@ -84,24 +102,31 @@ internal class WebViewPythonRunner(private val context: Context, private val set
                 }
             }
             web.loadUrl("$ORIGIN/index.html")
-            withTimeoutOrNull(22_000) {
-                ready.await()
-                val inputJson = Json.encodeToString(input)
-                web.evaluate("window.stillwaterRun($inputJson, $online)")
-                var finished: PythonResult? = null
-                while (finished == null) {
-                    delay(125)
-                    val raw = web.evaluate("JSON.stringify(window.stillwaterMessage)")
-                    val decoded = Json.decodeFromString<String?>(raw) ?: continue
-                    val message = Json.decodeFromString<PythonMessage?>(decoded) ?: continue
-                    finished = message.result
-                    message.request?.let { payload ->
-                        val reply = networkReply(payload, online)
-                        web.evaluate("window.stillwaterHttpResult(${Json.encodeToString(reply)})")
-                    }
+            // The time limit doesn't count time spent on network requests, which may wait for the owner's
+            // answer on an "Ask each time" card; the page pauses its own timer the same way.
+            val began = System.nanoTime()
+            var waited = 0L
+            fun timedOut() = (System.nanoTime() - began - waited) / 1_000_000 > TIME_LIMIT_MS
+            val timeout = PythonResult(error = "Python execution timed out.")
+            withTimeoutOrNull(TIME_LIMIT_MS) { ready.await() } ?: return@withContext timeout
+            val inputJson = Json.encodeToString(input)
+            web.evaluate("window.stillwaterRun($inputJson, $online)")
+            var finished: PythonResult? = null
+            while (finished == null) {
+                if (timedOut()) return@withContext timeout
+                delay(125)
+                val raw = web.evaluate("JSON.stringify(window.stillwaterMessage)")
+                val decoded = Json.decodeFromString<String?>(raw) ?: continue
+                val message = Json.decodeFromString<PythonMessage?>(decoded) ?: continue
+                finished = message.result
+                message.request?.let { payload ->
+                    val start = System.nanoTime()
+                    val reply = networkReply(payload, network)
+                    waited += System.nanoTime() - start
+                    web.evaluate("window.stillwaterHttpResult(${Json.encodeToString(reply)})")
                 }
-                finished
-            } ?: PythonResult(error = "Python execution timed out.")
+            }
+            finished
         } finally {
             watch.cancel()
             web.stopLoading()
@@ -109,14 +134,12 @@ internal class WebViewPythonRunner(private val context: Context, private val set
         }
     }
 
-    private suspend fun networkReply(payload: String, online: Boolean): SandboxHttpResult {
-        if (!online || !settings.sandboxNetworkAllowed) {
-            return SandboxHttpResult(error = "Sandbox network access is off.")
-        }
+    private suspend fun networkReply(payload: String, network: PythonNetwork): SandboxHttpResult {
+        if (!network.offered) return SandboxHttpResult(error = "Sandbox network access is off.")
         val request = payload.takeIf { it.toByteArray().size <= 64 * 1024 }
             ?.let { runCatching { Json.decodeFromString<SandboxHttpRequest>(it) }.getOrNull() }
             ?: return SandboxHttpResult(error = "Invalid HTTP request or request exceeds 64 KiB.")
-        return http.request(request)
+        return network.request(request)
     }
 
     private suspend fun WebView.evaluate(source: String): String = suspendCancellableCoroutine { result ->
@@ -128,6 +151,7 @@ internal class WebViewPythonRunner(private val context: Context, private val set
     )
 
     private companion object {
+        const val TIME_LIMIT_MS = 22_000L
         const val HOST = "stillwater-python.invalid"
         const val ORIGIN = "https://$HOST"
         const val CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
