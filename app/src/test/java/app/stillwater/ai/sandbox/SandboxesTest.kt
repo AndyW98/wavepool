@@ -73,6 +73,24 @@ class SandboxesTest {
         assertEquals(work, sandboxes.forChat(work.id))
     }
 
+    @Test fun `enforcement fails closed for a sandbox that no longer exists`() = runBlocking<Unit> {
+        val seeded = Sandboxes(db.sandboxes(), root, legacy, defaultSettings = { SandboxSettings.ALL_ON }, clock = { now })
+        assertEquals(SandboxSettings.ALL_ON, seeded.settingsForChat(null))
+        assertEquals(SandboxSettings.ALL_ON, seeded.settingsForChat(Sandboxes.DEFAULT_ID))
+        assertEquals(File(root, "default"), seeded.folderForChat(null))
+        val work = seeded.create("Work")
+        seeded.setCodeExecution(work.id, SandboxSwitch.ON)
+        assertEquals(SandboxSettings.ALL_OFF.copy(codeExecution = SandboxSwitch.ON), seeded.settingsForChat(work.id))
+        assertEquals(seeded.folderOf(work), seeded.folderForChat(work.id))
+
+        // A chat read just before its sandbox was deleted must not borrow Default's (here: everything on) settings or folder.
+        seeded.delete(work.id)
+        assertEquals(SandboxSettings.ALL_OFF, seeded.settingsForChat(work.id))
+        assertNull(seeded.folderForChat(work.id))
+        assertEquals(SandboxSettings.ALL_OFF, seeded.settingsForChat("never-existed"))
+        assertNull(seeded.folderForChat("never-existed"))
+    }
+
     @Test fun `the old preferences workspace moves into Default as files, once`() = runBlocking {
         legacy.edit().putString(
             Sandboxes.LEGACY_KEY,

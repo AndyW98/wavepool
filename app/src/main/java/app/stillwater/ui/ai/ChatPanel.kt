@@ -100,7 +100,7 @@ internal fun ChatPanel(
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
         ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent,
-            sandboxFor = { id -> container.sandboxes.forChat(id).settings },
+            sandboxFor = container.sandboxes::settingsForChat,
             sandboxes = container.sandboxes,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
