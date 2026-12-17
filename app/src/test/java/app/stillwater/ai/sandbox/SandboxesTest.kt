@@ -91,6 +91,20 @@ class SandboxesTest {
         assertNull(seeded.folderForChat("never-existed"))
     }
 
+    @Test fun `on-device model only is saved per sandbox and read for its chats`() = runBlocking<Unit> {
+        val default = sandboxes.ensureDefault()
+        val work = sandboxes.create("Work")
+        assertFalse(default.onDeviceOnly)
+        assertFalse(work.onDeviceOnly)
+        now = 300L
+        sandboxes.setOnDeviceOnly(work.id, true)
+        assertTrue(sandboxes.settingsForChat(work.id).onDeviceOnly)
+        assertEquals(300L, sandboxes.get(work.id)?.updatedAt)
+        assertFalse("Default is unchanged", sandboxes.settingsForChat(null).onDeviceOnly)
+        sandboxes.setOnDeviceOnly(work.id, false)
+        assertFalse(sandboxes.settingsForChat(work.id).onDeviceOnly)
+    }
+
     @Test fun `the old preferences workspace moves into Default as files, once`() = runBlocking {
         legacy.edit().putString(
             Sandboxes.LEGACY_KEY,
