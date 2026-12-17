@@ -69,6 +69,8 @@ fun SettingsScreen(
     onOpenStorage: () -> Unit = {},
     widthClass: WindowWidthSizeClass = WindowWidthSizeClass.Compact,
     page: SettingsPage? = null,
+    /** Opens a sandbox's activity log (#20) from Settings › AI › Sandboxes. */
+    onOpenSandboxActivity: (String) -> Unit = {},
 ) {
     val prefs = appContainer().settingsPrefs
     var current by rememberSaveable(page) { mutableStateOf(page ?: prefs.lastPage.value) }
@@ -100,7 +102,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                SettingsPageBody(current, onOpenStorage)
+                SettingsPageBody(current, onOpenStorage, onOpenSandboxActivity)
             }
         } else {
             PrimaryScrollableTabRow(
@@ -114,13 +116,13 @@ fun SettingsScreen(
                     )
                 }
             }
-            SettingsPageBody(current, onOpenStorage)
+            SettingsPageBody(current, onOpenStorage, onOpenSandboxActivity)
         }
     }
 }
 
 @Composable
-private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit) {
+private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit, onOpenSandboxActivity: (String) -> Unit) {
     val c = appContainer()
     val assistantEnabled by c.aiSettings.enabled.collectAsStateWithLifecycle()
     val overview by c.localLibrary.folderOverview().collectAsStateWithLifecycle(null)
@@ -171,7 +173,7 @@ private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit) {
                 SettingsPage.Ai -> {
                     AiSection()
                     if (assistantEnabled) {
-                        SandboxesSection()
+                        SandboxesSection(onOpenActivity = onOpenSandboxActivity)
                         PluginsSection()
                     }
                 }

@@ -9,7 +9,10 @@ import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.sandbox.SandboxActivity
+import app.stillwater.ai.sandbox.SandboxActivityLog
 import app.stillwater.ai.sandbox.SandboxSettings
+import app.stillwater.ai.sandbox.Sandboxes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +66,8 @@ class ChatSession(
     private val scope: CoroutineScope,
     /** A chat's sandbox folder by its `sandboxId` (null = Default); see [app.stillwater.ai.sandbox.Sandboxes.folderForChat]. */
     private val folderFor: suspend (String?) -> File? = { null },
+    /** Each sandbox's activity log (#20); null records nothing. */
+    private val activityLog: SandboxActivityLog? = null,
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -182,7 +187,7 @@ class ChatSession(
             }
             agent.run(
                 provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
-                sandboxFolder = ::sandboxFolder, decide = ::ask,
+                sandboxFolder = ::sandboxFolder, activity = ::recordActivity, decide = ::ask,
             ).collect { event ->
                 val current = checkNotNull(draft)
                 when (event) {
@@ -239,6 +244,13 @@ class ChatSession(
     private suspend fun sandboxFolder(): File? {
         val chat = dao.getChat(chatId) ?: return null
         return folderFor(chat.sandboxId)
+    }
+
+    /** Logs [activity] in the sandbox the chat is in now (null is Default); nothing once the chat is deleted. */
+    private suspend fun recordActivity(activity: SandboxActivity) {
+        val log = activityLog ?: return
+        val chat = dao.getChat(chatId) ?: return
+        log.record(chat.sandboxId ?: Sandboxes.DEFAULT_ID, chatId, activity)
     }
 
     private suspend fun ask(approval: PendingApproval): Decision {

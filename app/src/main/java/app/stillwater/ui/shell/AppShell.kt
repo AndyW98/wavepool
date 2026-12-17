@@ -326,6 +326,7 @@ fun StillwaterRoot(
                                         is Screen.Settings -> SettingsScreen(
                                             onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) },
                                             widthClass = widthClass, page = s.page,
+                                            onOpenSandboxActivity = { vm.open(Screen.SandboxActivity(it)) },
                                         )
                                         Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
                                         is Screen.Sandbox -> androidx.compose.runtime.key(s.sandboxId, s.path) {
@@ -333,6 +334,7 @@ fun StillwaterRoot(
                                                 sandboxId = s.sandboxId, path = s.path, onBack = { vm.back() },
                                                 onOpenFolder = { vm.open(Screen.Sandbox(s.sandboxId, it)) },
                                                 onOpenText = { vm.open(Screen.SandboxFile(s.sandboxId, it)) },
+                                                onOpenActivity = { vm.open(Screen.SandboxActivity(s.sandboxId)) },
                                                 onMessage = vm::showMessage,
                                             )
                                         }
@@ -340,6 +342,9 @@ fun StillwaterRoot(
                                             app.stillwater.ui.sandbox.SandboxTextScreen(
                                                 sandboxId = s.sandboxId, path = s.path, onBack = { vm.back() }, onMessage = vm::showMessage,
                                             )
+                                        }
+                                        is Screen.SandboxActivity -> androidx.compose.runtime.key(s.sandboxId) {
+                                            app.stillwater.ui.sandbox.SandboxActivityScreen(sandboxId = s.sandboxId, onBack = { vm.back() })
                                         }
                                         Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
                                             app.stillwater.ui.downloads.SubscriptionsList()

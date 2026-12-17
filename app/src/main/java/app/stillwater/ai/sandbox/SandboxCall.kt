@@ -19,6 +19,11 @@ class SandboxCall(
     /** The settings of the chat's sandbox now. */
     val settings: suspend () -> SandboxSettings,
     /**
+     * Adds an entry to the sandbox's activity log (#20): Python reports its runs and network requests here. Does
+     * nothing outside a chat.
+     */
+    val record: suspend (SandboxActivity) -> Unit = {},
+    /**
      * Asks the owner on the chat's approval card whether code may make one network request, for a sandbox
      * whose Network is "Ask each time". [request] describes it as a JSON object for the card; [reason] is why
      * the card asks. True means allowed for this request only.

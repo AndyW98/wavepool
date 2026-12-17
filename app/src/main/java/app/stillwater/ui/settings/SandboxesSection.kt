@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
  * Tap a sandbox to open its settings; one is open at a time (Default at first).
  */
 @Composable
-internal fun SandboxesSection() {
+internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
     val c = appContainer()
     val sandboxes by c.sandboxes.observe().collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
@@ -81,6 +81,7 @@ internal fun SandboxesSection() {
                     onCode = { scope.launch { c.sandboxes.setCodeExecution(sandbox.id, it) } },
                     onBrowser = { scope.launch { c.sandboxes.setBrowser(sandbox.id, it) } },
                     onRename = { renaming = sandbox.id },
+                    onActivity = { onOpenActivity(sandbox.id) },
                     onDelete = { deleting = sandbox.id }.takeIf { sandbox.id != Sandboxes.DEFAULT_ID },
                 )
             }
@@ -136,6 +137,7 @@ private fun SandboxControls(
     onCode: (SandboxSwitch) -> Unit,
     onBrowser: (Boolean) -> Unit,
     onRename: () -> Unit,
+    onActivity: () -> Unit,
     /** Null for Default, which can't be deleted. */
     onDelete: (() -> Unit)?,
 ) {
@@ -158,6 +160,7 @@ private fun SandboxControls(
             onChange = onBrowser,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onActivity) { Text("Activity") }
             TextButton(onClick = onRename) { Text("Rename") }
             if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete sandbox", color = Sw.Danger) }
         }

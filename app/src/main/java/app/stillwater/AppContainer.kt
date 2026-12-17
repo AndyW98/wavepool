@@ -101,6 +101,8 @@ class AppContainer(context: Context) {
             )
         },
     )
+    /** Each sandbox's activity log (#20); records nothing while AI is off. */
+    val sandboxActivity = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { aiSettings.enabled.value })
     /** One lock per sandbox folder, taken by the assistant's file tools and the file manager's Sandboxes view. */
     internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()
     internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request, sandboxLocks)

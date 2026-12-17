@@ -40,6 +40,8 @@ internal class ChatViewModel(
     private val sandboxFor: suspend (String?) -> app.stillwater.ai.sandbox.SandboxSettings,
     private val sandboxes: Sandboxes,
     private val collectionTitle: suspend (String) -> String? = { null },
+    /** Each sandbox's activity log (#20); null records nothing. */
+    private val activityLog: app.stillwater.ai.sandbox.SandboxActivityLog? = null,
     private val describeTarget: suspend (ChatTarget?) -> String,
 ) : ViewModel() {
     val chats = dao.observeChats()
@@ -56,7 +58,7 @@ internal class ChatViewModel(
     private var preparation: Job? = null
 
     fun sessionFor(id: String): ChatSession = sessions.getOrPut(id) {
-        ChatSession(id, dao, agent, sandboxFor, client, viewModelScope, sandboxes::folderForChat).also { session ->
+        ChatSession(id, dao, agent, sandboxFor, client, viewModelScope, sandboxes::folderForChat, activityLog).also { session ->
             viewModelScope.launch { session.restore() }
         }
     }
