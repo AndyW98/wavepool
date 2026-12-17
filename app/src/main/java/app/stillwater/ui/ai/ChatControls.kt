@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
@@ -54,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ui.theme.Sw
+import app.stillwater.ai.provider.ContextCut
+import androidx.compose.ui.platform.testTag
 import app.stillwater.ui.components.formatDuration
 import app.stillwater.ui.appContainer
 import app.stillwater.data.local.LocalFile
@@ -256,3 +259,18 @@ internal fun EditChatTextDialog(
         containerColor = Sw.Sidebar,
     )
 }
+
+/** Tells the owner that the latest request was cut to fit the on-device model's context (#23). */
+@Composable
+internal fun ContextCutNotice(cut: ContextCut, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 4.dp).testTag(CONTEXT_CUT_NOTICE_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Rounded.ContentCut, contentDescription = null, tint = Sw.TextMuted, modifier = Modifier.size(16.dp))
+        Text(cut.describe(), color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+internal const val CONTEXT_CUT_NOTICE_TAG = "context-cut-notice"
