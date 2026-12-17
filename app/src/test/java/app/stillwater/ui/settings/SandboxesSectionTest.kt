@@ -30,12 +30,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A large window (as in NoteScreenTest and IsolatePartUiTest): in Robolectric's default 320×470dp window the
- * open sandbox's library chips and Browser switch are laid out below the bottom edge, so clicks on them
- * never arrive and the waits for the saved setting time out.
+ * A tall window: the section isn't scrollable on its own, and in a shorter window (Robolectric's default
+ * 320×470dp, or even 800dp) the open sandbox's library chips, Browser switch and Rename / Delete buttons are
+ * laid out below the bottom edge, so clicks on them never arrive and the tests time out.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-mdpi")
+@Config(sdk = [35], qualifiers = "w1280dp-h2000dp-mdpi")
 class SandboxesSectionTest {
     @get:Rule val compose = createComposeRule()
     private val container get() = ApplicationProvider.getApplicationContext<StillwaterApp>().container
