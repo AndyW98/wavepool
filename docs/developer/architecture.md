@@ -288,7 +288,7 @@ cancellation, or a five-minute wait. It exchanges a received code at `/api/v1/au
 AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
 The browser round trip and each key page URL need checking on a device.
 
-Room has five `ai_*` tables for connections, chats, messages, approval tiers and site exceptions. The activity-scoped
+Room has six `ai_*` tables for connections, chats, messages, approval tiers, site exceptions and sandboxes. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
@@ -298,6 +298,36 @@ Allow when read-only and Ask otherwise. The agent checks the tier before executi
 results to the model, and limits each user turn to eight tool rounds. The first action searches
 the local library index. Chat context uses source metadata, with an optional JPEG from the
 reader's open `PdfPages` document. The stored image attachment is represented by its page number.
+
+### Sandboxes (`ai/sandbox`)
+
+A sandbox is a named folder of the assistant's own plus the capability settings for chats in it.
+It is not a view onto the library: library access is one of its settings
+([#28](https://github.com/AndyW98/wave-pool/issues/28) assumption).
+
+- **Table** `ai_sandboxes` (`SandboxEntity`, `SandboxDao`, schema v20): `id`, `name`, `folder`,
+  `createdAt`, `updatedAt`, and the settings `network` and `codeExecution` (`SandboxSwitch`:
+  `OFF`/`ASK`/`ON`), `libraryAccess` (`SandboxLibraryAccess`: `NONE`/`READ_ONLY`/`READ_WRITE`) and
+  `browser` (boolean). Every setting defaults to off or none, in the entity and as SQL column defaults.
+  The settings are only stored so far; nothing enforces them yet (the policy check comes later).
+- **Folders** live in `filesDir/sandboxes/<folder>/` (app-private, not the library). `folder` is one path
+  segment matching `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`; `Sandboxes.folderOf` refuses anything else. New
+  sandboxes use their UUID id as the folder name. The database is the source of truth; folders follow it.
+- **Chats** have a nullable `ai_chats.sandboxId`. Null means the Default sandbox, so chats from before
+  v20 need no data migration. The foreign key cascades: deleting a sandbox deletes its chats.
+- **Default** (id and folder `default`) always exists. `Sandboxes.ensureDefault()` inserts it on first use
+  (fresh install, upgrade, or after "Delete all AI data") rather than in the migration or a Room callback,
+  so there is one code path. The first call also moves the pre-sandbox workspace (a JSON map in the
+  `assistant_workspace` preferences) into Default's folder as real files, never overwriting a file
+  that exists, and then removes the preference. Default can't be deleted.
+- **Workspace actions.** `AiWorkspace` (`list/read/write_sandbox_file`, `run_python`) reads and writes the
+  Default sandbox's folder (`Sandboxes::defaultFolder`) and keeps its old limits: at most 16 UTF-8 files with
+  flat names, 16 KiB each, 64 KiB in total. Other entries in the folder (hidden files, subfolders) are
+  ignored and never deleted. Files are written through a temp file and renamed.
+- **Deletion and backup.** "Delete all AI data" deletes every `ai_sandboxes` row (`AiDao.wipeAll`, after the
+  chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
+  Sandboxes are not in library backups (the exporter walks library rows) and the app sets
+  `allowBackup="false"`, like the rest of the AI data.
 
 ## Isolate a part (on-device separation)
 
