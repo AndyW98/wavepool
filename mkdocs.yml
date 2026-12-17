@@ -59,8 +59,6 @@ nav:
       - AI assistant: user-guide/ai-assistant.md
       - Isolate your part: user-guide/isolate-your-part.md
       - Transcribe recordings: user-guide/transcribe-recordings.md
-      - Convert sheet music to MusicXML: user-guide/convert-sheet-music.md
-      - Practise with a score: user-guide/practise-with-a-score.md
       - Troubleshooting & FAQ: user-guide/troubleshooting.md
   - Developer guide:
       - Architecture: developer/architecture.md

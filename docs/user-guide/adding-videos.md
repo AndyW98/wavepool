@@ -20,8 +20,8 @@ Tap **Add files** while *This device* is selected. One sheet covers both ways of
 
 !!! tip "Receive files from other apps"
     Files can come in from other apps as well. Share a PDF, a MusicXML score, a recording, an image or a note
-    from Files, your mail app, a chat or a notation app and choose **Add to Wave Pool**, or open a PDF or
-    MusicXML file and choose **Wave Pool**. See [Receiving files from other apps](#receiving-files-from-other-apps).
+    from Files, your mail app, a chat or a notation app and choose **Add to Wave Pool**, or open a PDF
+    and choose **Wave Pool**. See [Receiving files from other apps](#receiving-files-from-other-apps).
 
 At the top, **Folder** chooses where the new files go. It defaults to the folder you're
 currently viewing, or *Unsorted*.
@@ -32,14 +32,15 @@ Other apps can hand files to Wave Pool:
 
 - **Share → Add to Wave Pool** for one or several files: PDFs, MusicXML (`.musicxml`, `.mxl`), recordings and other
   audio, videos, images and Markdown notes. Links still work as before (the link is pasted and previewed).
-- **Open with → Wave Pool** for a PDF or MusicXML file in a file manager, mail app or chat.
+- **Open with → Wave Pool** for a PDF in a file manager, mail app or chat.
 
 Wave Pool **adds a copy** to *This device* (Unsorted) and shows **Adding 2 files…** while it does. The other app
 only lets Wave Pool read the file for a short time, so it can't be linked in place. A PDF then asks what type
 of file it is (sheet music, book, programme or other), like a PDF you pick yourself. Wave Pool never opens a
 shared file in another app on its own, and it skips files that are already in your library.
 
-Tap an imported `.musicxml` or `.mxl` file to open the score offline in Wave Pool.
+An imported `.musicxml` or `.mxl` file is kept like any other file: select it and choose **Open with** to view it in
+a notation app.
 
 ## From a link
 

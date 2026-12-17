@@ -514,50 +514,18 @@ original files are excluded.
 
 
 
-### Converting sheet music (`score/`)
+### Images
 
-`ScoreConverter` turns PDF pages and photos into a MusicXML draft. Each page goes through `PageCleanup.normalize`
-(the table around a photographed page becomes white, light is evened out by dividing by a local paper estimate),
-then `StaffFinder.find`, which looks for five evenly spaced lines in each of 16 vertical strips and joins them into
-staves with a fitted centre curve, so tilted, keystoned and curled lines and short last lines are found.
-`StaffFinder.straighten` resamples each staff along its curve; `halves` cuts it into two overlapping halves that are
-sent, scaled to 1568 px wide, in one request per line. A page with ink but no staves is sent whole as a fallback.
-These choices come from the #50 bench (synthetic renders with known notes, simulated phone photos, blind
-transcription): halves cut note errors on photos from about 25% to about 6%, and binarizing made reading worse.
-The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic pages.
-
-### Score map (#75)
-
-- **Score map** (`ScoreMap`, `ScoreMapper`): while converting, each line's `Staff` geometry is kept, and
-  `ScoreMapper.detect` finds bar lines and noteheads in the straightened line (staff lines removed by run length,
-  ink threshold from the middle line's darkness; a stroke spanning the staff is a stem, not a bar line, when a
-  notehead sits at one of its ends; filled and ring-shaped heads, stacked heads merged). `AbcConversion.lines`
-  says which MusicXML measures each line became; `ScoreMapper.build` matches segments between bar lines to those
-  measures and heads in order to pitched notes, checking each head's height against its pitch after the line's
-  common offset. Confidence is per measure: `NOTE` (each note's x), `MEASURE` (the span only; notes spaced by
-  onset) or `LINE`; see the rules in `ScoreMapper`'s KDoc. Coordinates are page-image pixels; the straightened x
-  is the page x, and y comes back through the staff's centre curve.
-- **Storage:** the map is JSON (kotlinx.serialization) inside the MusicXML's
-  `<identification><miscellaneous><miscellaneous-field name="stillwater-score-map">`. No database change, no new
-  relation: the MusicXML is already linked `musicxml_of` its source, so the map goes into backups, versions and
-  peer listings with it and is deleted with it; other MusicXML apps ignore the field. Converting again makes a
-  new MusicXML with a new map. Nothing reads the map any more: play-along on the original page, the measure
-  play bar and page following were removed (#5); the map goes with score conversion (#6).
 - **Images** (`ui/image/ImageViewerScreen`): JPEG/PNG/WebP/GIF/BMP on this device open in-app (`Screen.Image`),
-  decoded upright (EXIF orientation) by `ScoreConversions.decodePhoto`, as for conversion.
-- **Bench (#50 pages, 8 pieces × clean/framed/photo, 16 bars each, ground truth from Verovio's SVG):** every note
-  placed at `NOTE` level was within half a notehead of the printed note (clean 217/217, worst 0.14 gaps; framed
-  photos 64/64, worst 0.21; tilted photos 39/39, worst 0.57). Measures at `NOTE` / `MEASURE` / `LINE`: clean
-  79/25/24 of 128; framed 26/41/61; photo 15/15/50 of 80 (3 photo pages where `StaffFinder` found one staff are
-  left out). Of the 201 measures given a span, two (the first or last on a line) had a note more than half a gap
-  outside it.
+  decoded upright by their EXIF orientation and scaled to at most 2000 px on the long edge (`decodeUprightPhoto`,
+  `ui/image/UprightPhoto.kt`, tested in `UprightPhotoTest`).
 
 ## Interop with other apps (share, receive, save a copy)
 
 All of it is user-initiated and goes through the existing seams; no peer or database changes.
 
 - **Receive** (`ui/IncomingShare.kt`): `MainActivity` has intent filters for `ACTION_SEND` (specific types plus `*/*`),
-  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (content URIs of PDF/MusicXML types, or `.musicxml`/`.mxl` by path).
+  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (`application/pdf` content URIs).
   `IncomingShare.parse(intent)` is pure and returns `Text` (the existing link flow; text with an
   `EXTRA_TEXT` always wins over a stream) or `Files(uris)`. `IncomingShare.pick` reads `OpenableColumns`
   names and sizes. `AppViewModel.addSharedFiles` calls `addFiles(keepInPlace = false)`: a copy through the one
@@ -573,9 +541,8 @@ All of it is user-initiated and goes through the existing seams; no peer or data
 - Receivers see the stored file name (`<id>.<ext>`) from the FileProvider, not the title; the extension is
   preserved. The FileProvider paths (`res/xml/file_paths.xml`) are unchanged.
 
-The score viewer recognises both MusicXML media types. For an MXL archive it reads
-`META-INF/container.xml` and streams the first rootfile into memory, with limits on the expanded
-bytes. External apps and exports still receive the original archive.
+MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is listed in the library and opened with
+**Open with** in another app; `externalType` still gives it its MusicXML media type so notation apps are offered.
 
 ## UI
 

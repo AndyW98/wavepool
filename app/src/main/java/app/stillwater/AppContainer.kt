@@ -310,10 +310,6 @@ class AppContainer(context: Context) {
     val browserSession = BrowserSession(AndroidWebProfiles()) { profile ->
         WebViewBrowserPage(appContext, profile)
     }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
-    /** Sheet music to MusicXML through a vision AI connection (#71). */
-    val scoreConversions by lazy {
-        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
-    }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
     val aiActions = AiActionRegistry(

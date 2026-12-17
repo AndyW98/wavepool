@@ -36,8 +36,6 @@ sealed interface Screen {
     data class Reader(val source: SourceId, val fileId: String) : Screen
     /** A Markdown note. */
     data class Note(val source: SourceId, val fileId: String) : Screen
-    /** A MusicXML score shown in the app, when no notation app can open it (#48). */
-    data class Score(val fileId: String) : Screen
     /** A photo or other image on this device, shown in the app (#7). */
     data class Image(val fileId: String) : Screen
     /** Settings; [page] opens a specific page (null: the one last viewed). */
@@ -132,17 +130,10 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = _events.receiveAsFlow()
 
-    /** Opens this device's file [fileId] exactly as tapping it in the library would. */
-    fun openLocalFile(fileId: String) {
-        viewModelScope.launch {
-            val card = c.sources.source(SourceId.ThisDevice)?.file(fileId)?.first()?.card
-            if (card == null) _messages.send("This file is not available") else openFile(card)
-        }
-    }
 
     /**
      * Opens a card inside Stillwater: videos in the player ([queue] is its "play next" list), PDFs in the reader,
-     * notes in the note view, MusicXML in the score viewer. Tapping never hands a file to another app (catch-all
+     * notes in the note view, photos in the image viewer. Tapping never hands a file to another app (catch-all
      * apps kept taking files); that's the explicit [openSelectedWith]. A peer's other files can only be downloaded.
      */
     fun openFile(card: FileCard, queue: List<String> = emptyList()) {
@@ -158,9 +149,6 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
                     is OpenTarget.External -> when {
-                        app.stillwater.score.MusicXml.isMusicXml(target.mimeType) && card.sourceId == SourceId.ThisDevice -> {
-                            open(Screen.Score(card.id)); null
-                        }
                         isViewableImage(target.mimeType) && card.sourceId == SourceId.ThisDevice -> {
                             open(Screen.Image(card.id)); null
                         }

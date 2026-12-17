@@ -31,8 +31,7 @@ When you add PDFs, it asks once for the batch: **Sheet music**, **Book** or **Ot
 
 The type decides what the reader offers:
 
-- **Sheet music**: recordings and **Convert to MusicXML**. Converted MusicXML
-  drafts and photographed scores are marked as sheet music automatically.
+- **Sheet music**: recordings.
 - **Book**: the reader without the music tools.
 - **Other PDF**: the plain reader.
 - **Unclassified** (skipped) files keep every feature, as before.

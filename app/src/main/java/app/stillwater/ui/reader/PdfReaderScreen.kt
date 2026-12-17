@@ -130,8 +130,6 @@ fun PdfReaderScreen(
     onDownload: (() -> Unit)? = null,
     onChat: ((PdfAttachment?) -> Unit)? = null,
     onOpenRecording: ((FileCard) -> Unit)? = null,
-    /** Opens one of this device's files as the library would (e.g. a converted MusicXML draft). */
-    onOpenFile: ((String) -> Unit)? = null,
     handleSystemBack: Boolean = true,
 ) {
     val container = appContainer()
@@ -153,7 +151,7 @@ fun PdfReaderScreen(
         Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile)
+        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack)
     }
 }
 
@@ -189,7 +187,6 @@ private fun Reader(
     actions: @Composable () -> Unit, onChat: ((PdfAttachment?) -> Unit)?,
     onOpenRecording: ((FileCard) -> Unit)?,
     handleSystemBack: Boolean,
-    onOpenFile: ((String) -> Unit)?,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -272,22 +269,6 @@ private fun Reader(
                 })
             }
         } else null,
-        convertScore = if (local && music && aiOn) {
-            { page, dismiss ->
-                ConvertScoreDialog(
-                    target.title, vm.pageCount, page,
-                    findConnection = container.scoreConversions::connection,
-                    convert = { pages, onProgress ->
-                        container.scoreConversions.convertAndSave(target.title, fileId, score?.folderId, pages.size, render = { i ->
-                            vm.renderForScore(pages[i]) ?: throw app.stillwater.ai.provider.AiProviderException("The score closed before it was read.")
-                        }, onProgress = onProgress, sourcePages = pages)
-                    },
-                    onDismiss = dismiss,
-                    awaitReady = container.scoreConversions::awaitReady,
-                    openFile = onOpenFile,
-                )
-            }
-        } else null,
     )
 }
 
@@ -310,7 +291,6 @@ internal fun <S> ReaderContent(
     recordings: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     /** The recording options (sound check, quality, input), opened from the Reader options menu. */
     recordOptions: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
-    convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
     swapPageTurn: Boolean = false,
     handleSide: HandleSide = HandleSide.RIGHT,
     /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the Kokoro voice. */
@@ -343,7 +323,6 @@ internal fun <S> ReaderContent(
     var options by remember { mutableStateOf(false) }
     var showRecordings by rememberSaveable { mutableStateOf(false) }
     var showRecordOptions by rememberSaveable { mutableStateOf(false) }
-    var showConvert by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
     val pageVisit by vm.pageVisit.collectAsStateWithLifecycle()
@@ -407,13 +386,6 @@ internal fun <S> ReaderContent(
                         DropdownMenuItem(
                             text = { Text("Recordings of this score") },
                             onClick = { options = false; showRecordings = true },
-                        )
-                    }
-                    if (convertScore != null) {
-                        DropdownMenuItem(
-                            text = { Text("Convert to MusicXML…") },
-                            enabled = ready != null,
-                            onClick = { options = false; showConvert = true },
                         )
                     }
                 }
@@ -486,7 +458,6 @@ internal fun <S> ReaderContent(
     }
     if (showRecordings) recordings?.invoke { showRecordings = false }
     if (showRecordOptions) recordOptions?.invoke { showRecordOptions = false }
-    if (showConvert && ready != null) convertScore?.invoke(ready.currentPage) { showConvert = false }
     if (naming) {
         SaveVersionDialog(
             onSave = { name -> naming = false; vm.saveVersion(name); vm.holdAutosave(false) },

@@ -64,14 +64,4 @@ class ToolbarOverlayTest {
         first.update { it.copy(toolbarHandle = HandleSide.LEFT) }
         assertEquals(HandleSide.LEFT, PlaybackPrefs(ctx).value.value.toolbarHandle)
     }
-
-    @Test fun `skipping rest bars is off by default and remembered`() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val first = PlaybackPrefs(ctx)
-        assertFalse(first.value.value.skipRestBars)
-        first.update { it.copy(skipRestBars = true) }
-        assertTrue(PlaybackPrefs(ctx).value.value.skipRestBars)
-        first.update { it.copy(skipRestBars = false) }
-        assertFalse(PlaybackPrefs(ctx).value.value.skipRestBars)
-    }
 }

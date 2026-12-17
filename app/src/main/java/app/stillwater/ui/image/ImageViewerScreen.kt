@@ -67,7 +67,7 @@ fun ImageViewerScreen(fileId: String, onBack: () -> Unit, onMessage: (String) ->
                 title = file.title
                 val (path, uri) = container.localLibrary.mediaFileOrUri(file)
                 when {
-                    path != null -> app.stillwater.score.ScoreConversions.decodePhoto(path)
+                    path != null -> decodeUprightPhoto(path)
                     uri != null -> context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { decodeBounded(it.readBytes()) }
                         ?: error("This image can't be read")
                     else -> error("This file is not available")
