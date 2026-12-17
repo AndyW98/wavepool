@@ -748,6 +748,8 @@ private fun LibraryPane(
                     onSetRole = if (!readOnly) vm::setSelectedRole else null,
                     onShare = if (!readOnly) vm::shareSelected else null,
                     onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
+                    sandboxes = if (readOnly) emptyList() else sandboxes.map { it.id to it.name },
+                    onCopyToSandbox = if (!readOnly) vm::copySelectedToSandbox else null,
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.DriveFolderUpload
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
@@ -132,7 +133,12 @@ fun SelectionBar(
     onShare: (() -> Unit)? = null,
     /** "Save a copy…" of exactly one of this device's files to Files, Drive, etc.; null hides it. */
     onSaveCopy: (() -> Unit)? = null,
+    /** The assistant's sandboxes (id to name) "Copy to sandbox…" offers (#19); empty hides it (AI off). */
+    sandboxes: List<Pair<String, String>> = emptyList(),
+    /** Copies the selected files into the top of the chosen sandbox's folder; null hides it. */
+    onCopyToSandbox: ((String) -> Unit)? = null,
 ) {
+    var choosingSandbox by remember { mutableStateOf(false) }
     var choosingRole by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
     var moveOpen by remember { mutableStateOf(false) }
@@ -166,6 +172,12 @@ fun SelectionBar(
                     if (onSaveCopy != null) {
                         DropdownMenuItem(text = { Text("Save a copy…") }, leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, onClick = { more = false; onSaveCopy() })
                     }
+                    if (onCopyToSandbox != null && sandboxes.isNotEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text("Copy to sandbox…") }, leadingIcon = { Icon(Icons.Rounded.DriveFolderUpload, null) },
+                            onClick = { more = false; choosingSandbox = true },
+                        )
+                    }
                     if (allVideos) {
                         DropdownMenuItem(text = { Text("Mark watched") }, leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, onClick = { more = false; onWatched(true) })
                         DropdownMenuItem(text = { Text("Mark unwatched") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, onClick = { more = false; onWatched(false) })
@@ -181,6 +193,27 @@ fun SelectionBar(
                 }
             }
         }
+    }
+    if (choosingSandbox && onCopyToSandbox != null) {
+        AlertDialog(
+            onDismissRequest = { choosingSandbox = false },
+            containerColor = Sw.Sidebar,
+            title = { Text("Copy ${if (count == 1) "1 file" else "$count files"} to a sandbox") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text(
+                        "A copy goes into the top of the sandbox's folder, where the assistant can work on it. " +
+                            "The library file stays as it is.",
+                        style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
+                    )
+                    sandboxes.forEach { (id, name) ->
+                        TextButton(onClick = { choosingSandbox = false; onCopyToSandbox(id) }) { Text(name) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosingSandbox = false }) { Text("Cancel") } },
+        )
     }
     if (tagging) app.stillwater.ui.shell.NameDialog("Add tag to $count files", "", "Add", { tagging = false }) { onTag(it); tagging = false }
     if (choosingRole && onSetRole != null) {

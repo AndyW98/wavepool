@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
@@ -88,6 +89,7 @@ internal fun SandboxFolderScreen(
         SandboxBrowserViewModel(
             c.sandboxes, c.sandboxLocks, sandboxId, path,
             contentUri = { file -> runCatching { FileProvider.getUriForFile(context, c.fileProviderAuthority, file).toString() }.getOrNull() },
+            copy = c.sandboxCopy,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -141,6 +143,7 @@ internal fun SandboxFolderScreen(
                             },
                             onOpenWith = if (entry.folder) null else ({ scope.launch { vm.target(entry)?.let(openWith) } }),
                             onShare = if (entry.folder) null else ({ scope.launch { vm.target(entry)?.let(share) } }),
+                            onCopyToLibrary = if (entry.folder || !vm.canCopyToLibrary) null else ({ vm.copyToLibrary(entry) }),
                             onDelete = { vm.askDelete(entry) },
                         )
                     }
@@ -187,6 +190,7 @@ private fun EntryRow(
     onClick: () -> Unit,
     onOpenWith: (() -> Unit)?,
     onShare: (() -> Unit)?,
+    onCopyToLibrary: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -222,6 +226,12 @@ private fun EntryRow(
                     DropdownMenuItem(
                         text = { Text("Share…") }, leadingIcon = { Icon(Icons.Rounded.Share, null) },
                         onClick = { menuOpen = false; share() },
+                    )
+                }
+                onCopyToLibrary?.let { copy ->
+                    DropdownMenuItem(
+                        text = { Text("Copy to library") }, leadingIcon = { Icon(Icons.Rounded.LibraryAdd, null) },
+                        onClick = { menuOpen = false; copy() },
                     )
                 }
                 DropdownMenuItem(
