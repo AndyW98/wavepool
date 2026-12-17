@@ -44,7 +44,7 @@ When you paste a **playlist or channel**, the preview offers **Keep checking for
 
 - **Subscribe** (default): from now on, new uploads are added automatically, at the chosen quality,
   into the chosen folder. Turn on **Also add the N current videos** to grab the existing ones too.
-- Stillwater checks every few hours (respecting *Wi-Fi only*) and adds each video once.
+- Wave Pool checks every few hours (respecting *Wi-Fi only*) and adds each video once.
 - Subscriptions are listed at the top of **Downloads** with when they were last checked, **↻ Check
   now**, **Check all now**, and **⊖ Unsubscribe** (downloaded videos stay).
 

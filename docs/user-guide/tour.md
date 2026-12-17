@@ -1,6 +1,6 @@
 # Tour of the app
 
-Stillwater adapts to the screen. Tablets and landscape phones get a three-column layout; phones
+Wave Pool adapts to the screen. Tablets and landscape phones get a three-column layout; phones
 in portrait get a compact layout with a drawer.
 
 ## Tablet and landscape

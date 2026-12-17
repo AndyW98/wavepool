@@ -9,8 +9,8 @@ import kotlinx.serialization.json.Json
  */
 object PeerProtocol {
     /** Bumped on breaking changes; a client ignores peers reporting a lower version. */
-    const val VERSION = 2
-    const val SERVICE_TYPE = "_stillwater._tcp."
+    const val VERSION = 1
+    const val SERVICE_TYPE = "_wavepool._tcp."
     const val TXT_INSTALL_ID = "id"
     const val TXT_VERSION = "v"
 

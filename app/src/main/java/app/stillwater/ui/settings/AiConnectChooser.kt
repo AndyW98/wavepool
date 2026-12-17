@@ -113,7 +113,7 @@ internal fun CloudConnectPanel(
         Text("${i + 1}. $step", style = MaterialTheme.typography.bodyMedium)
     }
     if (provider.needsCredit) {
-        Text("Requests are billed to your ${provider.label} account, not by Stillwater.", color = Sw.TextDim,
+        Text("Requests are billed to your ${provider.label} account, not by Wave Pool.", color = Sw.TextDim,
             style = MaterialTheme.typography.bodySmall)
     }
     if (oneTap) {

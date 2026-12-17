@@ -61,7 +61,7 @@ fun ColumnScope.PeersSection() {
         if (peers.isEmpty()) {
             Text("No devices added yet", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Open Stillwater on another of your devices on the same Wi-Fi and add it below. " +
+                "Open Wave Pool on another of your devices on the same Wi-Fi and add it below. " +
                     "Once added, it connects automatically whenever both are on the network.",
                 style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
             )
@@ -88,7 +88,7 @@ fun ColumnScope.PeersSection() {
     SettingsCard {
         ToggleRow(
             "Keep sharing in the background",
-            "Your other devices can stream from this one even when Stillwater isn't open. Shows a notification " +
+            "Your other devices can stream from this one even when Wave Pool isn't open. Shows a notification " +
                 "and keeps Wi-Fi awake, which uses more battery. Good for an old tablet that stays plugged in.",
             background,
         ) { on ->
@@ -100,7 +100,7 @@ fun ColumnScope.PeersSection() {
                 runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             }) { Text("Battery optimisation settings…") }
             Text(
-                "If sharing stops after a while, set Stillwater to \u201CUnrestricted\u201D / \u201CNot optimised\u201D there.",
+                "If sharing stops after a while, set Wave Pool to \u201CUnrestricted\u201D / \u201CNot optimised\u201D there.",
                 style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
             )
         }
@@ -111,7 +111,7 @@ fun ColumnScope.PeersSection() {
         if (candidates.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text("Looking for Stillwater on your network…", style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim)
+                Text("Looking for Wave Pool on your network…", style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim)
             }
         }
         candidates.forEach { d ->
@@ -125,7 +125,7 @@ fun ColumnScope.PeersSection() {
             }
         }
         Text(
-            "This device appears to your other devices as “${c.deviceName}” while Stillwater is open.",
+            "This device appears to your other devices as “${c.deviceName}” while Wave Pool is open.",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, modifier = Modifier.padding(top = 6.dp),
         )
     }

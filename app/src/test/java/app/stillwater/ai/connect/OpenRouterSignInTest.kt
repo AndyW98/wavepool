@@ -43,7 +43,7 @@ class OpenRouterSignInTest {
         val attempt = signIn.start(Pkce.of("verifier-123"), state = "s1")
         val url = attempt.browserUrl.toHttpUrl()
         assertEquals("s1", url.queryParameter("state"))
-        assertEquals("Stillwater", url.queryParameter("key_label"))
+        assertEquals("Wave Pool", url.queryParameter("key_label"))
         assertEquals("openrouter.example", url.host)
         assertEquals("S256", url.queryParameter("code_challenge_method"))
         assertEquals(Pkce.of("verifier-123").challenge, url.queryParameter("code_challenge"))

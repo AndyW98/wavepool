@@ -1,17 +1,17 @@
 # AI assistant
 
-Stillwater's assistant talks to an AI model you connect: a cloud provider such as OpenRouter, Gemini,
+Wave Pool's assistant talks to an AI model you connect: a cloud provider such as OpenRouter, Gemini,
 ChatGPT or Claude, a model on this phone, or your own server. The assistant is off by default. Turn
 it on in **Settings → AI → AI assistant**.
 
 ## Connect a provider
 
-Select **Add connection** in **Settings → AI** and choose one of these. Stillwater shows each step
+Select **Add connection** in **Settings → AI** and choose one of these. Wave Pool shows each step
 and opens the right page for you; there are no addresses or model names to type.
 
 | Choice | What you do | Cost |
 |---|---|---|
-| **OpenRouter** | Tap **Sign in with OpenRouter**, sign in or create an account, approve Stillwater and come back. One account reaches ChatGPT, Claude, Gemini and other models. | Pay as you go: add credit on OpenRouter. |
+| **OpenRouter** | Tap **Sign in with OpenRouter**, sign in or create an account, approve Wave Pool and come back. One account reaches ChatGPT, Claude, Gemini and other models. | Pay as you go: add credit on OpenRouter. |
 | **Gemini (Google)** | Tap **Get a key**, sign in with Google, tap **Create API key** and **Copy**, come back and tap **Paste key**, then **Connect**. | Free to start; some models need billing. |
 | **ChatGPT (OpenAI)** | Tap **Get a key**, sign in, add credit under Billing, create a secret key and copy it, come back and tap **Paste key**, then **Connect**. | Prepaid credit, separate from a ChatGPT subscription. |
 | **Claude (Anthropic)** | Tap **Get a key**, sign in to the Claude Console, add credit, create a key with **Scope** set to one workspace (Default is fine) and copy it (it's shown once), come back and tap **Paste key**, then **Connect**. | Prepaid credit, separate from a Claude subscription. |
@@ -21,16 +21,16 @@ and opens the right page for you; there are no addresses or model names to type.
 **Connect** checks the key, picks the provider's strongest model it can find and turns on image
 input. Tap the connection later to choose a different model. If no model matches, the full form
 opens so you can pick one. Paste recognises which provider a key belongs to and tells you if you
-chose the wrong one. Requests are billed to your account with the provider, never by Stillwater.
+chose the wrong one. Requests are billed to your account with the provider, never by Wave Pool.
 Messages, and the pages you attach, go to the provider you connect.
 
 If a request fails with "needs credit", add credit on the provider's site. "Limiting requests"
 means you sent many requests quickly or used up a free allowance. Other errors end with the provider's own
 explanation ("The provider said: …"). A Claude key scoped to the whole organization fails until it
-names a workspace, so Stillwater asks for a key scoped to one workspace instead.
+names a workspace, so Wave Pool asks for a key scoped to one workspace instead.
 
 !!! note "Signing in with OpenRouter"
-    While you sign in, Stillwater listens for OpenRouter's reply on this phone only (address
+    While you sign in, Wave Pool listens for OpenRouter's reply on this phone only (address
     `127.0.0.1`). The listener closes when the browser returns, when you tap **Cancel**, or after
     five minutes. If sign-in times out, try again or use **Open key page** to paste a key.
 
@@ -42,13 +42,13 @@ names a workspace, so Stillwater asks for a key scoped to one workspace instead.
 2. Select **Add connection**. Give it a name and enter the server's base URL, such as
    `http://192.168.1.20:1234/v1`. Use the address of the machine running the model and the port and
    base path configured on that server.
-3. If your server requires authentication, enter its API key in the **API key** field. Stillwater
+3. If your server requires authentication, enter its API key in the **API key** field. Wave Pool
    encrypts saved keys using Android Keystore-backed encryption.
 4. Open the **Model** dropdown to load models from the server and select one. Use **Enter model ID manually** when needed.
    Set **Can see images** and **Can use tools** according to the model's capabilities.
    !!! warning "Keys over plain http"
        If the address starts with `http://` and the server isn't on your network (not a local,
-       private or `.local` address), Stillwater warns that your key would be sent unencrypted and asks
+       private or `.local` address), Wave Pool warns that your key would be sent unencrypted and asks
        you to confirm before saving. Use `https://` when the server supports it.
 5. Select **Test connection** for a short test reply. Select **Save** to keep the connection.
    The first connection becomes the default. Use **Make default** on a different connection to
@@ -154,19 +154,19 @@ sending a new message, or interrupting in voice mode stops the speech at once.
 ### Voice mode
 
 With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** under the chat to
-talk with the assistant hands-free (allow microphone access when prompted). Stillwater listens, sends what
+talk with the assistant hands-free (allow microphone access when prompted). Wave Pool listens, sends what
 you said, reads the reply aloud as it streams in, and then listens again. It works with any connection; with
 **On this device** for both speech directions and an on-device chat connection it works without a network.
 
-- **Listening…**: speak, then pause; Stillwater notices the pause and sends. Tap **Done talking** to send
+- **Listening…**: speak, then pause; Wave Pool notices the pause and sends. Tap **Done talking** to send
   straight away (push to talk).
 - **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written.
 - **Speaking…**: tap **Interrupt** to stop the reply (both the speech and the writing) and talk again.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
   usual and the microphone stays off until you decide.
-- **End voice mode** stops everything. Closing the chat, leaving Stillwater or turning AI off also ends it.
+- **End voice mode** stops everything. Closing the chat, leaving Wave Pool or turning AI off also ends it.
 
-A small waveform shows who is talking. While Stillwater listens (in voice mode or when you **Dictate**), the
+A small waveform shows who is talking. While Wave Pool listens (in voice mode or when you **Dictate**), the
 bars move with your voice, in the accent colour, so you can see that the microphone hears you. While the
 assistant speaks, they move with its voice. While your words are transcribed or the reply is being written,
 they breathe slowly. With animations turned off in Android's settings, the waiting bars stay still. Screen
@@ -176,13 +176,13 @@ sound only where Android allows it; otherwise they move gently.
 ## Chat on this device
 
 In **Settings → AI**, add an **On this device** connection and set up its model. The size is
-shown before download. Stillwater uses Gemma 4 E2B on phones with 8 GB RAM or more
+shown before download. Wave Pool uses Gemma 4 E2B on phones with 8 GB RAM or more
 and Qwen3.5 0.8B on smaller phones. **Customise models** also accepts a chat GGUF from the
-device. Models stay in Stillwater's private storage.
+device. Models stay in Wave Pool's private storage.
 
 Local chat supports text and approved local library actions when the model supports tools.
 The model is loaded with the first message, which can take a while for the larger model, and
-stays loaded while the chat is open; Stillwater frees its memory shortly after you close the chat
+stays loaded while the chat is open; Wave Pool frees its memory shortly after you close the chat
 or leave the app. Use **Stop** to cancel a reply. If the phone doesn't have enough free memory,
 the chat says how much the model needs: close other apps or choose a smaller model under
 **Customise models**. Replies are limited in length, and a long conversation can fill the
@@ -192,24 +192,24 @@ model's context: start a new chat when it does.
 
 Under **Settings → AI → Customise models**, **Choose from Hugging Face…** lets you use a
 public model instead of the default for a use case. Type or paste a repo as `owner/name` (a
-huggingface.co page link works too) and tap **Look up**. Stillwater lists that repo's files the use
+huggingface.co page link works too) and tap **Look up**. Wave Pool lists that repo's files the use
 case can load (`.gguf` files, or `ggml-*.bin` for speech to text) with their size and the repo's
 licence. Tap **Download** next to one.
 
-- Stillwater contacts huggingface.co only when you tap **Look up** or **Download**, never in the
+- Wave Pool contacts huggingface.co only when you tap **Look up** or **Download**, never in the
   background, and sends no account, token or personal data.
 - **Gated and private repos are refused.** They need a Hugging Face account and accepting terms
-  on the website, which Stillwater doesn't support.
+  on the website, which Wave Pool doesn't support.
 - The download is pinned to the repo's current version, so it is the exact file you were shown.
   It resumes if interrupted, checks free space first and follows the Wi-Fi-only setting. Progress
   shows in the button.
-- Stillwater checks the file's format, uses the hub's checksum when it gives one, and otherwise
+- Wave Pool checks the file's format, uses the hub's checksum when it gives one, and otherwise
   records the file's checksum so later checks can spot damage.
-- The model stays in Stillwater's private storage like the defaults. It never appears in your
+- The model stays in Wave Pool's private storage like the defaults. It never appears in your
   library, to other devices, or in backups. **Back to default** deletes it and uses the default
   model again.
 
-Hugging Face may host a model with a licence that limits use: read it on the model's page. Stillwater
+Hugging Face may host a model with a licence that limits use: read it on the model's page. Wave Pool
 can't tell whether a model runs well on your phone; a large one may fail to load.
 
 ## Approvals

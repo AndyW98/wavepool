@@ -30,7 +30,7 @@ These need explicit sign-off from the owner before they change.
 | Background sharing is opt-in | Locked decision 3 unchanged (each install serves its own library); this only keeps serving when the app isn't open. Off by default because of battery cost; visible notification. Approved by the owner. |
 | Peer PDFs are viewed from a temporary copy | `PdfRenderer` needs a local file; the copy lives in the cache, is deleted when the reader closes, and is never added to the library. Clarifies locked decision 2. Approved by the owner. |
 | A peer's other files are download-only | Handing a LAN URL to another app, or caching the bytes, would bend locked decision 2. It can be downloaded (explicitly, per item), and the downloaded copy can then be opened with **Open with**. |
-| Tapping a file never opens another app | Catch-all apps (file managers, terminals) register for every type, so handing files out automatically kept picking the wrong app. Tapping opens Stillwater's own view; another app is always an explicit **Open with** (Android's chooser). |
+| Tapping a file never opens another app | Catch-all apps (file managers, terminals) register for every type, so handing files out automatically kept picking the wrong app. Tapping opens Wave Pool's own view; another app is always an explicit **Open with** (Android's chooser). |
 | Watched folders add videos and PDFs only | So upgrading doesn't flood libraries with `.srt`, `.nfo` and `.jpg` files that sit next to videos. No setting for it. |
 | Subscriptions apply to pasted links only | Locked decision 2 unchanged: nothing from peers (or a future server) is ever copied automatically. Approved by the owner. |
 | Cross-device search is grouped per device | Keeps "never mix local and remote rows into one unified list". Approved by the owner. |
@@ -42,7 +42,7 @@ These need explicit sign-off from the owner before they change.
 
 - **Use a small provider interface.** The OpenAI-compatible implementation reuses OkHttp and
   kotlinx.serialization, with `okhttp-sse` for streaming. Additional provider types can implement
-  the same interface. The agent and its approval policy stay in Stillwater.
+  the same interface. The agent and its approval policy stay in Wave Pool.
 - **Use public libraries for encryption and Markdown.** Tink encrypts API keys with a
   Keystore-backed keyset. The multiplatform Markdown renderer formats streamed replies in Compose
   and renders Markdown notes; its Coil 3 module loads a note's web pictures.

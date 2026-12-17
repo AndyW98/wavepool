@@ -1,7 +1,7 @@
 # Watching videos
 
 Tap any video to open it. Playback starts automatically and **resumes where you left off**:
-Stillwater remembers your place in every video, on this device and on your other devices.
+Wave Pool remembers your place in every video, on this device and on your other devices.
 
 ## Player controls
 

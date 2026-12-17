@@ -1,8 +1,8 @@
-site_name: Stillwater
-site_description: Private, self-hosted file library (videos, PDFs and more) for Android, with LAN streaming between your own devices.
+site_name: Wave Pool
+site_description: Private AI file manager for Android, with LAN streaming between your own devices.
 # GitLab CI sets SITE_URL to $CI_PAGES_URL; local previews fall back to localhost.
 site_url: !ENV [SITE_URL, "http://127.0.0.1:8000/"]
-repo_url: !ENV [REPO_URL, "https://github.com/AndyW98/stillwater"]
+repo_url: !ENV [REPO_URL, "https://github.com/AndyW98/wave-pool"]
 edit_uri: ""
 docs_dir: docs
 strict: true
@@ -72,7 +72,7 @@ nav:
       - CI and Pages: developer/ci-and-pages.md
       - Design decisions: developer/decisions.md
   - Product design:
-      - Design contract: DESIGN.md
+      - Product note: DESIGN.md
       - Roadmap: ROADMAP.md
       - UX and screens: UX_DESIGN.md
       - Musician acceptance template: testing/MUSICIAN_ACCEPTANCE.md

@@ -4,24 +4,24 @@
 
 Work through these in order:
 
-1. Stillwater is **open** (on screen) on **both** devices.
+1. Wave Pool is **open** (on screen) on **both** devices.
 2. Both are on the **same Wi-Fi network**: not one on Wi-Fi and one on mobile data, not a guest
    network.
 3. On Android 17+, the **local network** permission is allowed on both
-   (*Android Settings → Apps → Stillwater → Permissions*).
+   (*Android Settings → Apps → Wave Pool → Permissions*).
 4. A **VPN** on either device can hide the local network. Pause it and try again.
 5. Some routers block devices from seeing each other ("AP/client isolation", common on guest and
    mesh networks). Check the router's settings.
 
 ## A device I added always shows offline (grey)
 
-The same checks as above apply. A device is only online while Stillwater is open on it. Its
+The same checks as above apply. A device is only online while Wave Pool is open on it. Its
 status updates automatically within about 15 seconds of it coming back.
 
 ## A video from another device won't play or stops
 
-The other device went offline: it was locked, Stillwater was closed, or it left the Wi-Fi.
-Re-open Stillwater there and tap **Try again**. For something you'll watch away from home, use
+The other device went offline: it was locked, Wave Pool was closed, or it left the Wi-Fi.
+Re-open Wave Pool there and tap **Try again**. For something you'll watch away from home, use
 **Download to this device** first.
 
 ## A link won't add
@@ -65,7 +65,7 @@ subtitles.
 ## Background sharing stops after a while
 
 Some phones stop background work aggressively. In **Settings → Your devices**, tap **Battery
-optimisation settings…** and set Stillwater to *Unrestricted* / *Not optimised*. The notification
+optimisation settings…** and set Wave Pool to *Unrestricted* / *Not optimised*. The notification
 must stay visible; dismissing the app from recents doesn't stop it, **Stop sharing** does.
 
 ## I can't open the app (app lock)
@@ -75,7 +75,7 @@ recognised. That always works, because app lock uses Android's own lock.
 
 ## The preview takes a long time the first time
 
-On first launch Stillwater unpacks the link downloader (Python and yt-dlp) in the background.
+On first launch Wave Pool unpacks the link downloader (Python and yt-dlp) in the background.
 Previews are quicker afterwards. Big playlists also take longer to list.
 
 ## A linked video ("Keep files where they are") stopped playing

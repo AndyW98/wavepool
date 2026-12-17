@@ -208,7 +208,7 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 ```text
  Device A (viewer)                                Device B (owner)
        │                                  LibraryServer on an ephemeral port
-       │ ◀──── mDNS _stillwater._tcp, TXT id=<installId> ─────│
+       │ ◀──── mDNS _wavepool._tcp, TXT id=<installId> ───────│
        │ id on the allowlist? otherwise ignore                 │
        │ ── GET /api/v1/info ──────────────────────────────▶   │  health check (id must match)
        │ ── GET /api/v1/library ───────────────────────────▶   │  cached in remote_files

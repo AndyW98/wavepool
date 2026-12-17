@@ -1,6 +1,6 @@
 # Convert sheet music to MusicXML
 
-Stillwater can turn a printed part into a **MusicXML draft**. You can open the draft in MuseScore or another
+Wave Pool can turn a printed part into a **MusicXML draft**. You can open the draft in MuseScore or another
 notation app to play it back, transpose it or edit it. Conversion uses your own AI connection, so it needs
 an AI model that can see images (see [Connect a provider](ai-assistant.md#connect-a-provider)).
 
@@ -11,16 +11,16 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
 ## Convert a score
 
 1. Turn on the AI assistant and add a connection that can see images: OpenRouter, Gemini, ChatGPT or Claude.
-2. Open the PDF in Stillwater and choose **⋮ → Convert to MusicXML…**.
+2. Open the PDF in Wave Pool and choose **⋮ → Convert to MusicXML…**.
 3. Choose **This page** or **All pages**, then **Convert**. The button fills as each line of music is
    read. **Cancel** stops it, and nothing is saved.
 4. When it finishes, **"‹title› (MusicXML)"** appears in the same folder as the score, linked to it. The
    dialog lists anything that looked wrong, such as a measure whose notes don't add up to the time
-   signature. **Open** shows the draft in Stillwater's score viewer, the same as tapping it in your library (see below).
+   signature. **Open** shows the draft in Wave Pool's score viewer, the same as tapping it in your library (see below).
 5. Back on the PDF, a play bar appears under the pages: you can now play along on the original page
    (see [Play along on the original page](practise-with-a-score.md#play-along-on-the-original-page)).
 
-While converting, Stillwater also notes where each line, bar and note is on the page, by looking for bar
+While converting, Wave Pool also notes where each line, bar and note is on the page, by looking for bar
 lines and noteheads in each straightened line and matching them to the music the AI read. This needs no
 extra AI requests. The map is saved inside the MusicXML file, so it is backed up with it.
 
@@ -66,12 +66,12 @@ but can't be edited here.
 1. Choose **+** (Add files). With the AI assistant on, **Sheet music to MusicXML** appears at the bottom.
 2. Choose **Choose a photo** to pick one from your gallery, or **Take a photo** to use the camera. Hold the
    phone level over a flat, well-lit page and fill the frame with the music.
-3. Choose **Convert**. Stillwater whitens the table around the page, evens out shadows and straightens each
+3. Choose **Convert**. Wave Pool whitens the table around the page, evens out shadows and straightens each
    line of music along its own slope or curve, then reads it like a PDF page.
 4. If it works, the photo and **"‹title› (MusicXML)"** are added to the folder chosen in the sheet, linked
    together. If you cancel, or nothing could be read, the photo isn't kept.
 
-How it works: Stillwater finds each line of music on the page, straightens it, and sends it to your AI
+How it works: Wave Pool finds each line of music on the page, straightens it, and sends it to your AI
 connection as two overlapping halves, so the model sees the notes larger. It asks for the notes in ABC
 notation, then builds and checks the MusicXML on your phone. The key, time signature and note length carry
 over from line to line. If no lines of music can be found on a page that has music on it, the whole page is

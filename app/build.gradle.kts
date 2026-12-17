@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.stillwater"
+        applicationId = "app.wavepool"
         minSdk = 26
         targetSdk = 37
         versionCode = versionCodeOf(appVersion).coerceAtLeast(1)

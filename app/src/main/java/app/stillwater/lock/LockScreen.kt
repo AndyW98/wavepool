@@ -42,7 +42,7 @@ fun promptUnlock(activity: FragmentActivity, onSuccess: () -> Unit, onError: (St
     })
     prompt.authenticate(
         BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Stillwater")
+            .setTitle("Unlock Wave Pool")
             .setAllowedAuthenticators(LOCK_AUTHENTICATORS)
             .build(),
     )
@@ -66,7 +66,7 @@ fun LockScreen(onUnlocked: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Icon(Icons.Rounded.Lock, null, tint = Sw.Accent, modifier = Modifier.size(48.dp))
-        Text("Stillwater is locked", style = MaterialTheme.typography.titleLarge, color = Sw.Text)
+        Text("Wave Pool is locked", style = MaterialTheme.typography.titleLarge, color = Sw.Text)
         message?.let { Text(it, color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall) }
         Button(onClick = ::ask, shape = MaterialTheme.shapes.medium) { Text("Unlock") }
     }

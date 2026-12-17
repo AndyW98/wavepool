@@ -176,7 +176,7 @@ class ScoreRecorder(
                     is TakeOutcome.Added -> Unit
                     TakeOutcome.Empty -> messages.value = RecordingMessage(scoreId, "Couldn't finish recording: no sound was captured")
                     TakeOutcome.KeptForRetry -> messages.value = RecordingMessage(
-                        scoreId, "The recording is saved on this phone but couldn't be added yet. Stillwater will try again next time it opens.",
+                        scoreId, "The recording is saved on this phone but couldn't be added yet. Wave Pool will try again next time it opens.",
                     )
                 }
             } catch (e: CancellationException) {

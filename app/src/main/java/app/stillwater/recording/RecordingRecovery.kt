@@ -24,7 +24,7 @@ class RecordingRecovery(private val store: TakeStore, private val ingest: TakeIn
                 TakeOutcome.Empty ->
                     "Found $what, but no sound had been saved, so there was nothing to recover."
                 TakeOutcome.KeptForRetry ->
-                    "Found $what. It is safe on this phone but couldn't be added yet; Stillwater will try again next time it opens."
+                    "Found $what. It is safe on this phone but couldn't be added yet; Wave Pool will try again next time it opens."
             }
         }
         return notices
