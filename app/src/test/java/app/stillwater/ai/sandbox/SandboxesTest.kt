@@ -159,4 +159,61 @@ class SandboxesTest {
         assertTrue(folder.list()!!.isEmpty())
         assertEquals(listOf(Sandboxes.DEFAULT_ID), sandboxes.all().map { it.id })
     }
+
+    @Test fun `Default takes its settings from the seed once, on creation only`() = runBlocking {
+        var seed = SandboxSettings(SandboxSwitch.ON, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true)
+        val seeded = Sandboxes(db.sandboxes(), root, legacy, defaultSettings = { seed }, clock = { now }, newId = { "s${++ids}" })
+
+        val first = seeded.ensureDefault()
+        assertEquals(seed, first.settings)
+
+        seed = SandboxSettings.ALL_OFF
+        seeded.setNetwork(Sandboxes.DEFAULT_ID, SandboxSwitch.ASK)
+        assertEquals("an existing Default keeps its own settings", SandboxSwitch.ASK, seeded.ensureDefault().network)
+        assertEquals(SandboxSwitch.ON, seeded.ensureDefault().codeExecution)
+        assertEquals("new sandboxes ignore the seed", SandboxSettings.ALL_OFF, seeded.create("Work").settings)
+    }
+
+    @Test fun `Default is seeded from the old global Python settings`() {
+        assertEquals(
+            SandboxSettings(SandboxSwitch.OFF, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.OFF, browser = true),
+            Sandboxes.seedDefault(pythonEnabled = false, pythonNetwork = false),
+        )
+        assertEquals(
+            "network without Python was never usable",
+            SandboxSwitch.OFF, Sandboxes.seedDefault(pythonEnabled = false, pythonNetwork = true).network,
+        )
+        assertEquals(
+            SandboxSettings(SandboxSwitch.OFF, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true),
+            Sandboxes.seedDefault(pythonEnabled = true, pythonNetwork = false),
+        )
+        assertEquals(
+            SandboxSettings(SandboxSwitch.ON, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true),
+            Sandboxes.seedDefault(pythonEnabled = true, pythonNetwork = true),
+        )
+    }
+
+    @Test fun `each setting is saved on its own and observed`() = runBlocking {
+        val work = sandboxes.create("Work")
+        val observed = sandboxes.observe(work.id)
+        now = 400L
+
+        sandboxes.setNetwork(work.id, SandboxSwitch.ASK)
+        assertEquals(SandboxSettings(network = SandboxSwitch.ASK), observed.first()!!.settings)
+        sandboxes.setLibraryAccess(work.id, SandboxLibraryAccess.READ_ONLY)
+        sandboxes.setCodeExecution(work.id, SandboxSwitch.ON)
+        sandboxes.setBrowser(work.id, true)
+
+        val saved = observed.first()!!
+        assertEquals(
+            SandboxSettings(SandboxSwitch.ASK, SandboxLibraryAccess.READ_ONLY, SandboxSwitch.ON, browser = true),
+            saved.settings,
+        )
+        assertEquals(400L, saved.updatedAt)
+        assertEquals("Work", saved.name)
+        assertEquals(SandboxSettings.ALL_OFF, sandboxes.ensureDefault().settings)
+
+        sandboxes.delete(work.id)
+        assertNull(observed.first())
+    }
 }

@@ -74,9 +74,9 @@ class SettingsPagesTest {
     @Test fun `the AI page is only the switch while AI is off, and adds the rest when on`() {
         container.aiSettings.setEnabled(false)
         show(WindowWidthSizeClass.Compact, page = SettingsPage.Ai)
-        assertPage("AI assistant", absent = listOf("PLUGINS", "What do you want to use it for?"))
+        assertPage("AI assistant", absent = listOf("PLUGINS", "SANDBOXES", "What do you want to use it for?"))
         compose.runOnIdle { container.aiSettings.setEnabled(true) }
-        assertPage("AI assistant", "PLUGINS", "What do you want to use it for?")
+        assertPage("AI assistant", "SANDBOXES", "PLUGINS", "What do you want to use it for?")
     }
 
     @Test fun `a deep link opens that page`() {

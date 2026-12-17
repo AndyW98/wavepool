@@ -17,13 +17,17 @@ import java.util.UUID
  *
  * The Default sandbox (id [DEFAULT_ID]) always exists: [ensureDefault] creates it on first use, including
  * after an upgrade or after "Delete all AI data", and moves the old SharedPreferences workspace into its
- * folder. A chat whose `sandboxId` is null belongs to the Default sandbox.
+ * folder. A chat whose `sandboxId` is null belongs to the Default sandbox. When Default is created its
+ * settings come from [defaultSettings] (see [seedDefault]), so the assistant keeps what it could do before
+ * sandboxes existed; every other new sandbox starts with everything off.
  */
 class Sandboxes(
     private val dao: SandboxDao,
     private val root: File,
     /** The pre-sandbox workspace ("assistant_workspace" preferences), migrated once into Default. */
     private val legacyWorkspace: SharedPreferences,
+    /** Settings for the Default sandbox, read once when the row is created. */
+    private val defaultSettings: () -> SandboxSettings = { SandboxSettings.ALL_OFF },
     private val clock: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
@@ -35,6 +39,9 @@ class Sandboxes(
 
     suspend fun get(id: String): SandboxEntity? = dao.get(id)
 
+    /** One sandbox, updated as its name or settings change; null once it is deleted. */
+    fun observe(id: String): Flow<SandboxEntity?> = dao.observe(id)
+
     /** The sandbox a chat belongs to: null or an unknown id means Default. */
     suspend fun forChat(sandboxId: String?): SandboxEntity =
         sandboxId?.let { dao.get(it) } ?: ensureDefault()
@@ -42,7 +49,10 @@ class Sandboxes(
     /** The Default sandbox, created (with its folder, and the legacy workspace moved in) if missing. */
     suspend fun ensureDefault(): SandboxEntity = lock.withLock {
         val now = clock()
-        dao.insertIfAbsent(SandboxEntity(DEFAULT_ID, DEFAULT_NAME, DEFAULT_ID, createdAt = now, updatedAt = now))
+        if (dao.get(DEFAULT_ID) == null) {
+            val fresh = SandboxEntity(DEFAULT_ID, DEFAULT_NAME, DEFAULT_ID, createdAt = now, updatedAt = now)
+            dao.insertIfAbsent(fresh.withSettings(defaultSettings()))
+        }
         val sandbox = checkNotNull(dao.get(DEFAULT_ID))
         withContext(Dispatchers.IO) {
             val dir = folderOf(sandbox).apply { mkdirs() }
@@ -78,6 +88,15 @@ class Sandboxes(
         require(clean.isNotEmpty()) { "A sandbox needs a name" }
         dao.rename(id, clean, clock())
     }
+
+    suspend fun setNetwork(id: String, network: SandboxSwitch) = dao.setNetwork(id, network, clock())
+
+    suspend fun setLibraryAccess(id: String, access: SandboxLibraryAccess) = dao.setLibraryAccess(id, access, clock())
+
+    suspend fun setCodeExecution(id: String, codeExecution: SandboxSwitch) =
+        dao.setCodeExecution(id, codeExecution, clock())
+
+    suspend fun setBrowser(id: String, browser: Boolean) = dao.setBrowser(id, browser, clock())
 
     /** Deletes a sandbox, its chats (cascade) and its folder. The Default sandbox can't be deleted. */
     suspend fun delete(id: String) {
@@ -120,6 +139,24 @@ class Sandboxes(
         private const val TAG = "Sandboxes"
         private val folderName = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
         private val legacyName = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+        /**
+         * The Default sandbox's settings when it is first created, from the assistant's settings before
+         * sandboxes existed, so that enforcing per-sandbox settings doesn't silently take anything away:
+         * - code execution is on when the global "Python sandbox" was on (each run still needs its approval);
+         * - network is on when "Sandbox network access" was also on;
+         * - library access is read and write: searching and opening files and queueing downloads into the
+         *   library were always offered (queueing is a write and keeps its Ask approval);
+         * - the browser is on: it was always offered while AI is on (where Android System WebView works).
+         * With the global settings at their defaults (new installs, or after "Delete all AI data") that gives
+         * code and network off, library read and write, browser on.
+         */
+        fun seedDefault(pythonEnabled: Boolean, pythonNetwork: Boolean) = SandboxSettings(
+            network = if (pythonEnabled && pythonNetwork) SandboxSwitch.ON else SandboxSwitch.OFF,
+            libraryAccess = SandboxLibraryAccess.READ_WRITE,
+            codeExecution = if (pythonEnabled) SandboxSwitch.ON else SandboxSwitch.OFF,
+            browser = true,
+        )
 
         /** One path segment: letters, digits, `-` and `_`, never `.` or `..`. */
         fun validFolderName(name: String) = folderName.matches(name)

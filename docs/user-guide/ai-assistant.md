@@ -278,6 +278,30 @@ records that a screenshot was attached.
 
 Browser use requires an Android System WebView version that keeps separate browser profiles.
 
+## Sandboxes
+
+Every chat belongs to a sandbox: a folder of the assistant's own on this phone, plus four settings
+for what the assistant may do in that chat. Find them in **Settings → AI → Sandboxes** (shown while
+the AI assistant is on). Tap a sandbox to open its settings.
+
+| Setting | Choices | What it does |
+| --- | --- | --- |
+| **Network** | Off / Ask each time / On | Whether code in the sandbox can reach the internet. **Ask each time** asks you before each run that wants the network. |
+| **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library, such as adding links to the download queue. |
+| **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
+| **Browser** | Off / On | Whether the assistant can open web pages in its own browser. |
+
+New sandboxes start with everything off. The **Default** sandbox, which holds your existing chats, starts
+with what the assistant could already do: **Your library** set to read and write, **Browser** on, and
+**Run code** and **Network** on only if **Python sandbox** and **Sandbox network access** were on.
+[Approvals](#approvals) still apply on top: a setting that is on still asks first when the action's
+approval says Ask.
+
+!!! note
+    Wave Pool is moving the assistant to these per-sandbox settings. Until that is finished, the
+    **Python sandbox** and **Sandbox network access** switches below still decide whether Python runs
+    and can use the network.
+
 ## Python workspace and plugins
 
 Enable **Python sandbox** in **Settings → AI** to let the assistant list, read, and write text files
