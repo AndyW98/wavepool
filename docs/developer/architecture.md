@@ -192,7 +192,7 @@ The Room database is the source of truth; files follow it.
 | Table | Holds |
 |---|---|
 | `folders` | This device's folders. |
-| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: book, other; null = unclassified, which keeps every feature; #65). |
+| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: book, other; null = unclassified, which keeps every feature; #65). `trashedAt` (#18, schema 21): when the file was moved to the Trash, null otherwise; see **Trash** below. |
 | `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
 | `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
 | `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
@@ -208,6 +208,21 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 tables (#4) and turns the removed `CONCERT_PROGRAM` content type into `OTHER`. 18 → 19 (`RemoveMusicLabels` spec)
 drops the `music_labels` and `file_music_labels` tables (#7) and turns the removed `SHEET_MUSIC` content type into
 `OTHER`. The 15 → 16 migration that created those tables no longer seeds starter genres.
+
+**Trash** (#18, 20 → 21 adds `local_files.trashedAt`). A soft delete: `LocalLibrary.moveToTrash` sets
+`trashedAt` (and pauses an unfinished download, cancelling its work), `restoreFromTrash` clears it,
+`deleteFromTrash`/`emptyTrash` run the normal `deleteVideo`, and `purgeTrash` (at start-up, in
+`StillwaterApp.startBackgroundWork`) deletes rows trashed more than `LocalLibrary.TRASH_DAYS` (30) days ago.
+A trashed row keeps its bytes, details, tags, links and versions. Every browsing query filters
+`trashedAt IS NULL`: the list, favourites and tag lists, folder/total/unsorted and tag counts, `allReady`
+(the LAN snapshot), the download queue, failed/unfinished, recordings of a file, and the interactive
+duplicate checks (`findByUrl`, `findByTitleAndSize`, `copyOf`). `LocalLibrary.get` and `video` return null for a
+trashed row, so the player, readers, the LAN server's `openFile`, thumbnails and versions, and the assistant's
+tools treat it as gone; `trash()`/`trashed(id)` read it. `matchingUrls`/`matchingInputs` (subscriptions and
+watched folders) still count trashed rows, so a trashed file isn't added again automatically. Backups skip
+trashed rows. Storage counts a trashed file's bytes until it's deleted for good. Only the assistant's
+`trash_library_file` moves files to the Trash; the owner's own deletes are still immediate. The Trash UI is a
+section of `StorageScreen`.
 
 ## Peers
 
@@ -430,7 +445,7 @@ It is not a view onto the library: library access is one of its settings
     | Capability | Tools | Allowed when |
     | --- | --- | --- |
     | `LIBRARY_READ` | `search_library`, `open_library_file` | library Read only or Read and write |
-    | `LIBRARY_WRITE` | `queue_download` | library Read and write |
+    | `LIBRARY_WRITE` | `queue_download`, `create_library_note`, `rename_library_file`, `move_library_file`, `tag_library_file`, `trash_library_file` | library Read and write |
     | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `delete_sandbox_file`, `make_sandbox_folder`, `move_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
     | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
     | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
@@ -441,6 +456,16 @@ It is not a view onto the library: library access is one of its settings
     included) and otherwise allowed; each step is checked again as it runs, which is where a step's Ask
     prompts. `assistantActionRegistry` (`ai/agent/AssistantTools.kt`) builds the real tool list, and
     `SandboxToolCoverageTest` fails if any tool in it has no capability.
+
+    **Library write tools** (#18, `ai/actions/LibraryWriteActions.kt`), all `LIBRARY_WRITE` and `readOnly =
+    false` (so their default tier is Ask): `create_library_note` (title, Markdown text, optional folder:
+    `LocalLibrary.addNote` stages a `.md` file and submits an `IngestRequest.File` with `expectedKind =
+    MARKDOWN`, so it goes through `IngestPipeline` like any import), `rename_library_file`,
+    `move_library_file` (a folder name, created if missing; blank or "Unsorted" for none), `tag_library_file`
+    (`add`/`remove` lists; new tags are created) and `trash_library_file` (the Trash, never a hard delete).
+    They take the ids `search_library` returns and look them up with `LocalLibrary.get`, so only
+    `local_files` rows outside the Trash can be named; peers' files live in `remote_files` and never match.
+    They aren't plugin steps and aren't in the on-device model's `LOCAL_TOOLS`.
 
     The check is wired in one place, `AiAgent`. `ChatSession` passes a `sandbox` lambda that reads the
     chat's row and `Sandboxes.settingsForChat(sandboxId)` on every call (a deleted chat, or a sandbox
