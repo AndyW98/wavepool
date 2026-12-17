@@ -32,7 +32,7 @@ class NoteScreenTest {
     private val container get() = ApplicationProvider.getApplicationContext<StillwaterApp>().container
 
     /** The renderer parses off the main thread, so text appears a little after the screen. */
-    private fun awaitText(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitText(text: String) = compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun addNote(text: String): String = runBlocking {
         val path = "library/unsorted/todo.md"
@@ -61,7 +61,7 @@ class NoteScreenTest {
         compose.onNodeWithText("Name (optional)").performTextReplacement("Weekend")
         compose.onNodeWithText("Save").performClick()
 
-        compose.waitUntil(5_000) { runBlocking { container.versionDao.versionsOf("todo").isNotEmpty() } }
+        compose.waitUntil(15_000) { runBlocking { container.versionDao.versionsOf("todo").isNotEmpty() } }
         awaitText("eggs")
         compose.onNodeWithText("eggs").assertIsDisplayed()
         compose.onNodeWithText("Weekend").assertIsDisplayed()

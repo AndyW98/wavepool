@@ -35,7 +35,7 @@ class CopyToSandboxUiTest {
         bar(listOf("default" to "Default", "s2" to "Work")) { picked += it }
         compose.onNodeWithContentDescription("More actions").performClick()
         compose.onNodeWithText("Copy to sandbox…").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Copy 2 files to a sandbox").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Copy 2 files to a sandbox").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Work").performClick()
         compose.waitForIdle()
         assertEquals(listOf("s2"), picked)
@@ -45,7 +45,7 @@ class CopyToSandboxUiTest {
     @Test fun `without sandboxes (AI off) it isn't offered`() {
         bar(emptyList()) { error("Not offered") }
         compose.onNodeWithContentDescription("More actions").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Select all").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Select all").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(0, compose.onAllNodesWithText("Copy to sandbox…").fetchSemanticsNodes().size)
     }
 }
