@@ -436,22 +436,24 @@ class ShellRenderTest {
     }
 
     /**
-     * The PDF reader drawing on a score, with a saved ink layer and a draft. Ink's native code and the real
+     * The PDF reader drawing on a PDF, with a saved ink layer and a draft. Ink's native code and the real
      * PdfRenderer don't run here, so the pages, the layer and the strokes are fakes ("x,y x,y …" in page units).
      */
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletReaderInk() {
-        val pdf = File(c.libraryRoot, "score.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
+        val pdf = File(c.libraryRoot, "manual.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
         val sheet = object : app.stillwater.ingest.PdfPages {
             override fun open(fd: android.os.ParcelFileDescriptor) = object : app.stillwater.ingest.PdfDoc {
                 override val pageCount = 3
                 override fun renderPage(index: Int, maxEdge: Int): Bitmap {
                     val w = (maxEdge / 1.4142f).toInt(); val bmp = Bitmap.createBitmap(w, maxEdge, Bitmap.Config.ARGB_8888)
                     val canvas = Canvas(bmp).apply { drawColor(android.graphics.Color.WHITE) }
-                    val line = Paint().apply { color = android.graphics.Color.DKGRAY; strokeWidth = 1f }
-                    for (staff in 0 until 9) for (l in 0 until 5) {
-                        val y = w * (0.12f + staff * 0.15f + l * 0.012f)
-                        canvas.drawLine(w * 0.08f, y, w * 0.92f, y, line)
+                    // Grey bars standing in for lines of text, in paragraphs of five.
+                    val line = Paint().apply { color = android.graphics.Color.LTGRAY; strokeWidth = w * 0.008f }
+                    for (row in 0 until 40) {
+                        val y = w * (0.12f + row * 0.032f + (row / 5) * 0.03f)
+                        val end = if (row % 5 == 4) 0.6f else 0.92f
+                        canvas.drawLine(w * 0.08f, y, w * end, y, line)
                     }
                     return bmp
                 }
@@ -498,13 +500,13 @@ class ShellRenderTest {
             ) = androidx.compose.foundation.layout.Box(modifier)
         }
         val vm = app.stillwater.ui.reader.PdfReaderViewModel(
-            app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Clair de lune", 0, false),
-            sheet, onPage = {}, fileId = "score", versions = versions,
+            app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Bike repair manual", 0, false),
+            sheet, onPage = {}, fileId = "manual", versions = versions,
             renderer = app.stillwater.versions.InkPageRenderer(store) { canvas, strokes -> draw(canvas, strokes, canvas.width.toFloat()) },
         )
         vm.addStroke(0, "FF1565C0:380,300 400,280 420,300 440,280 460,300")
         compose.setContent {
-            StillwaterTheme(Palettes.default) { app.stillwater.ui.reader.ReaderContent(vm, "Clair de lune", ink, onBack = {}) }
+            StillwaterTheme(Palettes.default) { app.stillwater.ui.reader.ReaderContent(vm, "Bike repair manual", ink, onBack = {}) }
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()

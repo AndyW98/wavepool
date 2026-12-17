@@ -65,7 +65,7 @@ Installing the wrong one fails with *"App not installed"*, which is harmless; ju
 
 !!! warning "Uninstalling deletes the library"
     Videos copied or downloaded into Wave Pool live in the app's own storage
-    (`Android/data/app.stillwater/files`). Android **deletes that folder when the app is
+    (`Android/data/app.wavepool/files`). Android **deletes that folder when the app is
     uninstalled**, and the app doesn't use cloud backup. Videos you added with
     **Keep files where they are** stay where they were.
 

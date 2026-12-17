@@ -18,9 +18,10 @@ starting at 1.0.0. "Wave Pool" is a working name.
 ## What no longer applies
 
 Stillwater's music-first design contract (score practice, concert programmes, the musician journey)
-no longer applies to Wave Pool. The sheet music, score and concert features are still in the code
-until their removal tickets are done; part isolation and recording stay. The [Roadmap](ROADMAP.md)
-and [UX and screens](UX_DESIGN.md) pages are Stillwater's and are kept for reference only.
+no longer applies to Wave Pool. Sheet music, scores, the MusicXML viewer, play-along, the metronome,
+concerts and music labels have been removed; part isolation and recording stay as general audio
+features. The [Roadmap](ROADMAP.md) and [UX and screens](UX_DESIGN.md) pages are Stillwater's and are
+kept for reference only, under *History (Stillwater)*.
 
 The locked decisions and scope boundary in `AGENTS.md` (peer allowlist, streaming by default, each
 install serves its own library, local and remote rows kept apart, Android only) still apply until
