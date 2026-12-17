@@ -22,7 +22,7 @@ class LicencesTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun `notices list the bundled engines and the offered models with their licences`() {
-        assertEquals(listOf("ggml", "BSRoformer.cpp", "whisper.cpp", "llama.cpp", "TTS.cpp", "OpenSheetMusicDisplay"), OpenSourceNotices.engines.map { it.name })
+        assertEquals(listOf("ggml", "BSRoformer.cpp", "whisper.cpp", "llama.cpp", "TTS.cpp"), OpenSourceNotices.engines.map { it.name })
         val models = OpenSourceNotices.models()
         assertEquals(
             listOf(ModelRegistry.isolatePart.name, ModelRegistry.whisperBase.name, ModelRegistry.whisperSmall.name, ModelRegistry.kokoro.name, ModelRegistry.chatModel.name, ModelRegistry.compactChatModel.name),

@@ -8,8 +8,5 @@
     <!-- Versions of notes (their whole text), so "Open with another app" can show the version on screen. -->
     <external-files-path name="versions" path="versions/" />
     <files-path name="versions-internal" path="versions/" />
-    <!-- Camera captures of sheet music (#71): the camera app writes the photo into the staging folder. -->
-    <external-files-path name="captures" path="recordings-pending/" />
-    <files-path name="captures-internal" path="recordings-pending/" />
     <!-- Nothing under the cache: peers' PDFs copied there for reading are never handed to other apps. -->
 </paths>

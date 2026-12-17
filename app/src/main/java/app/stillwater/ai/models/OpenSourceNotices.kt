@@ -17,7 +17,6 @@ object OpenSourceNotices {
         OpenSourceNotice("whisper.cpp", "MIT", "https://github.com/ggml-org/whisper.cpp", "Speech to text engine (v1.9.6)"),
         OpenSourceNotice("llama.cpp", "MIT", "https://github.com/ggml-org/llama.cpp/blob/v1.1.0/LICENSE", "On-device chat engine (v1.1.0)"),
         OpenSourceNotice("TTS.cpp", "MIT", "https://github.com/mmwillet/TTS.cpp/blob/c04c77a/LICENSE", "Kokoro speech synthesis engine"),
-        OpenSourceNotice("OpenSheetMusicDisplay", "BSD-3-Clause", "https://github.com/opensheetmusicdisplay/opensheetmusicdisplay", "MusicXML viewer (v3.0.0; bundles VexFlow, JSZip and pako, MIT)"),
     )
 
     /** Downloadable default models, each once, with the use cases it serves. */

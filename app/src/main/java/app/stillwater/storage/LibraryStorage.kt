@@ -57,10 +57,6 @@ class LibraryStorage(
     fun newNoteInput(prefix: String): File =
         File.createTempFile("$prefix-", ".md", recordingInputs.apply { mkdirs() })
 
-    /** A staged photo of sheet music (picked or taken with the camera, #71), removed like a recording once ingested. */
-    fun newCaptureInput(): File =
-        File.createTempFile("capture-", ".jpg", recordingInputs.apply { mkdirs() })
-
     private val sharedInputs get() = File(root, "shared-pending")
 
     /**
@@ -72,10 +68,6 @@ class LibraryStorage(
         val dir = Files.createTempDirectory(sharedInputs.apply { mkdirs() }.toPath(), "share-").toFile()
         return File(dir, sharedFileName(displayName))
     }
-
-    /** A staged MusicXML draft converted from sheet music (#71), removed like a recording once ingested. */
-    fun newScoreInput(prefix: String): File =
-        File.createTempFile("$prefix-", ".musicxml", recordingInputs.apply { mkdirs() })
 
     /**
      * Only the app's own staging files may be removed after a managed ingest: recordings and notes,
@@ -144,7 +136,7 @@ class LibraryStorage(
     private fun sanitizeExt(ext: String) = ext.lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
 }
 
-private val STAGED_EXTENSIONS = setOf("m4a", "md", "musicxml", "jpg")
+private val STAGED_EXTENSIONS = setOf("m4a", "md")
 
 /**
  * A safe file name for a shared file called [displayName]: no folders or characters file systems reject, at most 100

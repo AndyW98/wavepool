@@ -97,7 +97,7 @@ reader needs the whole file on this device.
 ## Open a file in another app
 
 Tapping a file always opens it inside Wave Pool: videos in the player, PDFs in the reader, notes in
-the note view, MusicXML in the score viewer and photos (JPEG, PNG, WebP, GIF) in the image viewer, where you
+the note view and photos (JPEG, PNG, WebP, GIF) in the image viewer, where you
 pinch to zoom and double-tap to fit. Wave Pool never sends a file to another app on its own.
 
 To use another app, long-press the file to select it and tap **Open with** (↗) in the selection bar.

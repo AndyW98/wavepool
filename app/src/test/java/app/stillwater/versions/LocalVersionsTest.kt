@@ -84,16 +84,6 @@ class LocalVersionsTest {
         assertEquals(lib.storage.resolve("versions/$second.md"), versions.notes.file(nodes.single { it.id == second }))
     }
 
-    @Test fun `an edited score's versions hold its whole MusicXML`() = runBlocking {
-        val first = versions.scores.save("score", null, "<score-partwise/>", null)
-        val second = versions.scores.save("score", VersionRef.Local(first), "<score-partwise version=\"4.0\"/>", null)
-        val rows = lib.db.versions().versionsOf("score")
-        assertEquals(listOf("MUSICXML_TEXT", "MUSICXML_TEXT"), rows.map { it.kind })
-        assertEquals("versions/$second.musicxml", rows[1].payloadPath)
-        val nodes = versions.scores.observe("score").first()
-        assertEquals("<score-partwise version=\"4.0\"/>", versions.scores.read(nodes.single { it.id == second }))
-    }
-
     @Test fun `every version gets its own random id`() = runBlocking {
         val a = versions.save("score", null, InkLayer(mapOf(0 to listOf("a"))), null)
         val b = versions.save("score", null, InkLayer(mapOf(0 to listOf("a"))), null)

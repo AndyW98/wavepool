@@ -84,9 +84,6 @@ class LocalVersions<S>(
     /** Markdown notes: each version is the note's whole text. */
     val notes: NoteVersions = textVersions(KIND_MARKDOWN_TEXT)
 
-    /** MusicXML scores edited in Stillwater (#72): each version is the score's whole text. */
-    val scores: NoteVersions = textVersions(KIND_MUSICXML_TEXT)
-
     private fun textVersions(kind: String): NoteVersions = object : NoteVersions {
         override fun observe(fileId: String) = this@LocalVersions.observe(fileId)
         override suspend fun read(node: VersionNode): String =
@@ -132,13 +129,11 @@ class LocalVersions<S>(
     companion object {
         const val KIND_PDF_INK = "PDF_INK"
         const val KIND_MARKDOWN_TEXT = "MARKDOWN_TEXT"
-        const val KIND_MUSICXML_TEXT = "MUSICXML_TEXT"
         /** Version kinds this app shows, serves to peers and keeps in backups. */
-        val KINDS = setOf(KIND_PDF_INK, KIND_MARKDOWN_TEXT, KIND_MUSICXML_TEXT)
+        val KINDS = setOf(KIND_PDF_INK, KIND_MARKDOWN_TEXT)
         fun payloadPath(versionId: String, kind: String = KIND_PDF_INK) =
             "versions/$versionId." + when (kind) {
                 KIND_MARKDOWN_TEXT -> "md"
-                KIND_MUSICXML_TEXT -> "musicxml"
                 else -> "ink"
             }
     }

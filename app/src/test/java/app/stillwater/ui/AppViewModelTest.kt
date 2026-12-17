@@ -344,12 +344,17 @@ class AppViewModelTest {
         assertEquals(Screen.Library, vm.screen.value)
     }
 
-    @Test fun `tapping a compressed MusicXML file opens the score viewer`() {
+    @Test fun `a MusicXML file is like any other file - tapping points to Open with, which offers its MusicXML type`() {
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
             .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
         insertOther("m1", "mxl", "application/zip")
         vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, id = "m1"))
-        assertEquals(Screen.Score("m1"), await { vm.screen.first { it is Screen.Score } })
+        assertEquals("Wave Pool can't show this kind of file. Select it and choose Open with.", await { vm.messages.first() })
+        assertEquals(Screen.Library, vm.screen.value)
+        vm.toggleSelect("m1")
+        vm.openSelectedWith()
+        val event = await { vm.events.first() } as UiEvent.OpenWith
+        assertEquals("application/vnd.recordare.musicxml", event.target.mimeType)
     }
 
     @Test fun `tapping a photo opens it in the in-app image viewer, not another app`() {
