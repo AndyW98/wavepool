@@ -8,5 +8,8 @@
     <!-- Versions of notes (their whole text), so "Open with another app" can show the version on screen. -->
     <external-files-path name="versions" path="versions/" />
     <files-path name="versions-internal" path="versions/" />
+    <!-- Files in the assistant's sandbox folders (filesDir/sandboxes/), shared or opened only when the owner asks,
+         with a read-only grant. Never written through the provider. -->
+    <files-path name="sandboxes" path="sandboxes/" />
     <!-- Nothing under the cache: peers' PDFs copied there for reading are never handed to other apps. -->
 </paths>
