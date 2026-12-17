@@ -1,0 +1,349 @@
+package app.stillwater.ai.sandbox
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.stillwater.ai.actions.AiAction
+import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.actions.AiActionSequence
+import app.stillwater.ai.actions.OpenLibraryFileAction
+import app.stillwater.ai.agent.AgentEvent
+import app.stillwater.ai.agent.AiAgent
+import app.stillwater.ai.agent.AiApprovals
+import app.stillwater.ai.agent.Decision
+import app.stillwater.ai.agent.assistantActionRegistry
+import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserActions
+import app.stillwater.ai.browser.BrowserCapability
+import app.stillwater.ai.browser.BrowserSession
+import app.stillwater.ai.browser.PageModel
+import app.stillwater.ai.browser.WebProfiles
+import app.stillwater.ai.data.AiApprovalEntity
+import app.stillwater.ai.data.AiRole
+import app.stillwater.ai.data.AiTier
+import app.stillwater.ai.plugins.AssistantPlugins
+import app.stillwater.ai.provider.AiEvent
+import app.stillwater.ai.provider.AiProvider
+import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.provider.LOCAL_TOOLS
+import app.stillwater.ai.provider.LocalChatModel
+import app.stillwater.ai.provider.LocalModelProvider
+import app.stillwater.ai.provider.LocalTextEngine
+import app.stillwater.ai.workspace.AiWorkspace
+import app.stillwater.ai.workspace.PythonResult
+import app.stillwater.data.db.StillwaterDatabase
+import app.stillwater.testing.TestLibrary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Collections
+
+/**
+ * Every real assistant tool (built-ins, browser tools, workspace and Python, create_plugin, and one plugin per
+ * step type plus mixed ones) against all 54 sandbox settings (network 3 × library 3 × code 3 × browser 2).
+ *
+ * The expected answer comes from [expect], an oracle written out here from the documented table, not from
+ * [SandboxPolicy]. Each combination is checked on the pure policy and through the real [AiAgent]: which tools
+ * the provider is offered, and what a forced call of every tool (offered or not) gets back.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SandboxMatrixTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    private lateinit var fixture: TestLibrary
+    private lateinit var db: StillwaterDatabase
+    private lateinit var plugins: AssistantPlugins
+    private lateinit var registry: AiActionRegistry
+
+    /** Plugin id → its step ids, for the oracle. */
+    private val pluginSteps = mutableMapOf<String, List<String>>()
+
+    private enum class Expect { ALLOW, ASK, DENY }
+
+    @Before fun setUp() = runBlocking<Unit> {
+        fixture = TestLibrary(temp.newFolder())
+        db = Room.inMemoryDatabaseBuilder(context, StillwaterDatabase::class.java).build()
+        plugins = AssistantPlugins(context)
+        plugins.clear()
+        // One plugin per step type create_plugin accepts, one with only Python, and two mixed ones.
+        val single = STEP_TYPES.associateWith { listOf(it) }
+        val definitions = single.mapKeys { "Only ${it.key}" } + mapOf(
+            "Library and code" to listOf("search_library", "run_python"),
+            "Every step" to STEP_TYPES,
+        )
+        for ((name, steps) in definitions) {
+            val json = steps.joinToString(",") { """{"action":"$it","arguments":{}}""" }
+            plugins.proposalAction.run("""{"name":"$name","description":"d","steps":[$json]}""")
+        }
+        plugins.proposalAction.run("""{"name":"Python only","description":"d","python":"print(1)"}""")
+        for (plugin in plugins.plugins.value) {
+            assertTrue(plugins.enable(plugin.id, true))
+            pluginSteps[plugin.id] = plugin.permissions
+        }
+        assertEquals(STEP_TYPES.size + 3, pluginSteps.size)
+
+        val session = BrowserSession(object : WebProfiles {
+            override fun supported() = true
+            override fun create(name: String) = Unit
+            override fun delete(name: String) = Unit
+            override fun names() = emptyList<String>()
+        }) { error("No page: nothing may run in this test") }
+        registry = assistantActionRegistry(
+            fixture.library,
+            OpenLibraryFileAction { _, _ -> error("Nothing may run in this test") },
+            plugins,
+            BrowserActions(session, { AiTier.ALLOW }),
+            AiWorkspace({ _, _ -> error("Nothing may run in this test") }) { error("No network") },
+        )
+        // Every tool asks (never Never, so the tier hides nothing). With the owner always answering Deny,
+        // a prompt without a sandbox reason means the sandbox allowed the call and nothing ever runs.
+        for (action in registry.actions) if (action !is BrowserAction) db.ai().setApproval(AiApprovalEntity(action.id, AiTier.ASK))
+        val approvals = AiApprovals(db.ai())
+        BrowserCapability.entries.forEach { approvals.setCapabilityTier(it, AiTier.ASK) }
+    }
+
+    @After fun tearDown() {
+        plugins.clear()
+        db.close()
+        fixture.close()
+    }
+
+    /** The documented table, independent of [SandboxPolicy]. */
+    private fun expect(id: String, s: SandboxSettings): Expect = when {
+        id in pluginSteps -> if (pluginSteps.getValue(id).any { expect(it, s) == Expect.DENY }) Expect.DENY else Expect.ALLOW
+        id.startsWith("browser_") -> if (s.browser) Expect.ALLOW else Expect.DENY
+        id == "search_library" || id == "open_library_file" ->
+            if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else Expect.ALLOW
+        id == "queue_download" -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
+        id in CODE_TOOLS -> when (s.codeExecution) {
+            SandboxSwitch.OFF -> Expect.DENY
+            SandboxSwitch.ASK -> Expect.ASK
+            SandboxSwitch.ON -> Expect.ALLOW
+        }
+        id == "create_plugin" -> Expect.ALLOW
+        else -> error("The matrix has no expectation for $id: add it")
+    }
+
+    private fun SandboxVerdict.expect() = when (this) {
+        SandboxVerdict.Allowed -> Expect.ALLOW
+        is SandboxVerdict.NeedsAsk -> Expect.ASK
+        is SandboxVerdict.Denied -> Expect.DENY
+    }
+
+    private fun policy(action: AiAction, settings: SandboxSettings) = SandboxPolicy.check(settings, action) { registry[it] }
+
+    @Test fun `the registry has every kind of tool the matrix is about`() {
+        val ids = registry.actions.map { it.id }.toSet()
+        assertTrue(ids.containsAll(listOf("search_library", "open_library_file", "queue_download", "create_plugin") + CODE_TOOLS))
+        assertEquals(8, registry.actions.count { it is BrowserAction })
+        assertEquals(pluginSteps.keys, registry.actions.filterIsInstance<AiActionSequence>().map { it.id }.toSet())
+        assertEquals(54, COMBINATIONS.size)
+        assertEquals(54, COMBINATIONS.toSet().size)
+    }
+
+    @Test fun `the pure policy matches the table for every tool and every combination`() {
+        for (settings in COMBINATIONS) for (action in registry.actions) {
+            val verdict = policy(action, settings)
+            assertEquals("${action.id} in $settings", expect(action.id, settings), verdict.expect())
+            when (verdict) {
+                is SandboxVerdict.Denied ->
+                    if (action is AiActionSequence) assertTrue(verdict.reason, verdict.reason.startsWith("${action.id} step "))
+                is SandboxVerdict.NeedsAsk -> assertEquals("this sandbox asks before running code", verdict.reason)
+                SandboxVerdict.Allowed -> Unit
+            }
+        }
+    }
+
+    @Test fun `network decides only code's network requests, in every combination`() = runBlocking<Unit> {
+        for (settings in COMBINATIONS) {
+            val asked = mutableListOf<String>()
+            for (answer in listOf(true, false)) {
+                val call = SandboxCall({ null }, { settings }) { reason, _ -> asked += reason; answer }
+                val refusal = call.networkRefusal("""{"method":"GET","url":"https://example.test/"}""")
+                when (settings.network) {
+                    SandboxSwitch.OFF -> {
+                        assertEquals("Not allowed in this chat's sandbox: network access is off in this sandbox", refusal)
+                        assertEquals(false, call.networkOffered())
+                    }
+                    SandboxSwitch.ASK -> {
+                        assertEquals(if (answer) null else SandboxCall.NETWORK_DENIED, refusal)
+                        assertEquals(true, call.networkOffered())
+                    }
+                    SandboxSwitch.ON -> {
+                        assertEquals(null, refusal)
+                        assertEquals(true, call.networkOffered())
+                    }
+                }
+            }
+            assertEquals(
+                if (settings.network == SandboxSwitch.ASK) List(2) { "this sandbox asks before using the network" } else emptyList(),
+                asked,
+            )
+        }
+    }
+
+    @Test fun `through the agent every tool is offered, asked or refused as the table says`() = runBlocking<Unit> {
+        val agent = AiAgent(registry, AiApprovals(db.ai()), currentHost = { "example.test" })
+        val ids = registry.actions.map { it.id }
+        for (settings in COMBINATIONS) {
+            val provider = ForcingProvider(ids)
+            val prompts = mutableListOf<Pair<String, String?>>()
+            val events = agent.run(provider, "model", emptyList(), true, { settings }, canSeeImages = true) { approval ->
+                prompts += approval.action.id to approval.sandboxReason
+                Decision.DENY
+            }.toList()
+            val where = "in $settings"
+
+            assertEquals(where, ids.filter { expect(it, settings) != Expect.DENY }, provider.requests.first().tools.map { it.name })
+            assertTrue(where, events.none { it is AgentEvent.ActionStarted })
+            assertEquals(where, AgentEvent.Done, events.last())
+
+            val results = provider.requests[1].messages.filter { it.role == AiRole.TOOL }.associate { it.toolCallId to it.text }
+            val expectedPrompts = mutableListOf<Pair<String, String?>>()
+            for (action in registry.actions) {
+                val browser = action is BrowserAction
+                fun shown(text: String) = if (browser) PageModel.untrusted(text) else text
+                val result = results.getValue("call_${action.id}")
+                when (expect(action.id, settings)) {
+                    Expect.DENY -> {
+                        val verdict = policy(action, settings) as SandboxVerdict.Denied
+                        assertEquals("${action.id} $where", shown(SandboxPolicy.refusal(verdict)), result)
+                    }
+                    Expect.ASK -> {
+                        assertEquals("${action.id} $where", shown(DENIED), result)
+                        expectedPrompts += action.id to "this sandbox asks before running code"
+                    }
+                    Expect.ALLOW -> {
+                        assertEquals("${action.id} $where", shown(DENIED), result)
+                        expectedPrompts += action.id to null
+                    }
+                }
+            }
+            assertEquals(where, expectedPrompts, prompts)
+        }
+    }
+
+    @Test fun `the on-device model gets only its local tools that the sandbox allows`() = runBlocking<Unit> {
+        val offered = Collections.synchronizedList(mutableListOf<List<String>>())
+        val engine = object : LocalTextEngine {
+            override fun load() = Unit
+            override fun reset() = Unit
+            override fun stop() = Unit
+            override fun close() = Unit
+            override fun generate(request: AiRequest, emit: (AiEvent) -> Unit) {
+                if (request.messages.lastOrNull()?.role == AiRole.TOOL) return emit(AiEvent.Text("Answer"))
+                offered += request.tools.map { it.name }
+                // A misbehaving model calls every tool; the provider passes on only its local ones.
+                emit(AiEvent.ToolCalls(registry.actions.map { AiToolCall("call_${it.id}", it.id, "{}") }))
+            }
+        }
+        val file = temp.newFile("model.gguf").apply { writeText("GGUF") }
+        val scope = CoroutineScope(Job())
+        try {
+            val local = LocalModelProvider({ "Local" }, { file }, LocalChatModel({ engine }, {}, scope))
+            val recording = RecordingProvider(local)
+            val agent = AiAgent(registry, AiApprovals(db.ai()))
+            for (settings in COMBINATIONS) {
+                offered.clear()
+                val prompts = mutableListOf<Pair<String, String?>>()
+                agent.run(recording, "model", emptyList(), true, { settings }) { approval ->
+                    prompts += approval.action.id to approval.sandboxReason
+                    Decision.DENY
+                }.toList()
+                val where = "in $settings"
+                val allowedLocal = LOCAL_TOOLS.filter { expect(it, settings) != Expect.DENY }.toSet()
+                assertEquals(where, allowedLocal, offered.single().toSet())
+                assertEquals(where, allowedLocal, recording.requests.first().tools.map { it.name }.toSet())
+                val results = recording.requests[1].messages.filter { it.role == AiRole.TOOL }.associate { it.toolCallId to it.text }
+                assertEquals(where, LOCAL_TOOLS.map { "call_$it" }.toSet(), results.keys)
+                for (id in LOCAL_TOOLS) {
+                    val expected = if (id in allowedLocal) DENIED
+                    else SandboxPolicy.refusal(policy(registry[id]!!, settings) as SandboxVerdict.Denied)
+                    assertEquals("$id $where", expected, results.getValue("call_$id"))
+                }
+                assertEquals(where, allowedLocal.map { it to null }.toSet(), prompts.toSet())
+                recording.requests.clear()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun `the agent refuses a non-local tool even if a local provider lets the call through`() = runBlocking<Unit> {
+        // The agent's own allowsTool check, in case a provider forgets to filter its calls.
+        val leaky = object : AiProvider {
+            val requests = mutableListOf<AiRequest>()
+            override suspend fun listModels() = listOf("model")
+            override fun allowsTool(name: String) = name in LOCAL_TOOLS
+            override fun chat(request: AiRequest) = flowOf(
+                if (requests.isEmpty()) AiEvent.ToolCalls(registry.actions.map { AiToolCall("call_${it.id}", it.id, "{}") })
+                else AiEvent.Text("Answer"),
+                AiEvent.Done,
+            ).also { requests += request }
+        }
+        val events = AiAgent(registry, AiApprovals(db.ai())).run(leaky, "model", emptyList(), true, { SandboxSettings.ALL_ON }) { _ ->
+            Decision.DENY
+        }.toList()
+        assertTrue(events.none { it is AgentEvent.ActionStarted })
+        assertEquals(LOCAL_TOOLS, leaky.requests.first().tools.map { it.name }.toSet())
+        val results = leaky.requests[1].messages.filter { it.role == AiRole.TOOL }.associate { it.toolCallId to it.text }
+        for (action in registry.actions) {
+            val result = results.getValue("call_${action.id}")
+            when {
+                action.id in LOCAL_TOOLS -> assertEquals(DENIED, result)
+                action is BrowserAction -> assertEquals(action.id, PageModel.untrusted(INVALID), result)
+                else -> assertEquals(action.id, INVALID, result)
+            }
+        }
+    }
+
+    /** Offers what the agent sends; the first round calls every tool, the next one answers. */
+    private class ForcingProvider(private val ids: List<String>) : AiProvider {
+        val requests = mutableListOf<AiRequest>()
+        override suspend fun listModels() = listOf("model")
+        override fun chat(request: AiRequest) = flowOf(
+            if (requests.isEmpty()) AiEvent.ToolCalls(ids.map { AiToolCall("call_$it", it, arguments(it)) }) else AiEvent.Text("Answer"),
+            AiEvent.Done,
+        ).also { requests += request }
+
+        private fun arguments(id: String) = if (id == "browser_open") """{"url":"https://example.test/"}""" else "{}"
+    }
+
+    /** Records the requests the agent sends to [delegate]. */
+    private class RecordingProvider(private val delegate: AiProvider) : AiProvider by delegate {
+        val requests = mutableListOf<AiRequest>()
+        override fun chat(request: AiRequest) = delegate.chat(request).also { requests += request }
+    }
+
+    private companion object {
+        const val DENIED = "The action was denied"
+        const val INVALID = "The model sent an invalid action"
+        val CODE_TOOLS = listOf("list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "run_python")
+        val STEP_TYPES = listOf("search_library", "open_library_file") + CODE_TOOLS
+
+        val COMBINATIONS: List<SandboxSettings> =
+            SandboxSwitch.entries.flatMap { network ->
+                SandboxLibraryAccess.entries.flatMap { library ->
+                    SandboxSwitch.entries.flatMap { code ->
+                        listOf(false, true).map { browser -> SandboxSettings(network, library, code, browser) }
+                    }
+                }
+            }
+    }
+}
