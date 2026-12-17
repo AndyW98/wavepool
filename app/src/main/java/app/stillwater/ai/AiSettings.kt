@@ -90,6 +90,13 @@ class AiSettings(context: Context) {
         return true
     }
 
+    /** The sandbox new chats start in: the one last picked in the assistant. Null means Default. */
+    val lastSandboxId: String? get() = prefs.getString("last_sandbox", null)
+
+    fun setLastSandboxId(id: String?) {
+        prefs.edit().apply { if (id == null) remove("last_sandbox") else putString("last_sandbox", id) }.apply()
+    }
+
     fun setCustomInstructions(text: String) {
         prefs.edit().putString("custom_instructions", text).apply()
         _customInstructions.value = text

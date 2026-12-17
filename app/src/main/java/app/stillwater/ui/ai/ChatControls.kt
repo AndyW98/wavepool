@@ -150,6 +150,7 @@ internal fun ChatHistoryDialog(vm: ChatViewModel, selectedId: String?, onDismiss
     var query by rememberSaveable { mutableStateOf("") }
     val results = remember(vm, query.trim()) { vm.searchChats(query) }
     val chats by results.collectAsStateWithLifecycle(emptyList())
+    val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Chats") },
@@ -169,8 +170,14 @@ internal fun ChatHistoryDialog(vm: ChatViewModel, selectedId: String?, onDismiss
                                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Open chat ${chat.title}" },
                             ) {
                                 if (chat.pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(16.dp).padding(end = 3.dp))
-                                Text(chat.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    color = if (chat.id == selectedId) Sw.Accent else Sw.Text)
+                                Column(Modifier.weight(1f)) {
+                                    Text(chat.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        color = if (chat.id == selectedId) Sw.Accent else Sw.Text)
+                                    // The sandbox only matters to tell chats apart once there is more than one.
+                                    if (sandboxes.size > 1) chatSandbox(chat, sandboxes)?.let {
+                                        Text(it.name, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+                                    }
+                                }
                             }
                         }
                     }
