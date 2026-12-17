@@ -27,6 +27,7 @@ open class StillwaterApp : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)
         container.appScope.launch { container.localLibrary.resumeUnfinished() }
         container.appScope.launch { runCatching { container.localLibrary.purgeTrash() } }
+        container.appScope.launch { runCatching { container.sandboxActivity.pruneOld() } }
         // A recording the last run never finished (killed, crashed, out of battery): rescue it and say so.
         container.appScope.launch {
             val notices = runCatching { container.takeRecorder.recoverUnfinished() }.getOrDefault(emptyList())

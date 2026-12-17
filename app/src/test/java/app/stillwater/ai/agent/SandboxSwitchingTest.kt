@@ -131,6 +131,27 @@ class SandboxSwitchingTest {
         assertNull(session.error.value)
     }
 
+    @Test fun `a chat's tool calls are logged in the sandbox it is in when each call ends`() = runBlocking<Unit> {
+        val work = sandboxes.create("Work")
+        sandboxes.setCodeExecution(work.id, SandboxSwitch.ON)
+        db.ai().createChat(AiChatEntity("chat", "Chat", connection.id, 1, 1, sandboxId = work.id))
+        db.ai().createChat(AiChatEntity("default-chat", "Chat", connection.id, 1, 1))
+        val code = Tool("list_sandbox_files")
+        val agent = AiAgent(AiActionRegistry(listOf(code)), AiApprovals(db.ai()))
+        val log = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { settings.enabled.value })
+        for (chat in listOf("chat", "default-chat")) {
+            val session = ChatSession(chat, db.ai(), agent, sandboxes::settingsForChat,
+                AiClient(settings) { Scripted(listOf(code.id)) }, this, sandboxes::folderForChat, log)
+            withTimeout(10_000) { checkNotNull(session.send("Go")).join() }
+        }
+
+        val inWork = db.sandboxActivity().all(work.id).single()
+        assertEquals("chat", inWork.chatId)
+        assertEquals("list_sandbox_files", inWork.action)
+        assertEquals(app.stillwater.ai.sandbox.ActivityOutcome.DONE, inWork.outcome)
+        assertEquals("default-chat", db.sandboxActivity().all(Sandboxes.DEFAULT_ID).single().chatId)
+    }
+
     @Test fun `a sandbox deleted mid-reply leaves the rest of the reply with nothing`() = runBlocking<Unit> {
         // Default is everything on here, so falling back to it would allow the code tool again.
         val work = sandboxes.create("Work")

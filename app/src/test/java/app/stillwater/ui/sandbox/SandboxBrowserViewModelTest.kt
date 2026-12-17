@@ -66,12 +66,15 @@ class SandboxBrowserViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm(path: String = "", id: String = Sandboxes.DEFAULT_ID, copy: SandboxLibraryCopy? = null): SandboxBrowserViewModel {
+    private fun vm(
+        path: String = "", id: String = Sandboxes.DEFAULT_ID, copy: SandboxLibraryCopy? = null,
+        activity: app.stillwater.ai.sandbox.SandboxActivityLog? = null,
+    ): SandboxBrowserViewModel {
         val factory = viewModelFactory {
             initializer {
                 SandboxBrowserViewModel(
                     sandboxes, locks, id, path, contentUri = { "content://test/sandboxes/" + it.relativeTo(folder.parentFile!!).path },
-                    copy = copy,
+                    copy = copy, activity = activity,
                 )
             }
         }
@@ -204,6 +207,39 @@ class SandboxBrowserViewModelTest {
             browser.copyToLibrary(entry)
             assertEquals("File not found.", withTimeout(10_000) { browser.messages.first() })
             assertEquals(1, lib.db.localFiles().all().size)
+        } finally {
+            lib.close()
+        }
+    }
+
+    @Test fun `deletes and copies by hand are recorded in the sandbox's activity log as you`() = runBlocking<Unit> {
+        val log = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { true })
+        val lib = app.stillwater.testing.TestLibrary(temp.newFolder("library"))
+        try {
+            file("a.txt")
+            file("b.csv", "1,2")
+            val browser = vm(copy = SandboxLibraryCopy(lib.library, lib.storage, locks), activity = log)
+            val entries = (browser.ready() as SandboxFolderState.Ready).entries.associateBy { it.path }
+            browser.askDelete(entries.getValue("a.txt"))
+            browser.confirmDelete()
+            assertEquals("Deleted a.txt.", withTimeout(10_000) { browser.messages.first() })
+            browser.askDelete(entries.getValue("a.txt"))
+            browser.confirmDelete()
+            assertEquals("File not found.", withTimeout(10_000) { browser.messages.first() })
+            browser.copyToLibrary(entries.getValue("b.csv"))
+            withTimeout(10_000) { browser.messages.first() }
+
+            val rows = db.sandboxActivity().all(Sandboxes.DEFAULT_ID).reversed()
+            assertEquals(listOf("delete", "delete", "copy_to_library"), rows.map { it.action })
+            assertEquals(listOf("a.txt", "a.txt", "b.csv"), rows.map { it.summary })
+            assertEquals(
+                listOf(
+                    app.stillwater.ai.sandbox.ActivityOutcome.DONE, app.stillwater.ai.sandbox.ActivityOutcome.FAILED,
+                    app.stillwater.ai.sandbox.ActivityOutcome.DONE,
+                ),
+                rows.map { it.outcome },
+            )
+            assertTrue(rows.all { it.actor == app.stillwater.ai.sandbox.ActivityActor.OWNER && it.chatId == null })
         } finally {
             lib.close()
         }

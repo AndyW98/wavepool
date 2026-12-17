@@ -2,6 +2,8 @@ package app.stillwater.ui.sandbox
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.stillwater.ai.sandbox.ActivityOutcome
+import app.stillwater.ai.sandbox.SandboxActivityLog
 import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ai.workspace.SandboxEntry
@@ -64,6 +66,8 @@ internal class SandboxBrowserViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Copies a file into the library ("Copy to library", #19); null hides the action. */
     private val copy: SandboxLibraryCopy? = null,
+    /** The sandbox's activity log (#20): the owner's deletes and copies here are recorded as "you". */
+    private val activity: SandboxActivityLog? = null,
 ) : ViewModel() {
     private val refreshes = MutableStateFlow(0)
 
@@ -94,11 +98,12 @@ internal class SandboxBrowserViewModel(
         if (_deleting.value) return
         _deleting.value = true
         viewModelScope.launch {
+            var outcome = ActivityOutcome.FAILED
             val message = try {
                 val folder = folder() ?: return@launch report("This sandbox was deleted")
                 locks.withLock(folder) {
                     withContext(io) { SandboxFiles(folder).delete(entry.path, recursive = true) }
-                }
+                }.also { if (it.startsWith("Deleted ")) outcome = ActivityOutcome.DONE }
             } catch (e: SandboxPathException) {
                 e.message.orEmpty()
             } catch (_: IOException) {
@@ -108,6 +113,7 @@ internal class SandboxBrowserViewModel(
                 _pendingDelete.value = null
                 refresh()
             }
+            activity?.owner(sandboxId, SandboxActivityLog.OWNER_DELETE, entry.path, outcome, message)
             report(message)
         }
     }
@@ -124,7 +130,12 @@ internal class SandboxBrowserViewModel(
         if (entry.folder) return
         viewModelScope.launch {
             val folder = folder() ?: return@launch report("This sandbox was deleted")
-            when (val result = copy.toLibrary(folder, entry.path)) {
+            val result = copy.toLibrary(folder, entry.path)
+            activity?.owner(
+                sandboxId, SandboxActivityLog.OWNER_COPY_TO_LIBRARY, entry.path,
+                if (result is SandboxCopyResult.Copied) ActivityOutcome.DONE else ActivityOutcome.FAILED, result.message,
+            )
+            when (result) {
                 is SandboxCopyResult.Copied -> report("Copied ${entry.name} to your library (Unsorted)")
                 is SandboxCopyResult.Refused -> { refresh(); report(result.message) }
             }

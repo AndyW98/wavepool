@@ -1,6 +1,8 @@
 package app.stillwater.ai.workspace
 
 import app.stillwater.ai.actions.AiAction
+import app.stillwater.ai.sandbox.ActivityOutcome
+import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -8,6 +10,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.IOException
+import kotlin.time.TimeSource
 
 /**
  * The assistant's file tools and Python, working on the real files of the chat's sandbox folder
@@ -34,6 +37,10 @@ internal class AiWorkspace(
     private suspend fun run(call: SandboxCall, files: SandboxFiles, code: String): String {
         if (code.isBlank()) return "There is no code to run."
         if (code.encodeToByteArray().size > SandboxLimits.MAX_SCRIPT_BYTES) return "That script is too long to run."
+        val started = TimeSource.Monotonic.markNow()
+        suspend fun record(outcome: ActivityOutcome, result: String, changed: Int = 0) = call.record(
+            SandboxActivity.PythonRun(started.elapsedNow().inWholeMilliseconds, changed, outcome, result),
+        )
         val snapshot = withContext(Dispatchers.IO) { files.pythonSnapshot() }
         val network = network(call)
         val result = try {
@@ -41,17 +48,24 @@ internal class AiWorkspace(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            return "Couldn't start the on-device Python sandbox."
+            return "Couldn't start the on-device Python sandbox.".also { record(ActivityOutcome.FAILED, it) }
         }
-        result.error?.let { return buildString {
-            if (result.output.isNotBlank()) appendLine(result.output.take(OUTPUT_CHARS))
-            append(it.take(OUTPUT_CHARS))
-        } }
+        result.error?.let {
+            // The last line of a traceback names the error ("ValueError: …"); the log keeps only that.
+            record(ActivityOutcome.FAILED, "Python stopped: " + (it.lines().lastOrNull { line -> line.isNotBlank() }?.trim() ?: "an error"))
+            return buildString {
+                if (result.output.isNotBlank()) appendLine(result.output.take(OUTPUT_CHARS))
+                append(it.take(OUTPUT_CHARS))
+            }
+        }
         val failure = try {
             withContext(Dispatchers.IO) { files.applyPython(snapshot, result.changed, result.deleted, result.folders) }
         } catch (_: IOException) {
             "Couldn't write to the sandbox folder."
         }
+        val changed = result.changed.size + result.deleted.size
+        if (failure != null) record(ActivityOutcome.FAILED, "Nothing was saved: $failure")
+        else record(ActivityOutcome.DONE, "Finished", changed)
         return buildString {
             append(result.output.take(OUTPUT_CHARS).ifBlank { "Python finished." })
             failure?.let { append("\n\nNothing was saved: $it") }
@@ -71,8 +85,21 @@ internal class AiWorkspace(
             override val offered = true
             override suspend fun request(request: SandboxHttpRequest): SandboxHttpResult {
                 val summary = Json.encodeToString(NetworkSummary(request.method.uppercase(), request.url.take(500)))
-                call.networkRefusal(summary)?.let { return SandboxHttpResult(error = it) }
-                return http(request)
+                val method = request.method.uppercase()
+                call.networkRefusal(summary)?.let { refusal ->
+                    val outcome = if (refusal == SandboxCall.NETWORK_DENIED) ActivityOutcome.DENIED else ActivityOutcome.REFUSED
+                    call.record(SandboxActivity.NetworkRequest(method, request.url, outcome, refusal))
+                    return SandboxHttpResult(error = refusal)
+                }
+                return http(request).also { reply ->
+                    call.record(
+                        SandboxActivity.NetworkRequest(
+                            method, request.url,
+                            if (reply.error == null) ActivityOutcome.DONE else ActivityOutcome.FAILED,
+                            reply.error ?: "HTTP ${reply.status}",
+                        ),
+                    )
+                }
             }
         }
     }

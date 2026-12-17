@@ -17,10 +17,13 @@ import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.sandbox.ActivityOutcome
+import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxCall
 import app.stillwater.ai.sandbox.SandboxPolicy
 import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.ai.sandbox.SandboxVerdict
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -69,6 +72,11 @@ class AiAgent(
          * rounds). Tools get it, with [sandbox], through the [SandboxCall] in their coroutine context.
          */
         sandboxFolder: suspend () -> File? = { null },
+        /**
+         * Adds an entry to the activity log of the chat's sandbox (#20): every tool call with its outcome, and Python's
+         * runs and network requests (through the [SandboxCall]).
+         */
+        activity: suspend (SandboxActivity) -> Unit = {},
         decide: suspend (PendingApproval) -> Decision,
     ): Flow<AgentEvent> = flow {
         val messages = history.toMutableList()
@@ -125,12 +133,12 @@ class AiAgent(
                     val output = when {
                         action == null || !toolsEnabled -> BrowserResult(INVALID)
                         !isOffered(action) || (action.imageOutput && !canSeeImages) -> BrowserResult(DENIED)
-                        else -> runBrowser(action, call.argumentsJson, sandbox, decide)
+                        else -> runBrowser(action, call.argumentsJson, sandbox, decide, activity)
                     }
                     output.image?.let(images::add)
                     PageModel.untrusted(output.text)
                 } else {
-                    runAction(registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, sandbox, sandboxFolder, decide)
+                    runAction(call.name, registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, sandbox, sandboxFolder, decide, activity)
                 }
                 AiMessage(AiRole.TOOL, result, toolCallId = call.id)
             }
@@ -154,50 +162,83 @@ class AiAgent(
         else -> approvals.tierFor(action)
     } != AiTier.NEVER
 
+    /** What one tool call returned to the model, and how it ended, for the sandbox's activity log. */
+    private data class Ran(val text: String, val outcome: ActivityOutcome)
+
+    /**
+     * Runs one tool call and records it in the chat sandbox's activity log (#20): this is the one place every
+     * non-browser call is logged, with the sandbox's verdict and the owner's decision known. A plugin's steps come
+     * back here, so each step is a row of its own.
+     */
     private suspend fun FlowCollector<AgentEvent>.runAction(
+        name: String,
         action: AiAction?,
         arguments: String,
         sandbox: suspend () -> SandboxSettings,
         folder: suspend () -> File?,
         decide: suspend (PendingApproval) -> Decision,
+        activity: suspend (SandboxActivity) -> Unit,
     ): String {
+        val toolId = action?.id ?: name
+        val ran = try {
+            attemptAction(action, arguments, sandbox, folder, decide, activity)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            activity(SandboxActivity.ToolCall(toolId, arguments, ActivityOutcome.FAILED, e.javaClass.simpleName))
+            throw e
+        }
+        activity(SandboxActivity.ToolCall(toolId, arguments, ran.outcome, ran.text))
+        return ran.text
+    }
+
+    private suspend fun FlowCollector<AgentEvent>.attemptAction(
+        action: AiAction?,
+        arguments: String,
+        sandbox: suspend () -> SandboxSettings,
+        folder: suspend () -> File?,
+        decide: suspend (PendingApproval) -> Decision,
+        activity: suspend (SandboxActivity) -> Unit,
+    ): Ran {
         val objectArgs = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
-        if (action == null || objectArgs == null || action is BrowserAction) return INVALID
+        if (action == null || objectArgs == null || action is BrowserAction) return Ran(INVALID, ActivityOutcome.FAILED)
         // The sandbox comes first; the action's own approval tier applies on top of it.
         val verdict = verdict(action, sandbox())
-        if (verdict is SandboxVerdict.Denied) return SandboxPolicy.refusal(verdict)
+        if (verdict is SandboxVerdict.Denied) return Ran(SandboxPolicy.refusal(verdict), ActivityOutcome.REFUSED)
         val sandboxAsk = (verdict as? SandboxVerdict.NeedsAsk)?.reason
         val tier = approvals.tierFor(action, arguments).let { if (sandboxAsk != null && it == AiTier.ALLOW) AiTier.ASK else it }
         when (tier) {
-            AiTier.NEVER -> return DENIED
+            AiTier.NEVER -> return Ran(DENIED, ActivityOutcome.DENIED)
             AiTier.ALLOW -> Unit
             AiTier.ASK -> {
                 val approval = PendingApproval(action, arguments, sandboxReason = sandboxAsk)
                 emit(AgentEvent.NeedsApproval(approval))
                 when (decide(approval)) {
-                    Decision.DENY -> return DENIED
+                    Decision.DENY -> return Ran(DENIED, ActivityOutcome.DENIED)
                     Decision.ALLOW_ONCE -> Unit
                     // A sandbox's "Ask each time" asks every time: don't turn it into a standing approval.
                     Decision.ALWAYS_ALLOW -> if (sandboxAsk == null) approvals.alwaysAllow(action.id)
                 }
                 // The sandbox may have been changed while the card was open.
-                (verdict(action, sandbox()) as? SandboxVerdict.Denied)?.let { return SandboxPolicy.refusal(it) }
+                (verdict(action, sandbox()) as? SandboxVerdict.Denied)?.let {
+                    return Ran(SandboxPolicy.refusal(it), ActivityOutcome.REFUSED)
+                }
             }
         }
         currentCoroutineContext().ensureActive()
-        if (registry[action.id] == null) return DENIED
+        if (registry[action.id] == null) return Ran(DENIED, ActivityOutcome.DENIED)
         emit(AgentEvent.ActionStarted(action.id))
         val result = try {
             if (action is AiActionSequence) {
                 action.steps().joinResults { id, args ->
                     val delegate = registry[id]?.takeUnless { it is AiActionSequence }
                     if (delegate == null && id in SandboxPolicy.REMOVED) SandboxPolicy.REMOVED.getValue(id)
-                    else runAction(delegate, args, sandbox, folder, decide)
+                    else runAction(id, delegate, args, sandbox, folder, decide, activity)
                 }
             } else {
                 // The tool sees the chat's sandbox (its folder, and Python's network check) through the context.
                 // A network "Ask each time" uses the same approval card; it can't become a standing approval.
-                val call = SandboxCall(folder, sandbox) { reason, request ->
+                val call = SandboxCall(folder, sandbox, activity) { reason, request ->
                     decide(PendingApproval(SandboxCall.NETWORK_REQUEST, request, sandboxReason = reason)) != Decision.DENY
                 }
                 withContext(call) { action.run(arguments) }
@@ -206,10 +247,32 @@ class AiAgent(
             INVALID
         }
         emit(AgentEvent.ActionResult(action.id, result))
-        return result
+        // A plugin's outcome is its last step's ("step_id: result").
+        val last = if (action is AiActionSequence) result.lines().lastOrNull().orEmpty().substringAfter(": ") else result
+        return Ran(result, outcomeOf(last))
     }
 
+    /** Runs one browser call and records it in the sandbox's activity log, like [runAction]. */
     private suspend fun FlowCollector<AgentEvent>.runBrowser(
+        action: BrowserAction,
+        arguments: String,
+        sandbox: suspend () -> SandboxSettings,
+        decide: suspend (PendingApproval) -> Decision,
+        activity: suspend (SandboxActivity) -> Unit,
+    ): BrowserResult {
+        val output = try {
+            attemptBrowser(action, arguments, sandbox, decide)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            activity(SandboxActivity.ToolCall(action.id, arguments, ActivityOutcome.FAILED, e.javaClass.simpleName))
+            throw e
+        }
+        activity(SandboxActivity.ToolCall(action.id, arguments, outcomeOf(output.text), output.text))
+        return output
+    }
+
+    private suspend fun FlowCollector<AgentEvent>.attemptBrowser(
         action: BrowserAction,
         arguments: String,
         sandbox: suspend () -> SandboxSettings,
@@ -280,6 +343,15 @@ class AiAgent(
             ) break
         }
     }.trimEnd()
+
+    /** How a call ended, from what it returned (tools report failures and refusals as text). */
+    private fun outcomeOf(result: String): ActivityOutcome = when {
+        result.startsWith(SandboxPolicy.REFUSAL_PREFIX) -> ActivityOutcome.REFUSED
+        result == DENIED || result.startsWith("Not allowed on ") -> ActivityOutcome.DENIED
+        result == INVALID || result in SandboxPolicy.REMOVED.values || result.startsWith("Couldn't") ||
+            result.endsWith("Nothing was copied.") -> ActivityOutcome.FAILED
+        else -> ActivityOutcome.DONE
+    }
 
     private companion object {
         const val INVALID = "The model sent an invalid action"

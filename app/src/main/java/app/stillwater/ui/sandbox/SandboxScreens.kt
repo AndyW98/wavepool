@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.MoreVert
@@ -82,6 +83,8 @@ internal fun SandboxFolderScreen(
     onOpenFolder: (String) -> Unit,
     onOpenText: (String) -> Unit,
     onMessage: (String) -> Unit,
+    /** Opens the sandbox's activity log (#20). */
+    onOpenActivity: () -> Unit = {},
 ) {
     val c = appContainer()
     val context = LocalContext.current
@@ -90,6 +93,7 @@ internal fun SandboxFolderScreen(
             c.sandboxes, c.sandboxLocks, sandboxId, path,
             contentUri = { file -> runCatching { FileProvider.getUriForFile(context, c.fileProviderAuthority, file).toString() }.getOrNull() },
             copy = c.sandboxCopy,
+            activity = c.sandboxActivity,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -116,7 +120,10 @@ internal fun SandboxFolderScreen(
                 ready?.let { append(" · ${SandboxFiles.formatSize(it.usedBytes)} of ${SandboxFiles.formatSize(SandboxLimits.QUOTA_BYTES)} used") }
             },
             onBack = onBack,
-            actions = { IconButton(onClick = vm::refresh) { Icon(Icons.Rounded.Refresh, "Refresh", tint = Sw.TextDim) } },
+            actions = {
+                IconButton(onClick = onOpenActivity) { Icon(Icons.Rounded.History, "Activity", tint = Sw.TextDim) }
+                IconButton(onClick = vm::refresh) { Icon(Icons.Rounded.Refresh, "Refresh", tint = Sw.TextDim) }
+            },
         )
         when (val s = state) {
             SandboxFolderState.Loading -> Unit
@@ -173,7 +180,7 @@ internal fun SandboxFolderScreen(
 }
 
 @Composable
-private fun Header(title: String, subtitle: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+internal fun Header(title: String, subtitle: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {

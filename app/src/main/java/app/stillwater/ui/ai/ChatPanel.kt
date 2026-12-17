@@ -102,6 +102,7 @@ internal fun ChatPanel(
         ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent,
             sandboxFor = container.sandboxes::settingsForChat,
             sandboxes = container.sandboxes,
+            activityLog = container.sandboxActivity,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
