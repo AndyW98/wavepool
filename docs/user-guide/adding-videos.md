@@ -5,7 +5,7 @@ Wave Pool keeps **files**, and four kinds are treated differently:
 | Kind | Examples | In the library |
 |---|---|---|
 | **Videos** | `.mp4`, `.mkv`, `.webm`, `.mov`, … | Thumbnail, duration and size. Plays in Wave Pool's [player](watching.md). |
-| **PDFs** | scores, manuals, papers | First page as the thumbnail, the page count and size. Reads in Wave Pool's [PDF reader](reading-pdfs.md). |
+| **PDFs** | books, manuals, papers | First page as the thumbnail, the page count and size. Reads in Wave Pool's [PDF reader](reading-pdfs.md). |
 | **Notes** | Markdown files (`.md`, `.markdown`) | An **MD** badge and the size. Opens rendered in Wave Pool's [notes viewer](notes.md), where you can edit it into new versions. |
 | **Other files** | anything else (`.epub`, `.zip`, `.docx`, …) | No thumbnail; a badge with the extension and the size. Select it and tap **Open with** to use another app. |
 
@@ -19,8 +19,8 @@ Tap **Add files** while *This device* is selected. One sheet covers both ways of
     link already pasted and the preview loading.
 
 !!! tip "Receive files from other apps"
-    Files can come in from other apps as well. Share a PDF, a MusicXML score, a recording, an image or a note
-    from Files, your mail app, a chat or a notation app and choose **Add to Wave Pool**, or open a PDF
+    Files can come in from other apps as well. Share a PDF, a recording, an image or a note
+    from Files, your mail app, a chat or another app and choose **Add to Wave Pool**, or open a PDF
     and choose **Wave Pool**. See [Receiving files from other apps](#receiving-files-from-other-apps).
 
 At the top, **Folder** chooses where the new files go. It defaults to the folder you're
@@ -30,7 +30,7 @@ currently viewing, or *Unsorted*.
 
 Other apps can hand files to Wave Pool:
 
-- **Share → Add to Wave Pool** for one or several files: PDFs, MusicXML (`.musicxml`, `.mxl`), recordings and other
+- **Share → Add to Wave Pool** for one or several files: PDFs, recordings and other
   audio, videos, images and Markdown notes. Links still work as before (the link is pasted and previewed).
 - **Open with → Wave Pool** for a PDF in a file manager, mail app or chat.
 
@@ -38,9 +38,6 @@ Wave Pool **adds a copy** to *This device* (Unsorted) and shows **Adding 2 files
 only lets Wave Pool read the file for a short time, so it can't be linked in place. A PDF then asks what type
 of file it is (book or other), like a PDF you pick yourself. Wave Pool never opens a
 shared file in another app on its own, and it skips files that are already in your library.
-
-An imported `.musicxml` or `.mxl` file is kept like any other file: select it and choose **Open with** to view it in
-a notation app.
 
 ## From a link
 

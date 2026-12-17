@@ -96,14 +96,15 @@ reader needs the whole file on this device.
 
 ## Open a file in another app
 
-Tapping a file always opens it inside Wave Pool: videos in the player, PDFs in the reader, notes in
-the note view and photos (JPEG, PNG, WebP, GIF) in the image viewer, where you
-pinch to zoom and double-tap to fit. Wave Pool never sends a file to another app on its own.
+Tapping a file opens it inside Wave Pool when Wave Pool has a viewer for that kind: videos in the
+player, PDFs in the reader, notes in the note view and photos on this device (JPEG, PNG, WebP, GIF,
+BMP) in the image viewer, where you pinch to zoom and double-tap to fit. Any other kind of file
+(`.epub`, `.zip`, `.docx`, …) doesn't open when you tap it: Wave Pool shows *Wave Pool can't show
+this kind of file. Select it and choose Open with.* Tapping never sends a file to another app on its own.
 
 To use another app, long-press the file to select it and tap **Open with** (↗) in the selection bar.
 Android lists the apps that can open it, and you pick one. This works for any single file on this
-device. A file Wave Pool has no viewer for (`.epub`, `.zip`, `.docx`, …) shows *Select it and choose
-Open with* when you tap it.
+device.
 
 On another device, an *other* file can only be downloaded: tap it and confirm **Download ‹name› to
 this device?** (or long-press it and tap ⬇). Then use **Open with** on the downloaded copy.

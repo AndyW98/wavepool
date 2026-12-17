@@ -72,18 +72,18 @@ searching: results are shown under each device's name.
 
 Files you own can leave Wave Pool only when you ask. Select them and open **⋮**:
 
-- **Share…** opens Android's share sheet (to a notation app such as MuseScore, a chat, mail, Drive and so on)
+- **Share…** opens Android's share sheet (to another app, a chat, mail, Drive and so on)
   with the selected files. One file is sent on its own and several together. Each goes with its right type, so
-  MusicXML is offered to apps that read MusicXML. The receiving app gets temporary read access to the files.
+  Android offers the apps that read that type. The receiving app gets temporary read access to the files.
 - **Save a copy…** (one file) opens Android's "save as" picker so you can put a copy in Files, Drive or any
-  storage app. The name is the file's title plus its extension (a score is saved as `.musicxml`).
+  storage app. The name is the file's title plus its extension (a PDF is saved as `.pdf`).
 
 **Recordings are never included silently.** If a selected file has [recordings](record-audio.md), Wave Pool asks:
 **Share the file only**, or **File and its 2 recordings**. Pick the second to send the audio too.
 
 These menu items appear for your own files only. Another device's files are streamed, never copied: download
-one to this device first, then share it. Tapping a file in the library still opens it inside Wave Pool, never
-in another app.
+one to this device first, then share it. Tapping a file in the library never
+opens it in another app: see [Open a file in another app](reading-pdfs.md#open-a-file-in-another-app).
 
 ## One video at a time
 

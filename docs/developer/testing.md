@@ -69,6 +69,13 @@ Robolectric's native graphics sometimes abort the test JVM during start-up
 runtime. The script runs each render in its own Gradle invocation and retries up to four times.
 The browser render uses a fake `BrowserPage` to show the tab row and Take over control.
 
+!!! note "Screenshots waiting for a re-render"
+    Most screenshots in `docs/assets/screens/` were rendered before Wave Pool was renamed and its
+    music features were removed, so they still show the Stillwater name, a *Concerts* sample folder
+    or (in `tablet-reader-ink.png`) the old *Concert* reader menu over a sheet of staves. The render
+    test now seeds neutral data; run `./scripts/render-screens.sh` on a machine that can fetch the
+    Robolectric jars and commit the new PNGs.
+
 ## Not covered by automated tests
 
 These need real devices on a real network:
@@ -85,7 +92,7 @@ These need real devices on a real network:
 - ExoPlayer rendering video;
 - Jetpack Ink drawing feel, stylus lag, zoom alignment and palm rejection on a Galaxy Z Fold.
   Unit tests use fake ink layers and a fake PDF renderer;
-- Android printing and Save as PDF, and microphone capture while reading a score;
+- Android printing and Save as PDF, and microphone capture while reading a PDF;
 - selecting and branching versions shared by two real devices, including offline ancestors;
 - the AI assistant with a real local model server, including streaming, model listing, tools and
   image attachments;

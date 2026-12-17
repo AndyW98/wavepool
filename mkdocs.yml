@@ -69,10 +69,8 @@ nav:
       - Releasing: developer/releasing.md
       - CI and Pages: developer/ci-and-pages.md
       - Design decisions: developer/decisions.md
-  - Product design:
-      - Product note: DESIGN.md
-      - Roadmap: ROADMAP.md
-      - UX and screens: UX_DESIGN.md
-      - Musician acceptance template: testing/MUSICIAN_ACCEPTANCE.md
-      - "Checkpoint 1: music stand": testing/checkpoints/iteration-1-music-stand.md
+  - Product note: DESIGN.md
+  - History (Stillwater):
+      - Stillwater roadmap: ROADMAP.md
+      - Stillwater UX and screens: UX_DESIGN.md
   - Test & coverage reports: reports/index.md

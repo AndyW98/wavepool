@@ -431,7 +431,7 @@ Kokoro and the local LLM use the same isolation.
   recording with the parts). `ui/transcription/TranscribeSheet` is the player entry (**Transcribe…**, AI on
   only) and the progress line under the player.
 
-## File versions and sheet music
+## File versions
 
 The `file_versions` table stores local version metadata and parent pointers. A PDF ink version
 adds an immutable `versions/<id>.ink` overlay. The reader renders the unchanged PDF and its
@@ -555,7 +555,7 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
-- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Score, Settings, Downloads,
+- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Note, Image, Settings, Downloads,
   Storage).
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.

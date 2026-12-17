@@ -71,7 +71,7 @@ if you delete one from the library, it isn't added again. ⊖ stops watching (vi
 ## Library storage
 
 The library folder is the app's own storage (typically
-`/storage/emulated/0/Android/data/app.stillwater/files`):
+`/storage/emulated/0/Android/data/app.wavepool/files`):
 
 ```
 library/unsorted/…    library/f<number>/…   (videos, one directory per folder)
