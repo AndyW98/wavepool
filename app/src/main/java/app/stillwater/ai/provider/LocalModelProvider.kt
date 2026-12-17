@@ -19,9 +19,6 @@ import java.io.IOException
 
 internal const val LOCAL_CONTEXT_TOKENS = 4_096
 
-/** Library actions an on-device model may call (through the usual approvals); everything else stays off. */
-internal val LOCAL_TOOLS = setOf("search_library", "open_library_file")
-
 internal interface LocalTextEngine : AutoCloseable {
     /** Reads the model into memory (blocking); [stop] aborts it. */
     fun load()
@@ -121,15 +118,17 @@ internal class LocalChatModel(
     }
 }
 
-/** Text and approved local library actions use the same chat and approvals pipeline as server models. */
+/**
+ * Text and tool calls use the same chat, sandbox and approvals pipeline as server models: the on-device model is
+ * offered whatever the chat's sandbox allows (#21), fitted to its small context by [LocalToolSchemas]. A model
+ * whose chat template can't call tools gets none (the engine checks the template's capabilities).
+ */
 internal class LocalModelProvider(
     private val modelName: () -> String,
     private val modelFile: () -> File,
     private val model: LocalChatModel,
 ) : AiProvider {
     override suspend fun listModels(): List<String> = listOf(modelName())
-
-    override fun allowsTool(name: String): Boolean = name in LOCAL_TOOLS
 
     override fun chat(request: AiRequest) = channelFlow {
         if (request.messages.any { it.images.isNotEmpty() }) {
@@ -141,10 +140,12 @@ internal class LocalModelProvider(
             model.use(file) { engine ->
                 coroutineScope {
                     val work = launch(Dispatchers.Default) {
-                        val localRequest = AiRequest(request.model, request.messages, request.tools.filter { allowsTool(it.name) })
+                        val localRequest = AiRequest(request.model, request.messages, LocalToolSchemas.fit(request.tools))
+                        val offered = request.tools.mapTo(HashSet()) { it.name }
                         engine.generate(localRequest) { event ->
+                            // Only calls to tools this request offered reach the agent (which checks them again).
                             val safeEvent = when (event) {
-                                is AiEvent.ToolCalls -> AiEvent.ToolCalls(event.calls.filter { allowsTool(it.name) })
+                                is AiEvent.ToolCalls -> AiEvent.ToolCalls(event.calls.filter { it.name in offered })
                                 else -> event
                             }
                             if (safeEvent !is AiEvent.ToolCalls || safeEvent.calls.isNotEmpty()) trySendBlocking(safeEvent)

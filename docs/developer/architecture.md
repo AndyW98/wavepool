@@ -469,7 +469,7 @@ It is not a view onto the library: library access is one of its settings
     (`add`/`remove` lists; new tags are created) and `trash_library_file` (the Trash, never a hard delete).
     They take the ids `search_library` returns and look them up with `LocalLibrary.get`, so only
     `local_files` rows outside the Trash can be named; peers' files live in `remote_files` and never match.
-    They aren't plugin steps and aren't in the on-device model's `LOCAL_TOOLS`.
+    They aren't plugin steps.
 
     **Copying between a sandbox and the library** (#19, `ai/workspace/SandboxLibraryCopy.kt`, one instance in
     `AppContainer.sandboxCopy`). Both directions hold the sandbox folder's lock (`SandboxLocks`) while they touch
@@ -499,14 +499,14 @@ It is not a view onto the library: library access is one of its settings
     sandbox file's ⋮ menu (`SandboxBrowserViewModel.copyToLibrary`, into Unsorted) and **Copy to sandbox…** in
     the library selection bar's ⋮ menu (`AppViewModel.copySelectedToSandbox`, into the top of the chosen
     sandbox's folder; offered only while AI is on, since `AppViewModel.sandboxes` is empty otherwise, and only
-    for this device's files). Neither is a plugin step or in `LOCAL_TOOLS`.
+    for this device's files). Neither is a plugin step.
 
     The check is wired in one place, `AiAgent`. `ChatSession` passes a `sandbox` lambda that reads the
     chat's row and `Sandboxes.settingsForChat(sandboxId)` on every call (a deleted chat, or a sandbox
     deleted after the row was read, gets `ALL_OFF` and no folder; never Default's), so a
     change mid-chat applies to the next round and the next call. Each round, `Denied` tools are left out
-    of the request, the same filter as `provider.allowsTool` (so the on-device model's `LOCAL_TOOLS` and
-    the sandbox both apply). Each call is checked before the approval step: `Denied` returns
+    of the request, together with `provider.allowsTool` (a provider-side filter; no current provider
+    narrows the list, so cloud and on-device models get the same tools, #21). Each call is checked before the approval step: `Denied` returns
     `Not allowed in this chat's sandbox: <reason>` as the tool result; `NeedsAsk` turns an Allow tier into
     a prompt (`PendingApproval.sandboxReason`, shown on the card, which then has no "Always allow"; an
     "always" decision is treated as once). After a prompt the sandbox is read again and a now-`Denied` call
@@ -884,7 +884,32 @@ no ripple or idle motion. The canvas's content description is the mode ("Listeni
 The on-device connection type uses the normal provider, chat history and approval interfaces.
 `LocalModelProvider` passes requests through a JNI port backed by llama.cpp v1.1.0. The engine uses
 the model's Jinja template, streams parsed reply text and uses the upstream parser for tool calls.
-The connection offers only local library tools. Models without tool support receive a text prompt.
+The on-device model gets the same tools as a cloud model (#21): whatever the chat's sandbox, the approval
+tiers and the connection's **Can use tools** switch allow, including sandbox files and Python, library
+writes, copies, browser tools and plugins (not `browser_screenshot`, since it can't see images).
+`LocalModelProvider` passes them to llama.cpp as Chat Completions `tools` JSON; the model's Jinja
+template renders them in its own format and the upstream parser (and its lazy grammar) reads the calls.
+Calls to tools the request didn't offer are dropped, and `AiAgent` checks each call again. A model whose
+template has no tool support (`supports_tool_calls` false, e.g. some imported GGUFs) gets a plain text
+prompt and no tools.
+
+Tool schemas are large for a 4,096-token context, so `LocalToolSchemas.fit` estimates the `tools` JSON
+at four characters per token (Kotlin has no tokenizer for the model) and, above
+`LOCAL_TOOL_BUDGET_TOKENS` (1,024, a quarter of the context), sends every tool in compact form: the
+name, the first sentence of the description (at most 80 characters) and the parameters' names, types,
+enum values and `required` list, without parameter descriptions, limits or nested object shapes. Nothing
+is dropped: which tools are offered stays the sandbox's decision. Measured by `SandboxMatrixTest` on the
+real registry (estimates, before the template's own wrapping):
+
+| Tools offered | Count | Full | Compact |
+|---|---|---|---|
+| Library read only (`search_library`, `open_library_file`) | 2 | about 150, sent in full | — |
+| Every built-in tool a text-only model can get | 25 | about 2,300 | about 1,600 |
+| The same plus the test's 12 plugins | 37 | about 2,900 | about 2,100 |
+
+With the whole set the compact list takes about 40 % of the context. The engine reports the real prompt
+size (`AiEvent.InputUsage`), which the chat's context meter shows; check it, and how well the models
+call tools from the compact list, on a device (#22). Summarising long chats to make room is #23.
 The CPU context is limited to 4,096 tokens and a reply to 768 tokens; each reply gets a fresh
 context and processes the whole conversation again. `LocalChatModel` keeps one model loaded between
 replies (so tool rounds and follow-ups don't reload it) and frees it 15 seconds after the chat panel

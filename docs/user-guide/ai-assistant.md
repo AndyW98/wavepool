@@ -180,7 +180,13 @@ shown before download. Wave Pool uses Gemma 4 E2B on phones with 8 GB RAM or mor
 and Qwen3.5 0.8B on smaller phones. **Customise models** also accepts a chat GGUF from the
 device. Models stay in Wave Pool's private storage.
 
-Local chat supports text and approved local library actions when the model supports tools.
+Local chat supports text and the same actions as a server model: whatever the chat's sandbox
+allows (library search and changes, sandbox files and Python, the browser and plugins), with the
+usual approvals. Turn off **Can use tools** on the connection to chat without them. A custom model
+whose chat template has no tool support chats without actions. The phone's model has a small
+context, so with many actions allowed Wave Pool sends it a shorter description of each; a sandbox
+with fewer actions leaves more room for the conversation. Small models call actions less reliably
+than server models: check the approval card before you allow one.
 The model is loaded with the first message, which can take a while for the larger model, and
 stays loaded while the chat is open; Wave Pool frees its memory shortly after you close the chat
 or leave the app. Use **Stop** to cancel a reply. If the phone doesn't have enough free memory,
