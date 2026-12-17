@@ -907,6 +907,8 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
 - `PlayerViewModel` owns the `ExoPlayer`, so playback survives rotation.
 - The theme (`ui/theme/Theme.kt`) defines layered surfaces (rail < sidebar < content < card <
   elevated) and a single teal accent.
+  Spacing, corner, border and size tokens and the compact shared controls (`SwSelect`, `SwSegmented`,
+  `SwCard`, `SwToggleRow`) are described in [Design system](design-system.md).
 
 ## Read aloud (`ai/speech`, TTS.cpp)
 
