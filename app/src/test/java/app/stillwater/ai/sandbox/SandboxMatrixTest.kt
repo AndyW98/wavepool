@@ -28,6 +28,7 @@ import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.provider.AiToolSpec
 import app.stillwater.ai.provider.LOCAL_CONTEXT_TOKENS
 import app.stillwater.ai.provider.LOCAL_TOOL_BUDGET_TOKENS
 import app.stillwater.ai.provider.LocalChatModel
@@ -46,6 +47,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -267,9 +276,14 @@ class SandboxMatrixTest {
             override fun close() = Unit
             override fun generate(request: AiRequest, emit: (AiEvent) -> Unit) {
                 if (request.messages.lastOrNull()?.role == AiRole.TOOL) return emit(AiEvent.Text("Answer"))
-                offered += request.tools.map { it.name }
-                // A misbehaving model calls every tool; the provider passes on only the offered ones.
-                emit(AiEvent.ToolCalls(registry.actions.map { AiToolCall("call_${it.id}", it.id, arguments(it.id)) }))
+                if (request.messages.lastOrNull()?.role != AiRole.USER) {
+                    offered += request.tools.map { it.name }
+                    // A misbehaving model calls every tool; calls to tools that weren't offered are invalid (#22)...
+                    emit(AiEvent.ToolCalls(registry.actions.map { AiToolCall("call_${it.id}", it.id, validArguments(it.toolSpec())) }))
+                } else {
+                    // ...so it is corrected and calls only the offered ones, which the agent's sandbox check then decides.
+                    emit(AiEvent.ToolCalls(request.tools.map { AiToolCall("call_${it.name}", it.name, validArguments(it)) }))
+                }
             }
         }
         val file = temp.newFile("model.gguf").apply { writeText("GGUF") }
@@ -382,6 +396,27 @@ class SandboxMatrixTest {
 
         /** A provider-side filter, for the agent's own allowsTool check. */
         val FILTERED = setOf("search_library", "open_library_file")
+
+        /** The least arguments [tool]'s schema accepts: each required argument with a value of its type. */
+        fun validArguments(tool: AiToolSpec): String {
+            val schema = Json.parseToJsonElement(tool.parametersJsonSchema).jsonObject
+            val properties = schema["properties"] as? JsonObject ?: return "{}"
+            val required = (schema["required"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
+            return buildJsonObject {
+                for (name in required) put(name, sample(properties.getValue(name).jsonObject))
+            }.toString()
+        }
+
+        private fun sample(property: JsonObject): JsonElement {
+            (property["enum"] as? JsonArray)?.let { return it.first() }
+            return when ((property["type"] as? JsonPrimitive)?.content) {
+                "integer", "number" -> JsonPrimitive(1)
+                "boolean" -> JsonPrimitive(false)
+                "array" -> JsonArray(listOf(sample(property["items"] as? JsonObject ?: JsonObject(emptyMap()))))
+                "object" -> JsonObject(emptyMap())
+                else -> JsonPrimitive("https://example.test/")
+            }
+        }
 
         fun arguments(id: String) = if (id == "browser_open") """{"url":"https://example.test/"}""" else "{}"
         val CODE_TOOLS = listOf(

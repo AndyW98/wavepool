@@ -151,6 +151,11 @@ kover {
 // JVM with the other Robolectric tests (or a long-lived Gradle daemon), so it only runs on request:
 //   ./scripts/render-screens.sh
 tasks.withType<Test>().configureEach {
+    // Show each failure's message and stack in the console: CI's report artifact isn't always reachable.
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        events("failed")
+    }
     systemProperty("stillwater.render", providers.gradleProperty("stillwater.render").getOrElse("false"))
     if (providers.gradleProperty("stillwater.render").isPresent) {
         // Native graphics can be initialised only once per JVM: one fresh JVM per render.

@@ -949,6 +949,35 @@ With the whole set the compact list takes about 40 % of the context. The engine 
 size (`AiEvent.InputUsage`), which the chat's context meter shows; check it, and how well the models
 call tools from the compact list, on a device (#22).
 
+Small models call tools less reliably, so every reply's calls go through `ToolCallAttempts` (#22)
+before the agent sees them:
+
+1. **Calls written as text.** When the template's parser found no call, a reply that is nothing but
+   calls written as JSON (`{"name": …, "arguments": …}`, an array of them, `<tool_call>` tags or a
+   code fence) is read by `TextToolCalls`. While tools are offered, `LeadingCallHoldback` holds back
+   the start of a reply that could be such a call (it begins with `{`, `[`, `<tool_call>` or
+   ```` ``` ````), so raw JSON isn't shown; prose streams as before.
+2. **Validation.** `ToolCallValidator` checks each call against the tool's full schema (not the
+   compact one the model saw): unknown tool, arguments that aren't a JSON object, a missing
+   required argument, wrong type (`string`, `integer`, `number`, `boolean`, `array`, `object`),
+   a value outside `enum`, `minItems`/`maxItems`, array items and nested objects, and unknown
+   arguments where the schema has `"additionalProperties": false`. A blank or double-encoded
+   (JSON string) argument object is unwrapped; an optional argument sent as `null` is accepted.
+   Other keywords are left to the tool, which still checks its own arguments.
+3. **Retry.** If any call is invalid, nothing runs: the request is sent again with the model's
+   reply (as text, since a template may refuse malformed `tool_calls`) and a short user-role
+   correction listing each problem, each named tool's arguments
+   (`search_library {"query": string (required), …}`) and the expected format. At most
+   `LOCAL_TOOL_RETRIES` (2) times, and not after Stop. After that the valid calls go on and the
+   invalid ones are dropped with a one-line note in the reply. Calls to tools the request didn't
+   offer are invalid too, so they are corrected rather than silently dropped.
+
+Only the first try streams. A retry's text is held and shown once at the end, only if nothing was
+shown yet or the retry answered in text instead of calling a tool. Each try reports its prompt size,
+so the context meter shows the last one. The correction wording, and whether retries help each
+model, are measured on a phone with the tool-call benchmark (see [Testing](testing.md)); no
+results are recorded yet.
+
 ### Fitting chats into the local context (#23)
 
 Before each reply `LocalModelProvider` runs the request through `LocalContextBudget.fit` (pure, in

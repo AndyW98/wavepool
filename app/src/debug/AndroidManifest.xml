@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: developer tools started with adb. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Tool-call benchmark for the on-device chat models (#22); see docs/developer/testing.md. -->
+        <activity
+            android:name="app.stillwater.debug.ToolBenchmarkActivity"
+            android:exported="true"
+            android:label="Tool-call benchmark"
+            tools:ignore="ExportedActivity" />
+    </application>
+</manifest>
