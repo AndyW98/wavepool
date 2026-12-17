@@ -15,26 +15,7 @@ enum class SortOrder(val label: String) {
 
 enum class QuickFilter(val label: String) {
     ALL("All"), UNWATCHED("Unwatched"), IN_PROGRESS("In progress"), WATCHED("Watched"),
-    FAVORITES("Favourites"), SHEET_MUSIC("Sheet music"), SHORT("Under 5 min"), LONG("Over 20 min"),
-}
-
-/**
- * Narrows sheet music by labels (#68): in [group] if one is chosen, and carrying any of the chosen [instruments] and any
- * of the chosen [genres] (Clarinet + Video Game Music shows clarinet scores of video game music).
- */
-data class MusicFilter(val group: Long? = null, val instruments: Set<Long> = emptySet(), val genres: Set<Long> = emptySet()) {
-    val active: Boolean get() = group != null || instruments.isNotEmpty() || genres.isNotEmpty()
-
-    fun matches(labels: Set<Long>): Boolean =
-        (group == null || group in labels) &&
-            (instruments.isEmpty() || labels.any { it in instruments }) &&
-            (genres.isEmpty() || labels.any { it in genres })
-
-    /** Drops ids of labels that no longer exist (deleted, or hidden from the library). */
-    fun keepOnly(ids: Set<Long>) = MusicFilter(group?.takeIf { it in ids }, instruments intersect ids, genres intersect ids)
-
-    /** The same filter without label [id] (deleted or hidden). */
-    fun without(id: Long) = MusicFilter(group?.takeIf { it != id }, instruments - id, genres - id)
+    FAVORITES("Favourites"), SHORT("Under 5 min"), LONG("Over 20 min"),
 }
 
 /** Kind chips show only when there is a choice to make, or a kind filter that needs clearing. */
@@ -48,8 +29,6 @@ data class ListOptions(
     val view: ViewMode = ViewMode.GRID,
     /** Null shows every kind. */
     val kind: FileKind? = null,
-    /** Group, instrument and genre filters, used with the Sheet music filter (#68). Not remembered between launches. */
-    val music: MusicFilter = MusicFilter(),
 ) {
     /** Sorts and filters any source's cards the same way. Items still being added stay visible. */
     fun apply(cards: List<FileCard>): List<FileCard> {
@@ -60,7 +39,6 @@ data class ListOptions(
                 QuickFilter.IN_PROGRESS -> c.resumable
                 QuickFilter.WATCHED -> c.watched
                 QuickFilter.FAVORITES -> c.favorite
-                QuickFilter.SHEET_MUSIC -> c.role == app.stillwater.core.model.ContentRole.SHEET_MUSIC && music.matches(c.musicLabels)
                 QuickFilter.SHORT -> (c.durationMs ?: Long.MAX_VALUE) < 5 * 60_000
                 QuickFilter.LONG -> (c.durationMs ?: 0) > 20 * 60_000
             }

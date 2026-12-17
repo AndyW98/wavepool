@@ -233,8 +233,6 @@ private fun Reader(
     val scope = rememberCoroutineScope()
     val recordings = remember(fileId) { container.versionDao.observeRecordings(fileId) }
     val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
-    // Music tools unless the file was marked as a book or other PDF (#65).
-    val music = app.stillwater.core.model.ContentRole.isMusic(score?.role)
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     val voiceState by container.modelStore.state(app.stillwater.ai.models.UseCase.READ_ALOUD).collectAsStateWithLifecycle()
     val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
@@ -259,7 +257,7 @@ private fun Reader(
             { dismiss -> RecordOptionsDialog(container, fileId, score, dismiss) }
         } else null,
         recordingIndicator = { if (local) ScoreRecordingIndicator(container.scoreRecorder, fileId) },
-        recordings = if (local && music && onOpenRecording != null) {
+        recordings = if (local && onOpenRecording != null) {
             { dismiss ->
                 ScoreRecordingsDialog(recordings, onDismiss = dismiss, onOpen = { id ->
                     scope.launch {

@@ -88,8 +88,6 @@ class BackupExporter(
                 peers = db.peers().all().map { BackupPeer(it.installId, it.name) },
                 tags = db.tags().all().map { BackupTag(it.id, it.name) },
                 links = db.versions().allLinks().map { BackupLink(it.fromId, it.toId, it.relation) },
-                musicLabels = db.musicLabels().all().map { BackupMusicLabel(it.id, it.kind.name, it.name, it.hidden) },
-                musicLinks = db.musicLabels().allLinks().map { BackupMusicLink(it.fileId, it.labelId) },
             ),
         )
         // Written last: a backup with a manifest is a complete backup.

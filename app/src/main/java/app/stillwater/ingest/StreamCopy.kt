@@ -45,7 +45,7 @@ internal object MediaTypes {
         "video/x-msvideo" to "avi", "video/mpeg" to "mpg", "audio/mp4" to "m4a",
         "application/pdf" to "pdf", "application/mp4" to "mp4", "text/markdown" to "md",
         "application/vnd.recordare.musicxml+xml" to "musicxml", "application/vnd.recordare.musicxml" to "mxl",
-        // Images: photos of sheet music open in the in-app viewer (#75), which goes by this type.
+        // Images: photos open in the in-app viewer (#75), which goes by this type.
         "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp", "image/gif" to "gif", "image/bmp" to "bmp",
     )
 

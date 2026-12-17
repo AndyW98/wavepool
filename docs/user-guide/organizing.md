@@ -23,46 +23,30 @@ videos**: they move to *Unsorted*.
   screen to tick existing tags or type new ones. Each tag appears in the sidebar / chips with a count;
   **⋮** renames or deletes it (deleting a tag never deletes videos).
 
-## File types: sheet music and books
+## File types: books and other PDFs
 
-A PDF could be a score, a book or something else, and Wave Pool can't tell which from the file.
-When you add PDFs, it asks once for the batch: **Sheet music**, **Book** or **Other PDF**. Choose **Skip** to decide later. To change it, select files and choose **⋮ → File type…**
+A PDF could be a book or something else, and Wave Pool can't tell which from the file.
+When you add PDFs, it asks once for the batch: **Book** or **Other PDF**. Choose **Skip** to decide later. To change it, select files and choose **⋮ → File type…**
 (or **Not set** to make them unclassified again).
 
 The type decides what the reader offers:
 
-- **Sheet music**: recordings.
-- **Book**: the reader without the music tools.
-- **Other PDF**: the plain reader.
+- **Book**: [read aloud](reading-pdfs.md#read-a-pdf-aloud), when it's set up.
+- **Other PDF**: the plain reader, without read aloud.
 - **Unclassified** (skipped) files keep every feature, as before.
 
-The **Sheet music** filter lists only files marked as sheet music. File types are kept in backups.
-Peers don't see your file types yet.
+File types are kept in backups. Peers don't see your file types yet.
 
-## Music library: groups, instruments and genres
-
-Choose **Filter → Sheet music** to see your scores with the music tools above them:
-
-- **Groups** are collections you make, such as a recital or an ensemble's folder. Tap a group to see its scores,
-  or **New group** to make one. Long-press a group to rename, hide or delete it. A score can be in many groups,
-  and deleting a group never deletes its scores.
-- **Instrument** and **Genre** narrow the list and combine: Clarinet with Video Game Music shows clarinet scores
-  of video game music. Choosing two instruments shows scores for either.
-- **⚙ (Manage)** lists every group, instrument and genre to rename, hide, show again or delete.
-
-To label scores, select them and choose **⋮ → Music details…**. Tick groups, instruments and genres (a half-filled
-box means only some of the selected scores have it), or type a new one and tap **Add**. Instrument suggestions
-such as Flute and Clarinet are one tap away. Nothing is required, and labels can be changed any time.
-
-The genres start as Video Game Music, Classical, Jazz, Film/TV, Pop and Other; rename, hide or delete any of them.
-Labels are kept in backups. Your other devices don't see them yet.
+Wave Pool used to have a **Sheet music** type, with groups, instruments and genres. They are gone: after the update,
+files marked as sheet music are **Other PDF**, and their groups, instruments and genres are removed (the files
+themselves stay). Older backups that contain them still restore the same way.
 
 ## Sort, filter and view
 
 Above the files:
 
 - **Sort**: Newest, Oldest, Title A–Z, Longest, Shortest, Largest, Recently watched. Remembered.
-- **Filter**: Unwatched, In progress, Watched, Favourites, Sheet music, Under 5 min, Over 20 min. Videos still
+- **Filter**: Unwatched, In progress, Watched, Favourites, Under 5 min, Over 20 min. Videos still
   being added always stay visible.
 - **All / Videos / PDFs / Notes / Other**: chips above the grid, shown when the folder holds more than one kind of file.
 - **Grid / list**: the icon on the right switches to a compact list with dates. Remembered.

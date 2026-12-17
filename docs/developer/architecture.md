@@ -192,8 +192,7 @@ The Room database is the source of truth; files follow it.
 | Table | Holds |
 |---|---|
 | `folders` | This device's folders. |
-| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: sheet music, book, other; null = unclassified, which keeps every feature; #65). |
-| `music_labels`, `file_music_labels` | Music groups, instruments and genres (`MusicLabelKind`) and which local files carry them (#68). Unique per kind and name; deleting a label or a file removes only the link. Starter genres are seeded once (`MusicLabelDefaults`: on create and in the 15→16 migration spec). Not shared with peers yet. |
+| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: book, other; null = unclassified, which keeps every feature; #65). |
 | `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
 | `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
 | `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
@@ -206,7 +205,9 @@ Local and remote rows live in different tables and are never combined into one l
 changes use Room auto-migrations, except 8 → 9 (`MIGRATION_8_9`, hand-written because it moves
 columns into the details tables); schemas are exported to `app/schemas/` and checked by
 `MigrationTest`. 17 → 18 (`RemoveConcerts` spec) drops the old Stillwater `concerts` and `concert_pieces`
-tables (#4) and turns the removed `CONCERT_PROGRAM` content type into `OTHER`.
+tables (#4) and turns the removed `CONCERT_PROGRAM` content type into `OTHER`. 18 → 19 (`RemoveMusicLabels` spec)
+drops the `music_labels` and `file_music_labels` tables (#7) and turns the removed `SHEET_MUSIC` content type into
+`OTHER`. The 15 → 16 migration that created those tables no longer seeds starter genres.
 
 ## Peers
 
@@ -260,8 +261,9 @@ each staged file once it's ingested, and a restore purges leftovers older than a
 `DocumentTreeTarget` read the old folder layout (restore only from the UI). `filesDir/models/` is never
 exported because the exporter walks database rows, not directories.
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
-playback state, tags and favourites re-attach. Music labels are matched by kind and name, so restoring twice
-doesn't duplicate them; their links come back only for files present after the restore.
+playback state, tags and favourites re-attach. Older manifests' `musicLabels` and `musicLinks` are ignored
+(the manifest is read with `ignoreUnknownKeys`), and a removed content type (`SHEET_MUSIC`, `CONCERT_PROGRAM`)
+restores as `OTHER`, as the migrations do (`restoredRole`).
 
 ## AI assistant
 

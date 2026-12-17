@@ -18,11 +18,11 @@ import androidx.room.RoomDatabase
         app.stillwater.ai.data.AiSiteRuleEntity::class,
         app.stillwater.versions.FileVersionEntity::class, app.stillwater.versions.RemoteFileVersionEntity::class,
         app.stillwater.versions.FileHashEntity::class, app.stillwater.versions.FileLinkEntity::class,
-        MusicLabelEntity::class, FileMusicLabelEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16, spec = MusicLabelDefaults.Seed::class), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18, spec = RemoveConcerts::class)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18, spec = RemoveConcerts::class), AutoMigration(from = 18, to = 19, spec = RemoveMusicLabels::class)],
+    // 15 → 16 used to seed starter genres; those tables are dropped again in 18 → 19, so it no longer does.
     // 8 → 9 moved columns into new tables, which Room can't auto-migrate: see MIGRATION_8_9.
 )
 abstract class StillwaterDatabase : RoomDatabase() {
@@ -34,7 +34,6 @@ abstract class StillwaterDatabase : RoomDatabase() {
     abstract fun playback(): app.stillwater.playback.PlaybackDao
     abstract fun subscriptions(): app.stillwater.subscriptions.SubscriptionDao
     abstract fun tags(): TagDao
-    abstract fun musicLabels(): MusicLabelDao
     abstract fun watchedFolders(): WatchedFolderDao
     abstract fun ai(): app.stillwater.ai.data.AiDao
     abstract fun versions(): app.stillwater.versions.VersionDao
@@ -43,9 +42,6 @@ abstract class StillwaterDatabase : RoomDatabase() {
         fun create(context: Context): StillwaterDatabase =
             Room.databaseBuilder(context, StillwaterDatabase::class.java, "stillwater.db")
                 .addMigrations(MIGRATION_8_9)
-                .addCallback(object : Callback() {
-                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = MusicLabelDefaults.seed(db)
-                })
                 .build()
     }
 }

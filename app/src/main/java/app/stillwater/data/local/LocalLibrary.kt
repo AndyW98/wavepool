@@ -63,11 +63,6 @@ sealed interface FolderFilter {
 
 data class TagSummary(val id: Long, val name: String, val videoCount: Int)
 
-/** A group, instrument or genre on sheet music (#68), with how many files carry it. */
-data class MusicLabel(
-    val id: Long, val kind: app.stillwater.data.db.MusicLabelKind, val name: String, val hidden: Boolean, val fileCount: Int,
-)
-
 data class StorageReport(
     val libraryBytes: Long,
     val thumbnailBytes: Long,
@@ -250,52 +245,6 @@ class LocalLibrary(
 
     suspend fun renameTag(id: Long, name: String) { name.trim().takeIf { it.isNotEmpty() }?.let { db.tags().rename(id, it) } }
     suspend fun deleteTag(id: Long) = db.tags().delete(id)
-
-    // ---- music labels (#68): groups, instruments and genres ----
-
-    fun musicLabels(): Flow<List<MusicLabel>> = db.musicLabels().observeWithCounts().map { l ->
-        l.map { MusicLabel(it.id, it.kind, it.name, it.hidden, it.fileCount) }
-    }
-
-    /** Each file's label ids. */
-    fun musicLabelLinks(): Flow<Map<String, Set<Long>>> = db.musicLabels().observeLinks().map { links ->
-        links.groupBy({ it.fileId }, { it.labelId }).mapValues { it.value.toSet() }
-    }
-
-    /**
-     * The id of the [kind] label called [name], creating it if needed (trimmed, matched ignoring case; a hidden match
-     * is shown again). Null for a blank name.
-     */
-    suspend fun createMusicLabel(kind: app.stillwater.data.db.MusicLabelKind, name: String): Long? {
-        val clean = name.trim().replace(Regex("\\s+"), " ").take(40).ifEmpty { return null }
-        db.musicLabels().byName(kind, clean)?.let { existing ->
-            if (existing.hidden) db.musicLabels().setHidden(existing.id, false)
-            return existing.id
-        }
-        return db.musicLabels().insert(app.stillwater.data.db.MusicLabelEntity(kind = kind, name = clean))
-    }
-
-    /** Renames a label; false when the name is blank or another label of the same kind already has it. */
-    suspend fun renameMusicLabel(id: Long, name: String): Boolean {
-        val clean = name.trim().replace(Regex("\\s+"), " ").take(40).ifEmpty { return false }
-        val label = db.musicLabels().all().firstOrNull { it.id == id } ?: return false
-        val clash = db.musicLabels().byName(label.kind, clean)
-        if (clash != null && clash.id != id) return false
-        db.musicLabels().rename(id, clean)
-        return true
-    }
-
-    suspend fun setMusicLabelHidden(id: Long, hidden: Boolean) = db.musicLabels().setHidden(id, hidden)
-
-    /** Deletes the label; its scores keep everything else. */
-    suspend fun deleteMusicLabel(id: Long) = db.musicLabels().delete(id)
-
-    /** Adds ([on]) or removes the label on every file in [fileIds]. */
-    suspend fun setMusicLabel(fileIds: Collection<String>, labelId: Long, on: Boolean) {
-        if (fileIds.isEmpty()) return
-        if (on) db.musicLabels().link(fileIds.map { app.stillwater.data.db.FileMusicLabelEntity(it, labelId) })
-        else db.musicLabels().unlink(fileIds.toList(), labelId)
-    }
 
     // ---- duplicates ----
 
