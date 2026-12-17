@@ -120,7 +120,8 @@ class SandboxPolicyTest {
         assertEquals(
             mapOf(
                 "search_library" to LIBRARY_READ, "open_library_file" to LIBRARY_READ, "queue_download" to LIBRARY_WRITE,
-                "list_sandbox_files" to CODE, "read_sandbox_file" to CODE, "write_sandbox_file" to CODE, "run_python" to CODE,
+                "list_sandbox_files" to CODE, "read_sandbox_file" to CODE, "write_sandbox_file" to CODE,
+                "delete_sandbox_file" to CODE, "make_sandbox_folder" to CODE, "move_sandbox_file" to CODE, "run_python" to CODE,
                 "create_plugin" to NONE,
             ),
             SandboxPolicy.BUILT_IN,
