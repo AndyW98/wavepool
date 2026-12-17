@@ -12,6 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -128,7 +129,8 @@ internal class LocalChatModel(
  *
  * Before each reply the chat is fitted to the context by [LocalContextBudget] (#23): long files and tool results are
  * shortened and older messages summarised by the same model ([EngineSummariser]); what was cut is reported as
- * [AiEvent.Fitted] so the chat can tell the owner.
+ * [AiEvent.Fitted] so the chat can tell the owner. Each call is validated and, when invalid, retried with a
+ * correction by [ToolCallAttempts] (#22).
  */
 internal class LocalModelProvider(
     private val modelName: () -> String,
@@ -137,6 +139,7 @@ internal class LocalModelProvider(
     /** Summaries of earlier messages, shared by every chat and kept between replies; cleared when AI turns off. */
     private val summaries: LocalSummaryCache = LocalSummaryCache(),
     private val budget: LocalContextBudget = LocalContextBudget(),
+    private val attempts: ToolCallAttempts = ToolCallAttempts(),
 ) : AiProvider {
     override suspend fun listModels(): List<String> = listOf(modelName())
 
@@ -157,15 +160,13 @@ internal class LocalModelProvider(
                         if (fitted.cut.any) trySendBlocking(AiEvent.Fitted(fitted.cut))
                         currentCoroutineContext().ensureActive()
                         val localRequest = AiRequest(request.model, fitted.messages, tools)
-                        val offered = request.tools.mapTo(HashSet()) { it.name }
-                        engine.generate(localRequest) { event ->
-                            // Only calls to tools this request offered reach the agent (which checks them again).
-                            val safeEvent = when (event) {
-                                is AiEvent.ToolCalls -> AiEvent.ToolCalls(event.calls.filter { it.name in offered })
-                                else -> event
-                            }
-                            if (safeEvent !is AiEvent.ToolCalls || safeEvent.calls.isNotEmpty()) trySendBlocking(safeEvent)
-                        }
+                        // Calls are checked against the full schemas; only valid calls to offered tools reach the
+                        // agent (which checks them again).
+                        attempts.run(
+                            localRequest, request.tools, engine::generate,
+                            emit = { event -> trySendBlocking(event) },
+                            stopped = { !isActive },
+                        )
                     }
                     try {
                         work.join()
