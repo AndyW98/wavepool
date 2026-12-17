@@ -12,6 +12,8 @@ in portrait get a compact layout with a drawer.
    network. The gear at the bottom opens **Settings**.
 2. **Folder sidebar.** *All files*, *Unsorted* (files not in a folder), then your folders with
    counts. The **+** next to *Folders* creates one; **⋮** on a folder renames or deletes it.
+   With the AI assistant on, **Sandboxes** lists the assistant's sandbox folders; see
+   [Browse a sandbox's files](ai-assistant.md#browse-a-sandboxs-files).
 3. **Content.** The folder name, a count, the **search** box, and a grid of files showing a
    thumbnail, title, and duration (videos) or page count (PDFs) with size. A badge marks PDFs and
    other files, and **All / Videos / PDFs / Other** chips appear when the folder holds more than

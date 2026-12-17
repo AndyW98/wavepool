@@ -101,7 +101,11 @@ class AppContainer(context: Context) {
             )
         },
     )
-    internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request)
+    /** Each sandbox's activity log (#20); records nothing while AI is off. */
+    val sandboxActivity = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { aiSettings.enabled.value })
+    /** One lock per sandbox folder, taken by the assistant's file tools and the file manager's Sandboxes view. */
+    internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()
+    internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request, sandboxLocks)
     internal val assistantPlugins = AssistantPlugins(appContext)
     val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { deleteLocalAiData() }
 
@@ -321,8 +325,13 @@ class AppContainer(context: Context) {
     }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
+    /** Copies between a sandbox and this device's library (#19): the file manager and the assistant's copy tools. */
+    internal val sandboxCopy = app.stillwater.ai.workspace.SandboxLibraryCopy(
+        localLibrary, storage, sandboxLocks,
+        openUri = { uri -> appContext.contentResolver.openInputStream(Uri.parse(uri)) },
+    )
     val aiActions = app.stillwater.ai.agent.assistantActionRegistry(
-        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace,
+        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace, sandboxCopy,
     )
     val aiAgent = AiAgent(
         aiActions, aiApprovals,

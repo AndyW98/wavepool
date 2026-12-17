@@ -4,16 +4,23 @@ import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.browser.BrowserAction
 
-/** What a tool needs from its chat's sandbox. Every tool maps to exactly one; unknown tools map to none. */
+/**
+ * What a tool needs from its chat's sandbox. Every tool maps to at least one (the copy tools of #19 to two); unknown
+ * tools map to none and are denied.
+ */
 enum class SandboxCapability {
     /** Search or open files in the owner's library: library access Read only or Read and write. */
     LIBRARY_READ,
 
-    /** Change the owner's library (e.g. queue a download into it): library access Read and write. */
+    /**
+     * Change the owner's library (queue a download; create a note, rename, move, tag or trash a local file, #18):
+     * library access Read and write.
+     */
     LIBRARY_WRITE,
 
     /**
-     * Run code, and the sandbox workspace files code runs on (list, read, write, `run_python`): Run code
+     * Run code, and the sandbox folder's files code runs on (list, read, write, delete, make folder, move, `run_python`,
+     * and the sandbox side of the copy tools): Run code
      * not Off. The workspace is the code sandbox's folder, so its file tools follow the same setting.
      */
     CODE,
@@ -49,16 +56,32 @@ sealed interface SandboxVerdict {
  * (fail closed), so a new tool needs an entry in [BUILT_IN] (or to be a [BrowserAction]) to be offered at all.
  */
 object SandboxPolicy {
-    /** Built-in (non-browser) tools by id. Browser tools are classified by type: every [BrowserAction] needs [SandboxCapability.BROWSER]. */
-    val BUILT_IN: Map<String, SandboxCapability> = mapOf(
-        "search_library" to SandboxCapability.LIBRARY_READ,
-        "open_library_file" to SandboxCapability.LIBRARY_READ,
-        "queue_download" to SandboxCapability.LIBRARY_WRITE,
-        "list_sandbox_files" to SandboxCapability.CODE,
-        "read_sandbox_file" to SandboxCapability.CODE,
-        "write_sandbox_file" to SandboxCapability.CODE,
-        "run_python" to SandboxCapability.CODE,
-        "create_plugin" to SandboxCapability.NONE,
+    /**
+     * Built-in (non-browser) tools by id, with every capability each needs (most need one). A tool needing more
+     * than one is allowed only when all are: denied if any is denied, asked if any asks. Browser tools are
+     * classified by type: every [BrowserAction] needs [SandboxCapability.BROWSER].
+     */
+    val BUILT_IN: Map<String, Set<SandboxCapability>> = mapOf(
+        "search_library" to setOf(SandboxCapability.LIBRARY_READ),
+        "open_library_file" to setOf(SandboxCapability.LIBRARY_READ),
+        "queue_download" to setOf(SandboxCapability.LIBRARY_WRITE),
+        "create_library_note" to setOf(SandboxCapability.LIBRARY_WRITE),
+        "rename_library_file" to setOf(SandboxCapability.LIBRARY_WRITE),
+        "move_library_file" to setOf(SandboxCapability.LIBRARY_WRITE),
+        "tag_library_file" to setOf(SandboxCapability.LIBRARY_WRITE),
+        "trash_library_file" to setOf(SandboxCapability.LIBRARY_WRITE),
+        "list_sandbox_files" to setOf(SandboxCapability.CODE),
+        "read_sandbox_file" to setOf(SandboxCapability.CODE),
+        "write_sandbox_file" to setOf(SandboxCapability.CODE),
+        "delete_sandbox_file" to setOf(SandboxCapability.CODE),
+        "make_sandbox_folder" to setOf(SandboxCapability.CODE),
+        "move_sandbox_file" to setOf(SandboxCapability.CODE),
+        "run_python" to setOf(SandboxCapability.CODE),
+        // #19: writes the library and reads the sandbox's files (which follow Run code).
+        "copy_sandbox_file_to_library" to setOf(SandboxCapability.LIBRARY_WRITE, SandboxCapability.CODE),
+        // #19: reads the library and writes the sandbox's files.
+        "copy_library_file_to_sandbox" to setOf(SandboxCapability.LIBRARY_READ, SandboxCapability.CODE),
+        "create_plugin" to setOf(SandboxCapability.NONE),
     )
 
     /** Tools that used to exist; a plugin step naming one is refused with this text. */
@@ -69,11 +92,22 @@ object SandboxPolicy {
 
     fun refusal(denied: SandboxVerdict.Denied) = REFUSAL_PREFIX + denied.reason
 
-    /** The capability [action] needs, or null when it isn't classified (and so is denied). Plugins have none of their own. */
-    fun capabilityOf(action: AiAction): SandboxCapability? = when (action) {
+    /** The capabilities [action] needs, or null when it isn't classified (and so is denied). Plugins have none of their own. */
+    fun capabilitiesOf(action: AiAction): Set<SandboxCapability>? = when (action) {
         is AiActionSequence -> null
-        is BrowserAction -> SandboxCapability.BROWSER
+        is BrowserAction -> setOf(SandboxCapability.BROWSER)
         else -> BUILT_IN[action.id]
+    }
+
+    /**
+     * The verdict for a tool needing all of [capabilities]: the first denial (in [SandboxCapability] order), else the
+     * first "Ask each time", else allowed.
+     */
+    fun check(settings: SandboxSettings, capabilities: Set<SandboxCapability>): SandboxVerdict {
+        val verdicts = capabilities.sortedBy { it.ordinal }.map { check(settings, it) }
+        return verdicts.firstOrNull { it is SandboxVerdict.Denied }
+            ?: verdicts.firstOrNull { it is SandboxVerdict.NeedsAsk }
+            ?: SandboxVerdict.Allowed
     }
 
     fun check(settings: SandboxSettings, capability: SandboxCapability): SandboxVerdict = when (capability) {
@@ -113,8 +147,9 @@ object SandboxPolicy {
             }
             return SandboxVerdict.Allowed
         }
-        val capability = capabilityOf(action) ?: return SandboxVerdict.Denied("${action.id} isn't a tool this sandbox knows")
-        return check(settings, capability)
+        val capabilities = capabilitiesOf(action)?.takeIf { it.isNotEmpty() }
+            ?: return SandboxVerdict.Denied("${action.id} isn't a tool this sandbox knows")
+        return check(settings, capabilities)
     }
 
     private fun switch(value: SandboxSwitch, off: String, ask: String): SandboxVerdict = when (value) {

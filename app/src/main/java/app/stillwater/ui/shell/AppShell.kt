@@ -36,6 +36,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.FirstPage
 import androidx.compose.material.icons.rounded.LastPage
@@ -325,8 +326,26 @@ fun StillwaterRoot(
                                         is Screen.Settings -> SettingsScreen(
                                             onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) },
                                             widthClass = widthClass, page = s.page,
+                                            onOpenSandboxActivity = { vm.open(Screen.SandboxActivity(it)) },
                                         )
                                         Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
+                                        is Screen.Sandbox -> androidx.compose.runtime.key(s.sandboxId, s.path) {
+                                            app.stillwater.ui.sandbox.SandboxFolderScreen(
+                                                sandboxId = s.sandboxId, path = s.path, onBack = { vm.back() },
+                                                onOpenFolder = { vm.open(Screen.Sandbox(s.sandboxId, it)) },
+                                                onOpenText = { vm.open(Screen.SandboxFile(s.sandboxId, it)) },
+                                                onOpenActivity = { vm.open(Screen.SandboxActivity(s.sandboxId)) },
+                                                onMessage = vm::showMessage,
+                                            )
+                                        }
+                                        is Screen.SandboxFile -> androidx.compose.runtime.key(s.sandboxId, s.path) {
+                                            app.stillwater.ui.sandbox.SandboxTextScreen(
+                                                sandboxId = s.sandboxId, path = s.path, onBack = { vm.back() }, onMessage = vm::showMessage,
+                                            )
+                                        }
+                                        is Screen.SandboxActivity -> androidx.compose.runtime.key(s.sandboxId) {
+                                            app.stillwater.ui.sandbox.SandboxActivityScreen(sandboxId = s.sandboxId, onBack = { vm.back() })
+                                        }
                                         Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
                                             app.stillwater.ui.downloads.SubscriptionsList()
                                         }
@@ -463,6 +482,7 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onToggleSidebar:
     val entry = sources.firstOrNull { it.id == selected }
     val readOnly = selected != SourceId.ThisDevice
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
+    val sandboxes by vm.sandboxes.collectAsStateWithLifecycle()
 
     Row(Modifier.fillMaxSize()) {
         if (showSidebar) {
@@ -482,6 +502,8 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onToggleSidebar:
                     tags = tags,
                     onRenameTag = { id, name -> dialog = FolderDialog.RenameTag(id, name) },
                     onDeleteTag = { id, name -> dialog = FolderDialog.DeleteTag(id, name) },
+                    sandboxes = sandboxes,
+                    onOpenSandbox = { vm.open(Screen.Sandbox(it)) },
                 )
             }
         }
@@ -547,6 +569,8 @@ private fun FolderList(
     tags: List<app.stillwater.data.local.TagSummary> = emptyList(),
     onRenameTag: (Long, String) -> Unit = { _, _ -> },
     onDeleteTag: (Long, String) -> Unit = { _, _ -> },
+    sandboxes: List<app.stillwater.ai.sandbox.SandboxEntity> = emptyList(),
+    onOpenSandbox: (String) -> Unit = {},
 ) {
     LazyColumn(modifier.fillMaxWidth().padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
         item { FolderRow(Icons.Rounded.VideoLibrary, "All files", folders?.total, filter == FolderFilter.All) { onSelect(FolderFilter.All) } }
@@ -592,6 +616,14 @@ private fun FolderList(
                         DropdownMenuItem(text = { Text("Delete", color = Sw.Danger) }, onClick = { close(); onDeleteTag(t.id, t.name) })
                     },
                 ) { onSelect(FolderFilter.Tagged(t.id)) }
+            }
+        }
+        // The assistant's sandbox folders (#17): only while AI is on, and only on this device's library. Their
+        // files are never library rows; opening one leaves the library for its own folder view.
+        if (!readOnly && sandboxes.isNotEmpty()) {
+            item { SectionLabel("Sandboxes", Modifier.padding(top = 12.dp)) }
+            items(sandboxes, key = { "sandbox-" + it.id }) { sandbox ->
+                FolderRow(Icons.Rounded.Inventory2, sandbox.name, null, selected = false) { onOpenSandbox(sandbox.id) }
             }
         }
     }
@@ -703,7 +735,13 @@ private fun LibraryPane(
                     onChat?.let { ChatAction(it) }
                 }
             }
-            if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder)
+            // Without the sidebar (medium widths, or folded away) the sandboxes are chips; phones have them in the drawer.
+            val sandboxes by vm.sandboxes.collectAsStateWithLifecycle()
+            if (showFolderChips) FolderChips(
+                folders, tags, filter, readOnly, vm::selectFolder, onNewFolder,
+                sandboxes = if (showHeader && !readOnly) sandboxes else emptyList(),
+                onOpenSandbox = { vm.open(Screen.Sandbox(it)) },
+            )
             if (selection.isNotEmpty()) {
                 app.stillwater.ui.library.SelectionBar(
                     count = selection.size, readOnly = readOnly, folders = folders,
@@ -715,6 +753,8 @@ private fun LibraryPane(
                     onSetRole = if (!readOnly) vm::setSelectedRole else null,
                     onShare = if (!readOnly) vm::shareSelected else null,
                     onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
+                    sandboxes = if (readOnly) emptyList() else sandboxes.map { it.id to it.name },
+                    onCopyToSandbox = if (!readOnly) vm::copySelectedToSandbox else null,
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()
@@ -896,6 +936,8 @@ private fun FolderChips(
     readOnly: Boolean,
     onSelect: (FolderFilter) -> Unit,
     onNewFolder: () -> Unit,
+    sandboxes: List<app.stillwater.ai.sandbox.SandboxEntity> = emptyList(),
+    onOpenSandbox: (String) -> Unit = {},
 ) {
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = Sw.Card, labelColor = Sw.TextDim,
@@ -928,6 +970,13 @@ private fun FolderChips(
                     colors = chipColors, border = null)
             }
         }
+        items(sandboxes, key = { "sandbox-" + it.id }) { sandbox ->
+            FilterChip(
+                false, { onOpenSandbox(sandbox.id) }, { Text(sandbox.name) },
+                leadingIcon = { Icon(Icons.Rounded.Inventory2, "Sandbox", Modifier.size(16.dp)) },
+                colors = chipColors, border = null,
+            )
+        }
     }
 }
 
@@ -948,6 +997,7 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
     val readOnly = selected != SourceId.ThisDevice
     var searching by rememberSaveable { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
+    val sandboxes by vm.sandboxes.collectAsStateWithLifecycle()
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -983,6 +1033,8 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
                             tags = tags,
                             onRenameTag = { id, name -> dialog = FolderDialog.RenameTag(id, name) },
                             onDeleteTag = { id, name -> dialog = FolderDialog.DeleteTag(id, name) },
+                            sandboxes = sandboxes,
+                            onOpenSandbox = { scope.launch { drawer.close() }; vm.open(Screen.Sandbox(it)) },
                         )
                     }
                 }

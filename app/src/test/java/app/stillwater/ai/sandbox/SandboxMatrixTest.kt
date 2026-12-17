@@ -32,6 +32,8 @@ import app.stillwater.ai.provider.LocalModelProvider
 import app.stillwater.ai.provider.LocalTextEngine
 import app.stillwater.ai.workspace.AiWorkspace
 import app.stillwater.ai.workspace.PythonResult
+import app.stillwater.ai.workspace.SandboxLibraryCopy
+import app.stillwater.ai.workspace.SandboxLocks
 import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.testing.TestLibrary
 import kotlinx.coroutines.CoroutineScope
@@ -109,7 +111,8 @@ class SandboxMatrixTest {
             OpenLibraryFileAction { _, _ -> error("Nothing may run in this test") },
             plugins,
             BrowserActions(session, { AiTier.ALLOW }),
-            AiWorkspace({ _, _ -> error("Nothing may run in this test") }) { error("No network") },
+            AiWorkspace({ _, _ -> error("Nothing may run in this test") }, { error("No network") }),
+            SandboxLibraryCopy(fixture.library, fixture.storage, SandboxLocks()),
         )
         // Every tool asks (never Never, so the tier hides nothing). With the owner always answering Deny,
         // a prompt without a sandbox reason means the sandbox allowed the call and nothing ever runs.
@@ -130,14 +133,21 @@ class SandboxMatrixTest {
         id.startsWith("browser_") -> if (s.browser) Expect.ALLOW else Expect.DENY
         id == "search_library" || id == "open_library_file" ->
             if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else Expect.ALLOW
-        id == "queue_download" -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
-        id in CODE_TOOLS -> when (s.codeExecution) {
-            SandboxSwitch.OFF -> Expect.DENY
-            SandboxSwitch.ASK -> Expect.ASK
-            SandboxSwitch.ON -> Expect.ALLOW
-        }
+        id == "queue_download" || id in LIBRARY_WRITE_TOOLS -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
+        id in CODE_TOOLS -> code(s)
+        // #19: library write (or read) and Run code, both; a denial on either side wins over an ask.
+        id == "copy_sandbox_file_to_library" ->
+            if (s.libraryAccess != SandboxLibraryAccess.READ_WRITE) Expect.DENY else code(s)
+        id == "copy_library_file_to_sandbox" ->
+            if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else code(s)
         id == "create_plugin" -> Expect.ALLOW
         else -> error("The matrix has no expectation for $id: add it")
+    }
+
+    private fun code(s: SandboxSettings) = when (s.codeExecution) {
+        SandboxSwitch.OFF -> Expect.DENY
+        SandboxSwitch.ASK -> Expect.ASK
+        SandboxSwitch.ON -> Expect.ALLOW
     }
 
     private fun SandboxVerdict.expect() = when (this) {
@@ -150,7 +160,9 @@ class SandboxMatrixTest {
 
     @Test fun `the registry has every kind of tool the matrix is about`() {
         val ids = registry.actions.map { it.id }.toSet()
-        assertTrue(ids.containsAll(listOf("search_library", "open_library_file", "queue_download", "create_plugin") + CODE_TOOLS))
+        assertTrue(
+            ids.containsAll(listOf("search_library", "open_library_file", "queue_download", "create_plugin") + CODE_TOOLS + LIBRARY_WRITE_TOOLS + COPY_TOOLS),
+        )
         assertEquals(8, registry.actions.count { it is BrowserAction })
         assertEquals(pluginSteps.keys, registry.actions.filterIsInstance<AiActionSequence>().map { it.id }.toSet())
         assertEquals(54, COMBINATIONS.size)
@@ -334,7 +346,14 @@ class SandboxMatrixTest {
     private companion object {
         const val DENIED = "The action was denied"
         const val INVALID = "The model sent an invalid action"
-        val CODE_TOOLS = listOf("list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "run_python")
+        val CODE_TOOLS = listOf(
+            "list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "delete_sandbox_file", "make_sandbox_folder",
+            "move_sandbox_file", "run_python",
+        )
+        val LIBRARY_WRITE_TOOLS = listOf(
+            "create_library_note", "rename_library_file", "move_library_file", "tag_library_file", "trash_library_file",
+        )
+        val COPY_TOOLS = listOf("copy_sandbox_file_to_library", "copy_library_file_to_sandbox")
         val STEP_TYPES = listOf("search_library", "open_library_file") + CODE_TOOLS
 
         val COMBINATIONS: List<SandboxSettings> =

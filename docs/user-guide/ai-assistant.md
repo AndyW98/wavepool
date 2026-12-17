@@ -236,6 +236,25 @@ folder and pick a video quality. It skips links that are already in your library
 20 links at a time, and starts on **Ask every time**. It never downloads files from your other
 devices: those stay a choice you make yourself.
 
+## Change your library
+
+In a sandbox whose **Your library** is **Read and write**, the assistant can also change files in
+this device's library. Each of these starts on **Ask every time**, so you see what it wants to do
+before anything changes:
+
+| Ask for | What it does |
+|---|---|
+| A new note | Creates a Markdown note with a title and text, added to the library like any other file. It can put the note in a folder. |
+| Rename a file | Changes a file's title. |
+| Move a file | Moves a file to a folder, or back to **Unsorted**. |
+| Tag a file | Adds or removes [tags](organizing.md). |
+| Delete a file | Moves the file to the [Trash](backup-and-storage.md#trash), where you can restore it for 30 days. The assistant can't delete anything for good. |
+
+When you name a folder or tag that doesn't exist yet, the assistant creates it. It finds files with
+library search, so it works only with files on this device: never files on your other devices, files
+in the Trash or sandbox files (it can [copy a sandbox file into the library](#copy-between-a-sandbox-and-your-library) instead). In a **Read only** sandbox it can only search and open files; with
+**No access** it can't use your library at all.
+
 On wider screens, the folders pane has a collapse button (|←) at the top of the pane; once it's
 collapsed, the →| button at the start of the library header brings it back. The sparkle button
 opens or collapses the assistant pane, which has its own collapse button (→|) at the top.
@@ -287,7 +306,7 @@ the AI assistant is on). Tap a sandbox to open its settings.
 | Setting | Choices | What it does |
 | --- | --- | --- |
 | **Network** | Off / Ask each time / On | Whether Python in the sandbox can reach the internet. **Ask each time** asks you before each request it makes. |
-| **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library, such as adding links to the download queue. |
+| **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library: add links to the download queue, and create notes and rename, move, tag or delete files (see [Change your library](#change-your-library)). |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
 | **Browser** | Off / On | Whether the assistant can open web pages in its own browser. |
 
@@ -299,7 +318,8 @@ switches were on before you updated. Those two switches are gone: each sandbox's
 The settings apply to every action the assistant can take in that chat, including on-device models
 and each step of a plugin. An action the sandbox doesn't allow isn't offered to the assistant at all,
 and if it asks for one anyway it's told the sandbox doesn't allow it. Changes apply straight away, even
-in the middle of a reply. **Run code** also covers listing, reading and writing the sandbox's files.
+in the middle of a reply. **Run code** also covers the assistant's tools for the sandbox's files (list, read, write, delete,
+new folder, move).
 **Ask each time** shows an approval card for every such action, even one whose approval is **Allow**;
 the card says why it's asking and has no **Always allow**.
 [Approvals](#approvals) still apply on top: a setting that is on still asks first when the action's
@@ -327,17 +347,112 @@ shows each chat's sandbox under its title.
   many chats it has. Deleting it removes the sandbox, **all of its chats** and **every file in its
   folder** from this phone, and can't be undone. The Default sandbox can't be deleted.
 
+### Browse a sandbox's files
+
+While the AI assistant is on, the file manager lists your sandboxes under **Sandboxes**, below your
+folders and tags in the sidebar (on a phone, open **☰**; on screens without the sidebar, each sandbox
+is a chip at the end of the folder chips). Tap a sandbox to see its folder:
+
+- **Folders** come first, then files with their sizes. Tap a folder to open it; **Back** goes up one
+  level. The header shows where you are and how much of the sandbox's 256 MiB is used. Tap
+  **Refresh** to see files the assistant saved while the folder was open, or **Activity** (the history
+  icon) to see the sandbox's [activity log](#sandbox-activity).
+- **Text files** (such as `.md`, `.txt`, `.csv`, `.json` or `.py`) open read-only inside Wave Pool,
+  up to their first 512 KiB. Other files (PDFs, images, videos and anything else) open in another app
+  through Android's **Open with** chooser: Wave Pool's own reader, player and image viewer only show
+  library files for now.
+- **⋮** on a file offers **Open with…** and **Share…** (the other app gets read-only access to that
+  one file), **Copy to library** (see [Copy between a sandbox and your library](#copy-between-a-sandbox-and-your-library))
+  and **Delete**. On a folder it offers **Delete**, which removes the folder and everything
+  in it.
+- **Delete** always asks first and can't be undone. If the assistant is working in that sandbox at the
+  time, the delete waits until its current step has finished.
+
+Sandbox files stay separate from your library: they don't appear in **All files**, folders, search or
+on your other devices, and the assistant's library tools don't see them. Names starting with `.` are
+kept for Wave Pool's own use and aren't shown. Turning the AI assistant off hides the Sandboxes section
+and closes any sandbox you had open; the files stay where they are.
+
+### Copy between a sandbox and your library
+
+A copy is the only way a file crosses between a sandbox and your library, and the original always
+stays where it was.
+
+- **Sandbox → library, by hand**: tap **⋮** on a sandbox file, then **Copy to library**. The copy is
+  added to **Unsorted** like any file you add, so it shows up in your library, search and on your other
+  devices. Copy folders one file at a time.
+- **Library → sandbox, by hand**: select one or more files in your library (long-press), open **⋮** in
+  the selection bar and tap **Copy to sandbox…**, then pick the sandbox. The copies go into the top of
+  that sandbox's folder. This is offered while the AI assistant is on, and only for this device's files:
+  download a file from another device first.
+- **By the assistant**: in a chat, the assistant can copy a file from the chat's sandbox into your
+  library (optionally into a folder, which it creates if needed), or copy a library file into the
+  chat's sandbox (optionally into a folder there) so Python can work on it. Both start on **Ask every
+  time**. Copying into the library needs the sandbox's **Your library** set to **Read and write**;
+  copying into the sandbox needs **Read only** or **Read and write**. Both also need **Run code** on
+  (with **Ask each time**, you're asked before each copy), because the sandbox's files follow
+  **Run code**.
+
+A copy never replaces a file: if the sandbox already has a file with that name, the copy is named
+like `report (2).pdf`. A copy that would take the sandbox over its 256 MiB is refused. Files in the
+Trash, files still being added, and files on your other devices can't be copied into a sandbox. A
+linked file (one kept where it was, with **Copy into the library** off) is copied from where it is, as long as Wave Pool
+can still read it there.
+
+### Sandbox activity
+
+Each sandbox keeps a log of what happened in it: what the assistant read, wrote, ran and fetched there,
+and what you deleted or copied by hand. Open it with **Activity** in the sandbox's settings
+(**Settings → AI → Sandboxes**) or the history icon at the top of the sandbox's folder in the file
+manager. The newest entries are at the top, grouped by day. Each entry shows:
+
+- the time, who did it (**Assistant** or **You**) and what: a tool, a Python run (with how long it took
+  and how many files it changed), a network request from Python (its method, site and path), or your
+  delete or copy;
+- a short summary of what it was given, such as the file's path;
+- how it ended: **Done**, **Refused by sandbox** (the sandbox's settings don't allow it), **Denied by
+  you** (you said no, or set it to **Never**) or **Failed**, with a short result line.
+
+The log never keeps file contents, the text the assistant wrote, Python code, request bodies, or keys,
+tokens and passwords: long or secret-looking values are hidden, web addresses keep only the site and
+path, and a tool that returns content (reading a file, running Python, a web page) is shown as how many
+characters it returned. Each sandbox keeps its last 1,000 entries from the last 90 days. Tap the
+**Clear activity** icon to empty the log (Wave Pool asks first). Deleting a sandbox deletes its log,
+and **Delete all AI data** deletes every log. Nothing is recorded while the AI assistant is off.
+
 ## Python workspace and plugins
 
 Set a sandbox's **Run code** to **On** or **Ask each time** (see [Sandboxes](#sandboxes)) to let
-the assistant list, read, and write text files in that sandbox's folder and run Python on this device
-in chats in that sandbox. With **Run code** off, these tools and `run_python` aren't offered at all.
-Python sees only the files of the chat's sandbox and saves its text outputs back there; other
-sandboxes' files are out of its reach. Each run has a time limit and starts with Python's standard
-library. The workspace holds up to 16 UTF-8 files, with 16 KiB per file and 64 KiB in total.
+the assistant work with the files in that sandbox's folder and run Python on this device in chats in
+that sandbox. With **Run code** off, these tools and `run_python` aren't offered at all. Other
+sandboxes' files are out of reach, and so is everything outside the sandbox's folder.
+
+The folder holds real files of any type, in folders of their own. The assistant can:
+
+- **List** the folder (or one subfolder), with every file's size and how much of the sandbox is used.
+- **Read** a text file, 16 KiB at a time by default and at most 64 KiB per read; it reads on from
+  where it stopped for longer files. Files that aren't UTF-8 text (images, PDFs, archives) can't be
+  read this way; it's told the file's type and size and can open them from Python instead.
+- **Write** a text file (up to 1 MiB per write), creating any folders in its path.
+- **Delete** a file or an empty folder. A folder with anything in it is deleted only when the
+  assistant asks for it and everything in it.
+- **Make a folder** and **move or rename** a file or folder. A move never replaces an existing file.
+
+Paths are relative to the sandbox folder, such as `reports/2026/summary.md`. Paths that start with
+`/`, contain `..`, or have a name starting with `.` are refused, and links aren't followed. Names
+starting with `.` are kept for Wave Pool's own use and don't show up in lists. A sandbox can hold up
+to 256 MiB; a write that would go over it is refused until something is deleted.
+
+Python runs on a copy of the sandbox folder: its files are in the current directory, in their
+folders. Each run copies in files of up to 8 MiB each and 16 MiB in all (at most 1,000 files);
+larger files stay in the folder but aren't copied, and the assistant is told which ones were left
+out. When the run ends, files it created or changed (any type, up to 8 MiB each and 16 MiB in all)
+are saved back to the folder, files it deleted are deleted, and new folders are created. Names
+starting with `.` aren't saved. If anything in the result isn't allowed, or the run fails, nothing
+is saved. Each run has a time limit and starts with Python's standard library.
 
 The sandbox's **Network** setting decides whether scripts and plugins can make HTTP or HTTPS requests,
-including requests that send data from the workspace:
+including requests that send data from the sandbox's files:
 
 - **Off**: every request fails with *Sandbox network access is off*.
 - **Ask each time**: each request shows an approval card with its method and address. **Allow once**
@@ -375,5 +490,5 @@ library backups and peer sharing.
 Turn off **AI assistant** to hide the chat and cancel active requests. Connections, saved keys,
 approvals and chats are kept unless you select **Also delete all AI data** in the confirmation.
 While the assistant is on, **Delete all AI data** in Settings removes the saved conversations,
-connections, keys, approvals, custom instructions, workspace files and plugins. Markdown files you've saved or shared
+connections, keys, approvals, custom instructions, sandboxes with their files and activity logs, and plugins. Markdown files you've saved or shared
 are managed by their destination apps.

@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -42,6 +44,12 @@ sealed interface Screen {
     data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen
     data object Downloads : Screen
     data object Storage : Screen
+    /** A folder ([path], "" for the top) of an assistant sandbox in the file manager; only while AI is on. */
+    data class Sandbox(val sandboxId: String, val path: String = "") : Screen
+    /** A text file in a sandbox, shown read-only. */
+    data class SandboxFile(val sandboxId: String, val path: String) : Screen
+    /** A sandbox's activity log (#20). */
+    data class SandboxActivity(val sandboxId: String) : Screen
 }
 
 /** Where the player sends an item that turned out not to be a video once it was added. */
@@ -124,6 +132,35 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, Screen.Library)
 
     fun open(screen: Screen) { _stack.value = _stack.value + screen }
+
+    /**
+     * The sandboxes the file manager lists (Default first, as `ai_sandboxes` orders them), only while AI is on:
+     * empty when it is off. Default is created on first use, like the assistant does.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val sandboxes: StateFlow<List<app.stillwater.ai.sandbox.SandboxEntity>> = aiEnabled
+        .flatMapLatest { on ->
+            if (!on) flowOf(emptyList())
+            else flow {
+                c.sandboxes.ensureDefault()
+                emitAll(c.sandboxes.observe())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        // Sandboxes are an AI entry point: turning AI off closes any sandbox screen.
+        viewModelScope.launch {
+            aiEnabled.collect { on ->
+                if (!on && _stack.value.any(::isSandboxScreen)) {
+                    _stack.value = _stack.value.filterNot(::isSandboxScreen).ifEmpty { listOf(Screen.Library) }
+                }
+            }
+        }
+    }
+    private fun isSandboxScreen(screen: Screen) =
+        screen is Screen.Sandbox || screen is Screen.SandboxFile || screen is Screen.SandboxActivity
+
     /** Swap the current screen (e.g. the next video) without growing the back stack. */
     fun replaceTop(screen: Screen) { _stack.value = _stack.value.dropLast(1) + screen }
 
@@ -397,6 +434,38 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         val ids = selectedIds()
         ids.forEach { c.localLibrary.moveVideo(it, folderId) }
         "Moved ${ids.size}"
+    }
+
+    /**
+     * "Copy to sandbox…" (#19): copies each selected file of this device into the top of [sandboxId]'s folder, under
+     * that sandbox's lock. Only while AI is on; a file in the Trash, not ready, or over the sandbox's quota is skipped.
+     */
+    fun copySelectedToSandbox(sandboxId: String) {
+        if (!c.aiSettings.enabled.value) return
+        val source = c.sources.source(selected.value)
+        launchReporting {
+            if (source == null || source.readOnly) return@launchReporting "Download these files to this device first"
+            val ids = selectedIds()
+            val sandbox = c.sandboxes.get(sandboxId) ?: return@launchReporting "That sandbox was deleted"
+            val folder = c.sandboxes.folderOf(sandbox)
+            val results = ids.map { id ->
+                c.sandboxCopy.toSandbox(id, folder).also { result ->
+                    val copied = result as? app.stillwater.ai.workspace.SandboxCopyResult.Copied
+                    c.sandboxActivity.owner(
+                        sandboxId, app.stillwater.ai.sandbox.SandboxActivityLog.OWNER_COPY_TO_SANDBOX, copied?.id ?: id,
+                        if (copied != null) app.stillwater.ai.sandbox.ActivityOutcome.DONE else app.stillwater.ai.sandbox.ActivityOutcome.FAILED,
+                        result.message,
+                    )
+                }
+            }
+            val copied = results.count { it is app.stillwater.ai.workspace.SandboxCopyResult.Copied }
+            val refused = results.filterIsInstance<app.stillwater.ai.workspace.SandboxCopyResult.Refused>()
+            when {
+                refused.isEmpty() -> "Copied ${files(copied)} to ${sandbox.name}"
+                copied == 0 && refused.size == 1 -> refused.single().message
+                else -> "Copied ${files(copied)} to ${sandbox.name}; ${refused.size} couldn't be copied: ${refused.first().message}"
+            }
+        }
     }
 
     fun deleteSelected() = launchReporting {

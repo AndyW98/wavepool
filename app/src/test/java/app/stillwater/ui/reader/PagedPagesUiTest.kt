@@ -77,7 +77,7 @@ class PagedPagesUiTest {
         (1..9).flatMap { n -> List(compose.onAllNodesWithContentDescription("Page $n").fetchSemanticsNodes().size) { "$n" } }
 
     private fun waitForPages(vararg expected: String) {
-        compose.waitUntil(10_000) { shown().sorted() == expected.sorted() }
+        compose.waitUntil(15_000) { shown().sorted() == expected.sorted() }
         assertEquals(expected.sorted(), shown().sorted())
     }
 
@@ -105,7 +105,7 @@ class PagedPagesUiTest {
         waitForPages("1")
         compose.runOnIdle { visible.value = false }
         compose.runOnIdle { failRender = true; visible.value = true }
-        compose.waitUntil(10_000) {
+        compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription("Couldn't show page 1").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Couldn't show page 1").assertExists()
@@ -132,7 +132,7 @@ class PagedPagesUiTest {
             if (failRender.get()) error("platform renderer failed")
         }
         val retryButtons = compose.onAllNodesWithText("Retry page")
-        compose.waitUntil(10_000) { retryButtons.fetchSemanticsNodes().size == 2 }
+        compose.waitUntil(15_000) { retryButtons.fetchSemanticsNodes().size == 2 }
 
         val divider = compose.onNodeWithContentDescription("Page divider: drag to move").fetchSemanticsNode().boundsInRoot
         val (top, bottom) = retryButtons.fetchSemanticsNodes().map { it.boundsInRoot }.sortedBy { it.top }

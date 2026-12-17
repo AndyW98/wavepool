@@ -1,12 +1,15 @@
 package app.stillwater.ai.agent
 
 import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.actions.LibraryWriteActions
 import app.stillwater.ai.actions.OpenLibraryFileAction
 import app.stillwater.ai.actions.QueueDownloadAction
 import app.stillwater.ai.actions.SearchLibraryAction
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.plugins.AssistantPlugins
 import app.stillwater.ai.workspace.AiWorkspace
+import app.stillwater.ai.workspace.SandboxCopyActions
+import app.stillwater.ai.workspace.SandboxLibraryCopy
 import app.stillwater.data.local.LocalLibrary
 
 /**
@@ -21,6 +24,9 @@ internal fun assistantActionRegistry(
     plugins: AssistantPlugins,
     browser: BrowserActions,
     workspace: AiWorkspace,
+    /** Copies between the chat's sandbox and the library (#19). */
+    copy: SandboxLibraryCopy,
 ) = AiActionRegistry(
-    listOf(SearchLibraryAction(library), openFiles, QueueDownloadAction(library), plugins.proposalAction) + browser.actions,
+    listOf(SearchLibraryAction(library), openFiles, QueueDownloadAction(library)) +
+        LibraryWriteActions(library).actions + SandboxCopyActions(library, copy).actions + plugins.proposalAction + browser.actions,
 ) { workspace.actions + plugins.enabledActions() }

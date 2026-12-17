@@ -192,7 +192,7 @@ The Room database is the source of truth; files follow it.
 | Table | Holds |
 |---|---|
 | `folders` | This device's folders. |
-| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: book, other; null = unclassified, which keeps every feature; #65). |
+| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: book, other; null = unclassified, which keeps every feature; #65). `trashedAt` (#18, schema 21): when the file was moved to the Trash, null otherwise; see **Trash** below. |
 | `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
 | `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
 | `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
@@ -208,6 +208,21 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 tables (#4) and turns the removed `CONCERT_PROGRAM` content type into `OTHER`. 18 → 19 (`RemoveMusicLabels` spec)
 drops the `music_labels` and `file_music_labels` tables (#7) and turns the removed `SHEET_MUSIC` content type into
 `OTHER`. The 15 → 16 migration that created those tables no longer seeds starter genres.
+
+**Trash** (#18, 20 → 21 adds `local_files.trashedAt`). A soft delete: `LocalLibrary.moveToTrash` sets
+`trashedAt` (and pauses an unfinished download, cancelling its work), `restoreFromTrash` clears it,
+`deleteFromTrash`/`emptyTrash` run the normal `deleteVideo`, and `purgeTrash` (at start-up, in
+`StillwaterApp.startBackgroundWork`) deletes rows trashed more than `LocalLibrary.TRASH_DAYS` (30) days ago.
+A trashed row keeps its bytes, details, tags, links and versions. Every browsing query filters
+`trashedAt IS NULL`: the list, favourites and tag lists, folder/total/unsorted and tag counts, `allReady`
+(the LAN snapshot), the download queue, failed/unfinished, recordings of a file, and the interactive
+duplicate checks (`findByUrl`, `findByTitleAndSize`, `copyOf`). `LocalLibrary.get` and `video` return null for a
+trashed row, so the player, readers, the LAN server's `openFile`, thumbnails and versions, and the assistant's
+tools treat it as gone; `trash()`/`trashed(id)` read it. `matchingUrls`/`matchingInputs` (subscriptions and
+watched folders) still count trashed rows, so a trashed file isn't added again automatically. Backups skip
+trashed rows. Storage counts a trashed file's bytes until it's deleted for good. Only the assistant's
+`trash_library_file` moves files to the Trash; the owner's own deletes are still immediate. The Trash UI is a
+section of `StorageScreen`.
 
 ## Peers
 
@@ -288,7 +303,7 @@ cancellation, or a five-minute wait. It exchanges a received code at `/api/v1/au
 AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
 The browser round trip and each key page URL need checking on a device.
 
-Room has six `ai_*` tables for connections, chats, messages, approval tiers, site exceptions and sandboxes. The activity-scoped
+Room has seven `ai_*` tables for connections, chats, messages, approval tiers, site exceptions, sandboxes and sandbox activity. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
@@ -335,6 +350,23 @@ It is not a view onto the library: library access is one of its settings
   so there is one code path. The first call also moves the pre-sandbox workspace (a JSON map in the
   `assistant_workspace` preferences) into Default's folder as real files, never overwriting a file
   that exists, and then removes the preference. Default can't be deleted.
+- **File manager** (#17) `ui/sandbox/`: while AI is on, the library sidebar (`FolderList` in
+  `ui/shell/AppShell.kt`) has a **Sandboxes** section, and without the sidebar `FolderChips` ends with one chip
+  per sandbox. `AppViewModel.sandboxes` is `Sandboxes.observe()` (after `ensureDefault`) while
+  `aiSettings.enabled`, else empty, and turning AI off drops `Screen.Sandbox`/`Screen.SandboxFile` from the back
+  stack. `Screen.Sandbox(sandboxId, path)` is one folder (one stack entry per folder, so Back goes up);
+  `SandboxBrowserViewModel` lists it with `SandboxFiles.children(path)` (one level, folders first, hidden names,
+  links and invalid names left out, like `walk`) plus `usage()`, as a snapshot reloaded on resume, on
+  **Refresh** and after a delete. Delete asks first (`pendingDelete`), then runs `SandboxFiles.delete(path,
+  recursive = true)` inside `SandboxLocks.withLock`, so it waits for a running tool call or Python run; the
+  confirm button is a `ProgressButton` while it waits. Text files (by extension or a `text/` type) open in
+  `Screen.SandboxFile` (`SandboxTextScreen`: strict UTF-8, first 512 KiB, NUL or invalid bytes → "Open with");
+  everything else goes to `openExternally` as a FileProvider URI (`file_paths.xml` has
+  `<files-path name="sandboxes" path="sandboxes/">`, read grants only), and **Share…** uses `ShareFiles`. The
+  in-app reader, player, note and image viewers take library rows (`SourceId` + file id), so sandbox PDFs,
+  videos, notes and images use **Open with** for now. Sandbox files are never inserted into `local_files`: they
+  don't appear in library lists, search, peers' listings or the assistant's library tools (locked decision 4
+  keeps local, remote and sandbox rows apart).
 - **Default's settings are seeded once**, when `ensureDefault` inserts the row, from the
   `defaultSettings` lambda (`AppContainer` passes `Sandboxes.seedDefault` over the old global switches'
   stored values, `AiSettings.legacyPythonSandbox`/`legacySandboxNetwork`: the `sandbox` and `sandbox_network`
@@ -352,12 +384,47 @@ It is not a view onto the library: library access is one of its settings
   (`ai/sandbox/SandboxCall.kt`): a coroutine context element with the chat's sandbox `folder` and `settings`
   lambdas and an `ask` hook onto the chat's approval card. `ChatSession` resolves the folder from the chat's
   `sandboxId` (`Sandboxes.folderForChat(id)`) on every call, like the settings, so a chat that switches
-  sandbox between rounds moves with it; nothing is cached. `AiWorkspace` (`list/read/write_sandbox_file`,
-  `run_python`) reads the folder from that context once per call (a call with no `SandboxCall` is refused)
-  and keeps its old limits: at most 16 UTF-8 files with flat names, 16 KiB each, 64 KiB in total. Other
-  entries in the folder (hidden files, subfolders) are ignored and never deleted. Files are written through
-  a temp file and renamed. `run_python` gives the runner (`PythonRunner.run(input, network)`) only that
-  folder's files and saves the returned files back there.
+  sandbox between rounds moves with it; nothing is cached. `AiWorkspace` reads the folder from that context
+  once per call (a call with no `SandboxCall` is refused) and holds the sandbox folder's lock around each
+  call, so tools and Python runs in one sandbox are serialised and different sandboxes never wait for each
+  other. The locks live in `SandboxLocks` (`ai/workspace/SandboxLocks.kt`: a `Mutex` per folder, keyed by
+  canonical path), one instance in `AppContainer.sandboxLocks`, shared with the file manager's Sandboxes view
+  so the owner's deletes and the assistant's tools never interleave.
+
+    **Files** (#16) are real files on disk, any type, in nested folders. `SandboxFiles` (one folder) does the
+    work; `SandboxPath.normalize` checks every path first: relative, `/`-separated, empty and `.` segments
+    dropped; refused when absolute, with `..`, a backslash or control character, a segment starting with `.`
+    (hidden and internal names, such as the `.<name>.tmp` files writes go through), a name over 128 bytes,
+    a path over 512 characters or more than 16 levels deep. `SandboxFiles.resolve` then refuses a symbolic
+    link at any level and anything whose canonical path isn't under the folder. Old flat workspace files
+    (`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`) are valid paths, so existing folders need no migration; the tools
+    still accept the old `name` argument as an alias of `path` for plugins saved before #16.
+
+    | Tool | Does | Limits (`SandboxLimits`) |
+    | --- | --- | --- |
+    | `list_sandbox_files` | recursive list with sizes, optionally from `path`, plus usage | 500 entries per call |
+    | `read_sandbox_file` | UTF-8 text from byte `offset`, `length` bytes, cut on character boundaries, with a "read on" note | 16 KiB default, 64 KiB max; NUL bytes or invalid UTF-8 → a description (type, size) |
+    | `write_sandbox_file` | create or replace a text file, creating folders | 1 MiB per write |
+    | `delete_sandbox_file` | a file or empty folder; a non-empty one with `recursive: true` | |
+    | `make_sandbox_folder` | a folder and its parents | |
+    | `move_sandbox_file` | move or rename within the sandbox; never replaces, never into itself | |
+    | `run_python` | a saved script (`path`) or inline `code` | script 256 KiB |
+
+    Writes go through a hidden temp file and a rename. Every sandbox has a 256 MiB quota (all files,
+    hidden ones included); a write or Python result that would go over it is refused whole.
+
+    **Python** gets a copy: `SandboxFiles.pythonSnapshot` takes every folder and the files, in path order,
+    that fit 8 MiB each, 16 MiB in all and 1,000 files (the rest are named in the tool's answer).
+    `PythonRunner.run(PythonInput(code, files, folders), network)` returns a `PythonResult` with the files
+    that are new or different (`changed`), the given files that are gone (`deleted`) and every folder.
+    `SandboxFiles.applyPython` validates all of it first (paths, the same size limits, the quota, no file
+    over a folder) and saves nothing on any failure; it deletes only files Python was given, creates new
+    folders and removes given folders that are gone if they are empty. `WebViewPythonRunner` moves the
+    input and the result between the app and the page as JSON with base64 contents in 512K-character chunks
+    (`stillwaterInputChunk`, `stillwaterResultChunk`, never splitting a surrogate pair), and the time spent
+    copying doesn't count toward the time limit. `worker.mjs` writes the files into Pyodide's in-memory
+    `/workspace`, runs the code there, walks it afterwards (skipping names starting with `.` and links), and
+    sends back only what changed; `control.js` checks the shape and limits before the app checks again.
 
     Python's network is a `PythonNetwork` built per run: `offered` is false when `SandboxPolicy.network`
     is `Denied` (the page then refuses every request itself), and each request goes through
@@ -371,24 +438,68 @@ It is not a view onto the library: library access is one of its settings
     request. The registry (`assistantActionRegistry`) always lists the workspace tools and every enabled
     plugin; there is no global gate, so `SandboxPolicy` (`CODE`) alone decides per chat.
 - **Policy check** (`SandboxPolicy`, #12). One pure function decides every tool call from the chat's
-  `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to one
-  `SandboxCapability`; a tool with no mapping is denied (fail closed), so a new tool must be added to
+  `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to a set of
+  `SandboxCapability` values (`SandboxPolicy.capabilitiesOf`; one for most tools, two for the copy tools of #19);
+  a tool needing several is denied if any is (the first in enum order gives the reason), else asks if any asks,
+  else is allowed. A tool with no mapping is denied (fail closed), so a new tool must be added to
   `SandboxPolicy.BUILT_IN` (or be a `BrowserAction`) before it can be offered.
 
     | Capability | Tools | Allowed when |
     | --- | --- | --- |
     | `LIBRARY_READ` | `search_library`, `open_library_file` | library Read only or Read and write |
-    | `LIBRARY_WRITE` | `queue_download` | library Read and write |
-    | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
+    | `LIBRARY_WRITE` | `queue_download`, `create_library_note`, `rename_library_file`, `move_library_file`, `tag_library_file`, `trash_library_file` | library Read and write |
+    | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `delete_sandbox_file`, `make_sandbox_folder`, `move_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
+    | `LIBRARY_WRITE` + `CODE` | `copy_sandbox_file_to_library` | library Read and write, and Run code On (Ask → `NeedsAsk`) |
+    | `LIBRARY_READ` + `CODE` | `copy_library_file_to_sandbox` | library Read only or Read and write, and Run code On (Ask → `NeedsAsk`) |
     | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
     | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
     | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
 
-    The workspace file tools follow **Run code** because the workspace is the code sandbox's folder.
+    The sandbox file tools follow **Run code** because the folder is the code sandbox's folder.
     A plugin (`AiActionSequence`) is denied when any step is (an unknown, removed or nested-plugin step
     included) and otherwise allowed; each step is checked again as it runs, which is where a step's Ask
     prompts. `assistantActionRegistry` (`ai/agent/AssistantTools.kt`) builds the real tool list, and
     `SandboxToolCoverageTest` fails if any tool in it has no capability.
+
+    **Library write tools** (#18, `ai/actions/LibraryWriteActions.kt`), all `LIBRARY_WRITE` and `readOnly =
+    false` (so their default tier is Ask): `create_library_note` (title, Markdown text, optional folder:
+    `LocalLibrary.addNote` stages a `.md` file and submits an `IngestRequest.File` with `expectedKind =
+    MARKDOWN`, so it goes through `IngestPipeline` like any import), `rename_library_file`,
+    `move_library_file` (a folder name, created if missing; blank or "Unsorted" for none), `tag_library_file`
+    (`add`/`remove` lists; new tags are created) and `trash_library_file` (the Trash, never a hard delete).
+    They take the ids `search_library` returns and look them up with `LocalLibrary.get`, so only
+    `local_files` rows outside the Trash can be named; peers' files live in `remote_files` and never match.
+    They aren't plugin steps and aren't in the on-device model's `LOCAL_TOOLS`.
+
+    **Copying between a sandbox and the library** (#19, `ai/workspace/SandboxLibraryCopy.kt`, one instance in
+    `AppContainer.sandboxCopy`). Both directions hold the sandbox folder's lock (`SandboxLocks`) while they touch
+    the folder, so they wait for a running tool call or Python run and for the file manager's deletes.
+
+    - **To the library** (`toLibrary`): `SandboxFiles.file(path)` (path rules, no links, not a folder) is copied to
+      `LibraryStorage.newSharedInput(name)` under the lock; after the lock, the library folder is chosen (only
+      now, so a missing file makes no folder) and `LocalLibrary.addStagedCopy` submits an `IngestRequest.File`
+      (`keepInPlace = false`, `displayName` = the file's name, so the kind and title come from it) to
+      `IngestPipeline`. The pipeline deletes the staged copy once the managed copy exists; a refused folder
+      deletes it straight away. The sandbox file stays.
+    - **To a sandbox** (`toSandbox`): the id goes through `LocalLibrary.get`, so a file in the Trash or a peer's
+      file (in `remote_files`, never `local_files`) gives the same "no file with that ID" refusal. Only `READY`
+      files are copied: a managed one from `LocalLibrary.mediaFileOrUri`'s file, a linked (`REFERENCE`) one
+      through the `openUri` port (`ContentResolver.openInputStream` in the app; a revoked grant is refused).
+      The name is the title made safe (`sharedFileName`; slashes become `-`, no leading `.`, short enough for
+      " (999)") plus the managed copy's extension. `SandboxFiles.copyIn` checks the folder (created if missing,
+      refused if a file is in the way), checks the known size against the 256 MiB quota, picks the first free
+      name (`name.ext`, `name (2).ext` … `name (999).ext`: never replaces anything), streams the bytes into a
+      hidden `.copy-*.tmp` file while counting them against the room left (so a linked file larger than its
+      recorded size is still refused), and renames it into place.
+
+    The assistant's tools (`SandboxCopyActions`, `readOnly = false`, so their default tier is Ask) work in the
+    chat's own sandbox from the `SandboxCall`: `copy_sandbox_file_to_library` (`path`, optional library
+    `folder` name, created if missing, via `LocalLibrary.folderChoice`) and `copy_library_file_to_sandbox`
+    (`file_id` from `search_library`, optional sandbox `folder` path). By hand: **Copy to library** in a
+    sandbox file's ⋮ menu (`SandboxBrowserViewModel.copyToLibrary`, into Unsorted) and **Copy to sandbox…** in
+    the library selection bar's ⋮ menu (`AppViewModel.copySelectedToSandbox`, into the top of the chosen
+    sandbox's folder; offered only while AI is on, since `AppViewModel.sandboxes` is empty otherwise, and only
+    for this device's files). Neither is a plugin step or in `LOCAL_TOOLS`.
 
     The check is wired in one place, `AiAgent`. `ChatSession` passes a `sandbox` lambda that reads the
     chat's row and `Sandboxes.settingsForChat(sandboxId)` on every call (a deleted chat, or a sandbox
@@ -400,8 +511,44 @@ It is not a view onto the library: library access is one of its settings
     a prompt (`PendingApproval.sandboxReason`, shown on the card, which then has no "Always allow"; an
     "always" decision is treated as once). After a prompt the sandbox is read again and a now-`Denied` call
     is refused. Approval tiers (allow / ask / never) still apply on top.
-- **Deletion and backup.** "Delete all AI data" deletes every `ai_sandboxes` row (`AiDao.wipeAll`, after the
-  chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
+- **Activity log** (#20). `ai_sandbox_activity` (`SandboxActivityEntity`, `SandboxActivityDao`, schema v22) holds one
+  row per thing done in a sandbox: `sandboxId` (foreign key to `ai_sandboxes`, `ON DELETE CASCADE`), `at`, `actor`
+  (`ASSISTANT`/`OWNER`), `kind` (`TOOL`, `NETWORK`, `PYTHON_RUN`, `FILE`), `chatId` (not a foreign key, so the log
+  outlives a chat; null for the owner), `action` (tool id, HTTP method, `python`, or `delete`/`copy_to_library`/
+  `copy_to_sandbox`), `summary`, `outcome` (`DONE`, `REFUSED` by the sandbox, `DENIED` by the owner, `FAILED`),
+  `result`, and `durationMs`/`filesChanged` for Python runs. Indexed on `(sandboxId, at)`.
+    - **One recording point for tool calls.** `AiAgent.runAction`/`runBrowser` wrap the call and pass a
+      `SandboxActivity.ToolCall` (tool id, raw arguments, outcome, result) to the `activity` callback of
+      `AiAgent.run`: invalid or unknown → `FAILED`, sandbox `Denied` (before or after the card) → `REFUSED`,
+      Never tier or Deny on the card → `DENIED`, a thrown exception → `FAILED` (then rethrown), otherwise from the
+      result text (`Couldn't…`, "Nothing was copied." → `FAILED`). A plugin's steps go through `runAction` again,
+      so each step is its own row; the plugin row takes its last step's outcome. A cancelled call isn't logged.
+    - **Python** reports through the `SandboxCall.record` hook the agent puts in the context: `AiWorkspace` adds a
+      `NetworkRequest` per request (refused by the sandbox, denied on the card, or sent with its HTTP status or
+      error) and a `PythonRun` per run (monotonic duration, changed + deleted files; a failed run keeps only
+      the traceback's last line).
+    - **Owner actions.** `SandboxBrowserViewModel.confirmDelete`/`copyToLibrary` and
+      `AppViewModel.copySelectedToSandbox` call `SandboxActivityLog.owner`.
+    - **`SandboxActivityLog`** (`AppContainer.sandboxActivity`) resolves nothing itself: `ChatSession` records in
+      the sandbox the chat is in when the entry is made (null → Default). It records nothing while the AI master
+      switch is off, drops entries for a sandbox that no longer exists (`SandboxActivityDao.record` checks inside a
+      transaction), and never lets a database error break the action (logged and dropped; written under
+      `NonCancellable`). Each insert prunes that sandbox to its newest 1,000 rows and 90 days;
+      `StillwaterApp` also runs `pruneOld()` at start-up.
+    - **Redaction** happens once, in `SandboxActivityLog`: argument summaries show at most six keys, values cut to
+      60 characters and the line to 200; content keys (`text`, `code`, `content`, `body`, `data`, `headers`, …) keep
+      only their length; keys that look secret (`key`, `token`, `secret`, `password`, `auth`, `cookie`, …) show
+      `(hidden)`; URLs keep host and path only (no scheme, user info, query or fragment); values matching
+      bearer tokens, `key=…`, `sk-…`, `ghp_…`, `AIza…`, `xox…-`, JWTs or any 32+ character alphanumeric run become
+      `•••`. A successful result of a content tool (`read_sandbox_file`, `list_sandbox_files`, `run_python`,
+      `open_library_file`, `search_library`, `browser_*`) or any multi-line or long result is stored as
+      "Returned N characters"; other results keep a redacted first line of at most 120 characters.
+    - **UI** `ui/sandbox/SandboxActivityScreen.kt` (`Screen.SandboxActivity`, closed with the other sandbox
+      screens when AI is turned off): reached from **Activity** in each sandbox's settings and the history icon in
+      the sandbox folder header; newest first, grouped by local day, with **Clear activity** (confirmed;
+      `SandboxActivityDao.clear`).
+- **Deletion and backup.** "Delete all AI data" deletes every `ai_sandbox_activity` and `ai_sandboxes` row
+  (`AiDao.wipeAll`, after the chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
   Sandboxes are not in library backups (the exporter walks library rows) and the app sets
   `allowBackup="false"`, like the rest of the AI data.
 

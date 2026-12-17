@@ -88,7 +88,7 @@ class SandboxPolicyTest {
         assertEquals(denied("the browser is off in this sandbox"), SandboxPolicy.check(SandboxSettings(browser = false), BROWSER))
         assertEquals(allowed, SandboxPolicy.check(SandboxSettings(browser = true), BROWSER))
         for (capability in BrowserCapability.entries) {
-            assertEquals(BROWSER, SandboxPolicy.capabilityOf(Browser(capability)))
+            assertEquals(setOf(BROWSER), SandboxPolicy.capabilitiesOf(Browser(capability)))
             assertEquals(allowed, check(SandboxSettings(browser = true), Browser(capability)))
             assertTrue(check(SandboxSettings.ALL_ON.copy(browser = false), Browser(capability)) is SandboxVerdict.Denied)
         }
@@ -112,23 +112,62 @@ class SandboxPolicyTest {
     }
 
     @Test fun `create_plugin touches nothing a sandbox controls`() {
-        assertEquals(NONE, SandboxPolicy.capabilityOf(Tool("create_plugin")))
+        assertEquals(setOf(NONE), SandboxPolicy.capabilitiesOf(Tool("create_plugin")))
         assertEquals(allowed, check(SandboxSettings.ALL_OFF, Tool("create_plugin")))
     }
 
     @Test fun `built-in tools map to the documented capabilities`() {
         assertEquals(
             mapOf(
-                "search_library" to LIBRARY_READ, "open_library_file" to LIBRARY_READ, "queue_download" to LIBRARY_WRITE,
-                "list_sandbox_files" to CODE, "read_sandbox_file" to CODE, "write_sandbox_file" to CODE, "run_python" to CODE,
-                "create_plugin" to NONE,
+                "search_library" to setOf(LIBRARY_READ), "open_library_file" to setOf(LIBRARY_READ),
+                "queue_download" to setOf(LIBRARY_WRITE), "create_library_note" to setOf(LIBRARY_WRITE),
+                "rename_library_file" to setOf(LIBRARY_WRITE), "move_library_file" to setOf(LIBRARY_WRITE),
+                "tag_library_file" to setOf(LIBRARY_WRITE), "trash_library_file" to setOf(LIBRARY_WRITE),
+                "list_sandbox_files" to setOf(CODE), "read_sandbox_file" to setOf(CODE), "write_sandbox_file" to setOf(CODE),
+                "delete_sandbox_file" to setOf(CODE), "make_sandbox_folder" to setOf(CODE), "move_sandbox_file" to setOf(CODE),
+                "run_python" to setOf(CODE),
+                "copy_sandbox_file_to_library" to setOf(LIBRARY_WRITE, CODE),
+                "copy_library_file_to_sandbox" to setOf(LIBRARY_READ, CODE),
+                "create_plugin" to setOf(NONE),
             ),
             SandboxPolicy.BUILT_IN,
         )
     }
 
+    @Test fun `a tool needing two capabilities needs both`() {
+        val toLibrary = Tool("copy_sandbox_file_to_library")
+        val toSandbox = Tool("copy_library_file_to_sandbox")
+        // Both allowed.
+        assertEquals(allowed, check(SandboxSettings.ALL_ON, toLibrary))
+        assertEquals(allowed, check(SandboxSettings.ALL_ON, toSandbox))
+        // Either one denied denies the tool, with that capability's reason (library first).
+        assertEquals(
+            denied("this sandbox can only read your library"),
+            check(SandboxSettings.ALL_ON.copy(libraryAccess = SandboxLibraryAccess.READ_ONLY), toLibrary),
+        )
+        assertEquals(allowed, check(SandboxSettings.ALL_ON.copy(libraryAccess = SandboxLibraryAccess.READ_ONLY), toSandbox))
+        assertEquals(
+            denied("running code is off in this sandbox"),
+            check(SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.OFF), toSandbox),
+        )
+        assertEquals(
+            denied("this sandbox has no access to your library"),
+            check(SandboxSettings.ALL_OFF, toLibrary),
+        )
+        // Ask on one side and allowed on the other asks; a denial beats an ask.
+        assertEquals(
+            SandboxVerdict.NeedsAsk("this sandbox asks before running code"),
+            check(SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.ASK), toLibrary),
+        )
+        assertEquals(
+            denied("this sandbox has no access to your library"),
+            check(SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.ASK, libraryAccess = SandboxLibraryAccess.NONE), toSandbox),
+        )
+        assertEquals(allowed, SandboxPolicy.check(SandboxSettings.ALL_ON, setOf(LIBRARY_READ, CODE, BROWSER)))
+    }
+
     @Test fun `an unknown tool is denied even with everything on`() {
-        assertNull(SandboxPolicy.capabilityOf(Tool("delete_everything")))
+        assertNull(SandboxPolicy.capabilitiesOf(Tool("delete_everything")))
         assertEquals(
             denied("delete_everything isn't a tool this sandbox knows"),
             check(SandboxSettings.ALL_ON, Tool("delete_everything")),

@@ -23,14 +23,39 @@ import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import kotlin.coroutines.resume
 
+/**
+ * What one Python run gets: the [code], a copy of the sandbox's [files] (path → bytes, under the limits in
+ * `SandboxLimits`) and every [folders] path, all relative to the sandbox folder.
+ */
+internal class PythonInput(val code: String, val files: Map<String, ByteArray>, val folders: List<String> = emptyList())
+
+/**
+ * What a run left behind: its [output], or an [error] (then nothing is saved). [changed] holds files that are
+ * new or different, [deleted] files it was given that are gone, [folders] every folder after the run.
+ */
+internal class PythonResult(
+    val output: String = "",
+    val changed: Map<String, ByteArray> = emptyMap(),
+    val deleted: List<String> = emptyList(),
+    val folders: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+/** [PythonInput] and [PythonResult] as the page sends them: file contents in base64. */
 @Serializable
-internal data class PythonInput(val code: String, val files: Map<String, String>)
+private data class WireInput(val code: String, val files: Map<String, String>, val folders: List<String>)
 
 @Serializable
-internal data class PythonResult(val output: String = "", val files: Map<String, String>? = null, val error: String? = null)
+private data class WireResult(
+    val output: String = "",
+    val changed: Map<String, String>? = null,
+    val deleted: List<String> = emptyList(),
+    val folders: List<String> = emptyList(),
+    val error: String? = null,
+)
 
 @Serializable
-private data class PythonMessage(val result: PythonResult? = null, val request: String? = null)
+private data class PythonMessage(val done: Int? = null, val request: String? = null)
 
 /**
  * Python's way to the network for one run, from the chat's sandbox (see `AiWorkspace`): every request goes
@@ -109,16 +134,22 @@ internal class WebViewPythonRunner(private val context: Context, private val set
             fun timedOut() = (System.nanoTime() - began - waited) / 1_000_000 > TIME_LIMIT_MS
             val timeout = PythonResult(error = "Python execution timed out.")
             withTimeoutOrNull(TIME_LIMIT_MS) { ready.await() } ?: return@withContext timeout
-            val inputJson = Json.encodeToString(input)
-            web.evaluate("window.stillwaterRun($inputJson, $online)")
-            var finished: PythonResult? = null
-            while (finished == null) {
+            // Files go in and out in chunks rather than as one huge script, and that copying isn't counted either.
+            val sending = System.nanoTime()
+            web.evaluate("window.stillwaterInputReset()")
+            for (chunk in Json.encodeToString(input.toWire()).utf16Chunks(CHUNK_CHARS)) {
+                web.evaluate("window.stillwaterInputChunk(${Json.encodeToString(chunk)})")
+            }
+            waited += System.nanoTime() - sending
+            web.evaluate("window.stillwaterRun($online)")
+            var done: Int? = null
+            while (done == null) {
                 if (timedOut()) return@withContext timeout
                 delay(125)
                 val raw = web.evaluate("JSON.stringify(window.stillwaterMessage)")
                 val decoded = Json.decodeFromString<String?>(raw) ?: continue
                 val message = Json.decodeFromString<PythonMessage?>(decoded) ?: continue
-                finished = message.result
+                done = message.done
                 message.request?.let { payload ->
                     val start = System.nanoTime()
                     val reply = networkReply(payload, network)
@@ -126,7 +157,14 @@ internal class WebViewPythonRunner(private val context: Context, private val set
                     web.evaluate("window.stillwaterHttpResult(${Json.encodeToString(reply)})")
                 }
             }
-            finished
+            val result = StringBuilder(done)
+            while (result.length < done) {
+                val chunk = Json.decodeFromString<String?>(web.evaluate("window.stillwaterResultChunk(${result.length}, $CHUNK_CHARS)"))
+                if (chunk.isNullOrEmpty()) return@withContext PythonResult(error = "Couldn't read Python's result.")
+                result.append(chunk)
+            }
+            runCatching { Json.decodeFromString<WireResult>(result.toString()) }.getOrNull()?.toResult()
+                ?: PythonResult(error = "Couldn't read Python's result.")
         } finally {
             watch.cancel()
             web.stopLoading()
@@ -151,6 +189,8 @@ internal class WebViewPythonRunner(private val context: Context, private val set
     )
 
     private companion object {
+        /** UTF-16 characters per chunk moved between the app and the page. */
+        const val CHUNK_CHARS = 512 * 1024
         const val TIME_LIMIT_MS = 22_000L
         const val HOST = "stillwater-python.invalid"
         const val ORIGIN = "https://$HOST"
@@ -162,4 +202,34 @@ internal class WebViewPythonRunner(private val context: Context, private val set
             "runtime/pyodide-lock.json" to "application/json",
         )
     }
+}
+
+private val base64 = java.util.Base64.getEncoder()
+private val unbase64 = java.util.Base64.getDecoder()
+
+private fun PythonInput.toWire() = WireInput(code, files.mapValues { base64.encodeToString(it.value) }, folders)
+
+private fun WireResult.toResult(): PythonResult? {
+    if (error != null) return PythonResult(output = output, error = error)
+    val files = changed ?: return PythonResult(output = output, error = "Python did not return the sandbox's files.")
+    val decoded = try {
+        files.mapValues { unbase64.decode(it.value) }
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    return PythonResult(output, decoded, deleted, folders)
+}
+
+/** [this] in pieces of at most [size] characters, never splitting a surrogate pair. */
+internal fun String.utf16Chunks(size: Int): List<String> {
+    require(size >= 2)
+    val chunks = mutableListOf<String>()
+    var start = 0
+    while (start < length) {
+        var end = minOf(length, start + size)
+        if (end < length && this[end - 1].isHighSurrogate()) end--
+        chunks += substring(start, end)
+        start = end
+    }
+    return chunks
 }

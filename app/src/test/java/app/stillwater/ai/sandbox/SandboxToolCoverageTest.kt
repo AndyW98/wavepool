@@ -13,6 +13,8 @@ import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.plugins.AssistantPlugins
 import app.stillwater.ai.workspace.AiWorkspace
 import app.stillwater.ai.workspace.PythonResult
+import app.stillwater.ai.workspace.SandboxLibraryCopy
+import app.stillwater.ai.workspace.SandboxLocks
 import app.stillwater.testing.TestLibrary
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -20,7 +22,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -55,7 +56,8 @@ class SandboxToolCoverageTest {
                 OpenLibraryFileAction { _, _ -> emptyList() },
                 plugins,
                 BrowserActions(session, { AiTier.ALLOW }),
-                AiWorkspace({ _, _ -> PythonResult() }) { error("No network") },
+                AiWorkspace({ _, _ -> PythonResult() }, { error("No network") }),
+                SandboxLibraryCopy(fixture.library, fixture.storage, SandboxLocks()),
             )
 
             val actions = registry.actions
@@ -63,7 +65,7 @@ class SandboxToolCoverageTest {
             assertTrue(actions.any { it is BrowserAction })
             for (action in actions) {
                 if (action is AiActionSequence) continue
-                assertNotNull("${action.id} has no sandbox capability", SandboxPolicy.capabilityOf(action))
+                assertTrue("${action.id} has no sandbox capability", SandboxPolicy.capabilitiesOf(action).orEmpty().isNotEmpty())
             }
             // With everything on, every real tool and the plugin is allowed; with everything off only create_plugin is.
             for (action in actions) {
@@ -76,12 +78,12 @@ class SandboxToolCoverageTest {
             )
             // No global switch decides any more: the workspace tools and the plugin are always registered, and
             // the chat's sandbox decides. Run code Off hides them (the plugin has a run_python step) and nothing else.
-            assertTrue(SandboxPolicy.BUILT_IN.filterValues { it == SandboxCapability.CODE }.keys.all { registry[it] != null })
+            assertTrue(SandboxPolicy.BUILT_IN.filterValues { SandboxCapability.CODE in it }.keys.all { registry[it] != null })
             val noCode = SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.OFF)
             val deniedWithoutCode = actions.filter { SandboxPolicy.check(noCode, it) { id -> registry[id] } is SandboxVerdict.Denied }
                 .map { it.id }.toSet()
             assertEquals(
-                SandboxPolicy.BUILT_IN.filterValues { it == SandboxCapability.CODE }.keys + plugins.plugins.value.single().id,
+                SandboxPolicy.BUILT_IN.filterValues { SandboxCapability.CODE in it }.keys + plugins.plugins.value.single().id,
                 deniedWithoutCode,
             )
             // Plugins may only use classified built-in tools.

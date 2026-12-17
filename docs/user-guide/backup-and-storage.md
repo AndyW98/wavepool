@@ -62,3 +62,19 @@ are never part of a backup.
 - usage **by folder** and the **biggest files** (with 🗑 to delete);
 - **Clean up**: **Delete watched videos** (copied/downloaded ones you've finished; linked files are
   never touched) and **Clear failed downloads**.
+- the **Trash** (below).
+
+### Trash
+
+When the assistant deletes a file from your library, the file goes to the **Trash** instead. A file
+in the Trash is hidden from your library, search, folder and tag counts, and your other devices, but
+nothing about it is lost: its tags, folder, versions and data stay as they were. In **Manage
+storage → Trash**:
+
+- **Restore** (↺) puts the file back where it was (in **Unsorted** if you deleted its folder meanwhile).
+  A download that was still running comes back paused in **Downloads**.
+- **Delete for good** (🗑) removes one file; **Empty** removes everything in the Trash. Both ask first
+  and can't be undone.
+
+Files are deleted for good on their own after 30 days in the Trash. Files you delete yourself are
+deleted straight away, as before. The Trash isn't included in backups.

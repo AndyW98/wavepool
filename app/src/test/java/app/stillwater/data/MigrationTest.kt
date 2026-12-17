@@ -312,7 +312,25 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v21 sandboxes survive, the activity log starts empty and goes with its sandbox`() {
+        helper.createDatabase(DB, 21).apply {
+            execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('s1', 'Work', 's1', 0, 0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT name FROM ai_sandboxes").use { c -> c.moveToFirst(); assertEquals("Work", c.getString(0)) }
+            db.query("SELECT COUNT(*) FROM ai_sandbox_activity").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+            db.execSQL("PRAGMA foreign_keys = ON")
+            db.execSQL(
+                """INSERT INTO ai_sandbox_activity (sandboxId, at, actor, kind, chatId, action, summary, outcome, result)
+                   VALUES ('s1', 1, 'ASSISTANT', 'TOOL', 'chat', 'list_sandbox_files', '', 'DONE', 'Returned 3 characters')""",
+            )
+            db.execSQL("DELETE FROM ai_sandboxes WHERE id = 's1'")
+            db.query("SELECT COUNT(*) FROM ai_sandbox_activity").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 20 }
+        const val LATEST = 22 }
 }
