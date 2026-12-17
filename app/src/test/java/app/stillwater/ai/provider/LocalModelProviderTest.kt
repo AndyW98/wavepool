@@ -50,28 +50,48 @@ class LocalModelProviderTest {
     private fun kotlinx.coroutines.test.TestScope.holder(engines: MutableList<FakeEngine>, make: () -> FakeEngine, memory: (File) -> Unit = {}) =
         holder(backgroundScope, engines, make, memory, StandardTestDispatcher(testScheduler))
 
-    @Test fun `local generation only offers and returns local library tools`() = runTest {
+    @Test fun `the engine gets every tool the request offers and only those calls come back`() = runTest {
         val engines = mutableListOf<FakeEngine>()
         val file = modelFile()
+        val tools = listOf(
+            AiToolSpec("search_library", "Search titles.", """{"type":"object","properties":{"query":{"type":"string"}}}"""),
+            AiToolSpec("write_sandbox_file", "Write a file.", """{"type":"object","properties":{"path":{"type":"string"}}}"""),
+            AiToolSpec("browser_open", "Open a page.", """{"type":"object","properties":{"url":{"type":"string"}}}"""),
+            AiToolSpec("plugin_tidy", "A plugin.", """{"type":"object","properties":{}}"""),
+        )
         val model = holder(engines, {
             FakeEngine { request, emit ->
-                assertEquals(listOf("search_library"), request.tools.map { it.name })
+                // Small enough for the budget: the full schemas go through unchanged.
+                assertEquals(tools, request.tools)
                 emit(AiEvent.InputUsage(12))
                 emit(AiEvent.Text("Found it."))
-                emit(AiEvent.ToolCalls(listOf(AiToolCall("1", "search_library", "{}"), AiToolCall("2", "web_search", "{}"))))
+                emit(AiEvent.ToolCalls(listOf(AiToolCall("1", "write_sandbox_file", "{}"), AiToolCall("2", "web_search", "{}"))))
                 emit(AiEvent.ToolCalls(listOf(AiToolCall("3", "web_search", "{}"))))
             }
         })
         val provider = LocalModelProvider({ "Local" }, { file }, model)
-        val events = provider.chat(AiRequest("local", emptyList(), listOf(
-            AiToolSpec("search_library", "", "{}"),
-            AiToolSpec("web_search", "", "{}"),
-        ))).toList()
+        val events = provider.chat(AiRequest("local", emptyList(), tools)).toList()
         assertEquals(listOf(
             AiEvent.InputUsage(12), AiEvent.Text("Found it."),
-            AiEvent.ToolCalls(listOf(AiToolCall("1", "search_library", "{}"))), AiEvent.Done,
+            AiEvent.ToolCalls(listOf(AiToolCall("1", "write_sandbox_file", "{}"))), AiEvent.Done,
         ), events)
-        assertFalse(provider.allowsTool("web_search"))
+        // No fixed list any more: the sandbox (in AiAgent) decides.
+        for (tool in tools) assertTrue(provider.allowsTool(tool.name))
+    }
+
+    @Test fun `a tool list too large for the context is sent in compact form`() = runTest {
+        val engines = mutableListOf<FakeEngine>()
+        val file = modelFile()
+        val long = "Does something useful with a file in this chat's sandbox folder. " + "More detail. ".repeat(40)
+        val schema = """{"type":"object","properties":{"path":{"type":"string","description":"${"x".repeat(200)}"}},"required":["path"]}"""
+        val tools = List(12) { AiToolSpec("tool_$it", long, schema) }
+        assertTrue(LocalToolSchemas.estimateTokens(tools) > LOCAL_TOOL_BUDGET_TOKENS)
+        var sent = emptyList<AiToolSpec>()
+        val model = holder(engines, { FakeEngine { request, _ -> sent = request.tools } })
+        LocalModelProvider({ "Local" }, { file }, model).chat(AiRequest("local", emptyList(), tools)).toList()
+        assertEquals(tools.map { it.name }, sent.map { it.name })
+        assertEquals(tools.map(LocalToolSchemas::compact), sent)
+        assertTrue(LocalToolSchemas.estimateTokens(sent) <= LOCAL_TOOL_BUDGET_TOKENS)
     }
 
     @Test fun `the model stays loaded between replies and is freed after the chat closes`() = runTest {

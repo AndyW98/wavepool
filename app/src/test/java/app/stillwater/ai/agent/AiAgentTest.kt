@@ -553,12 +553,12 @@ class AiAgentTest {
         )
     }
 
-    @Test fun `the on-device tool filter and the sandbox both apply`() = runBlocking {
+    @Test fun `a provider's tool filter and the sandbox both apply`() = runBlocking {
         val queue = Code("queue_download")
         val local = object : AiProvider {
             val requests = mutableListOf<AiRequest>()
             override suspend fun listModels() = listOf("model")
-            override fun allowsTool(name: String) = name in app.stillwater.ai.provider.LOCAL_TOOLS
+            override fun allowsTool(name: String) = name == action.id
             override fun chat(request: AiRequest) = flowOf(AiEvent.Text("Answer"), AiEvent.Done).also { requests += request }
         }
         val agent = AiAgent(AiActionRegistry(listOf(action, queue)), AiApprovals(db.ai()))

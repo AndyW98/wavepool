@@ -22,21 +22,22 @@ internal fun AiRequest.toJson(): String = buildJsonObject {
     put("model", model)
     put("stream", true)
     put("messages", buildJsonArray { messages.forEach { add(it.toJson()) } })
-    if (tools.isNotEmpty()) {
-        put("tools", buildJsonArray {
-            tools.forEach { t ->
-                add(buildJsonObject {
-                    put("type", "function")
-                    put("function", buildJsonObject {
-                        put("name", t.name)
-                        put("description", t.description)
-                        put("parameters", chatJson.parseToJsonElement(t.parametersJsonSchema))
-                    })
-                })
-            }
+    if (tools.isNotEmpty()) put("tools", tools.toToolsJson())
+}.toString()
+
+/** The Chat Completions `tools` array. */
+internal fun List<AiToolSpec>.toToolsJson(): JsonArray = buildJsonArray {
+    forEach { t ->
+        add(buildJsonObject {
+            put("type", "function")
+            put("function", buildJsonObject {
+                put("name", t.name)
+                put("description", t.description)
+                put("parameters", chatJson.parseToJsonElement(t.parametersJsonSchema))
+            })
         })
     }
-}.toString()
+}
 
 private fun AiMessage.toJson(): JsonObject = buildJsonObject {
     put("role", role.name.lowercase())
