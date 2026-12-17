@@ -16,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -36,7 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.data.local.LocalFile
+import app.stillwater.data.local.LocalLibrary
 import app.stillwater.data.local.StorageReport
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
@@ -55,7 +59,8 @@ fun StorageScreen(onBack: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var report by remember { mutableStateOf<StorageReport?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
-    LaunchedEffect(refresh) { report = c.localLibrary.storageReport() }
+    val trash by remember { c.localLibrary.trash() }.collectAsStateWithLifecycle(emptyList())
+    LaunchedEffect(refresh, trash.size) { report = c.localLibrary.storageReport() }
 
     Column(Modifier.fillMaxSize().background(Sw.Content)) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -99,6 +104,13 @@ fun StorageScreen(onBack: () -> Unit) {
                     }
                 }
 
+                TrashSection(
+                    trash,
+                    onRestore = { v -> scope.launch { c.localLibrary.restoreFromTrash(v.id) } },
+                    onDelete = { v -> confirm = "Delete “${v.title}” for good? This can't be undone." to { c.localLibrary.deleteFromTrash(v.id) } },
+                    onEmpty = { confirm = "Delete all ${trash.size} files in the Trash for good? This can't be undone." to { c.localLibrary.emptyTrash() } },
+                )
+
                 if (r.byFolder.isNotEmpty()) {
                     SectionLabel("By folder", Modifier.padding(top = 8.dp))
                     SettingsCard {
@@ -130,6 +142,30 @@ fun StorageScreen(onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
             containerColor = Sw.Sidebar,
         )
+    }
+}
+
+/** Files moved to the Trash (by the assistant, #18): restore them, or delete them for good. */
+@Composable
+private fun TrashSection(trash: List<LocalFile>, onRestore: (LocalFile) -> Unit, onDelete: (LocalFile) -> Unit, onEmpty: () -> Unit) {
+    SectionLabel("Trash", Modifier.padding(top = 8.dp))
+    SettingsCard {
+        CleanupRow(
+            "Trash",
+            if (trash.isEmpty()) "Nothing in the Trash"
+            else "${trash.size} ${if (trash.size == 1) "file" else "files"} · deleted for good after ${LocalLibrary.TRASH_DAYS} days",
+            enabled = trash.isNotEmpty(), action = "Empty", onClick = onEmpty,
+        )
+        trash.forEach { v ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(v.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                    Text(size(v.sizeBytes ?: 0), style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+                }
+                IconButton(onClick = { onRestore(v) }) { Icon(Icons.Rounded.RestoreFromTrash, "Restore ${v.title}", tint = Sw.TextMuted) }
+                IconButton(onClick = { onDelete(v) }) { Icon(Icons.Rounded.DeleteForever, "Delete ${v.title} for good", tint = Sw.TextMuted) }
+            }
+        }
     }
 }
 

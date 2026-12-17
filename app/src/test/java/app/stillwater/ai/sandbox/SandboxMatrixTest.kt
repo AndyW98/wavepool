@@ -130,7 +130,7 @@ class SandboxMatrixTest {
         id.startsWith("browser_") -> if (s.browser) Expect.ALLOW else Expect.DENY
         id == "search_library" || id == "open_library_file" ->
             if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else Expect.ALLOW
-        id == "queue_download" -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
+        id == "queue_download" || id in LIBRARY_WRITE_TOOLS -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
         id in CODE_TOOLS -> when (s.codeExecution) {
             SandboxSwitch.OFF -> Expect.DENY
             SandboxSwitch.ASK -> Expect.ASK
@@ -150,7 +150,7 @@ class SandboxMatrixTest {
 
     @Test fun `the registry has every kind of tool the matrix is about`() {
         val ids = registry.actions.map { it.id }.toSet()
-        assertTrue(ids.containsAll(listOf("search_library", "open_library_file", "queue_download", "create_plugin") + CODE_TOOLS))
+        assertTrue(ids.containsAll(listOf("search_library", "open_library_file", "queue_download", "create_plugin") + CODE_TOOLS + LIBRARY_WRITE_TOOLS))
         assertEquals(8, registry.actions.count { it is BrowserAction })
         assertEquals(pluginSteps.keys, registry.actions.filterIsInstance<AiActionSequence>().map { it.id }.toSet())
         assertEquals(54, COMBINATIONS.size)
@@ -337,6 +337,9 @@ class SandboxMatrixTest {
         val CODE_TOOLS = listOf(
             "list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "delete_sandbox_file", "make_sandbox_folder",
             "move_sandbox_file", "run_python",
+        )
+        val LIBRARY_WRITE_TOOLS = listOf(
+            "create_library_note", "rename_library_file", "move_library_file", "tag_library_file", "trash_library_file",
         )
         val STEP_TYPES = listOf("search_library", "open_library_file") + CODE_TOOLS
 

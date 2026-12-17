@@ -37,7 +37,7 @@ interface LocalFileDao {
     @Query(
         """
         SELECT * FROM local_files
-        WHERE (:allFolders OR folderId IS :folderId)
+        WHERE trashedAt IS NULL AND (:allFolders OR folderId IS :folderId)
           AND (:query = '' OR title LIKE '%' || :query || '%' ESCAPE '\')
         ORDER BY addedAt DESC
         """,
@@ -46,25 +46,25 @@ interface LocalFileDao {
 
     /** Local copy previously downloaded from a peer item (matched by its provenance URL). */
     @Transaction
-    @Query("SELECT * FROM local_files WHERE sourceUrl = :sourceUrl ORDER BY addedAt DESC LIMIT 1")
+    @Query("SELECT * FROM local_files WHERE sourceUrl = :sourceUrl AND trashedAt IS NULL ORDER BY addedAt DESC LIMIT 1")
     fun observeBySourceUrl(sourceUrl: String): Flow<LocalFileWithDetails?>
 
     @Transaction
     @Query(
-        """SELECT * FROM local_files WHERE favorite = 1
+        """SELECT * FROM local_files WHERE favorite = 1 AND trashedAt IS NULL
            AND (:query = '' OR title LIKE '%' || :query || '%' ESCAPE '\') ORDER BY addedAt DESC""",
     )
     fun observeFavorites(query: String): Flow<List<LocalFileWithDetails>>
 
     @Transaction
     @Query(
-        """SELECT f.* FROM local_files f JOIN file_tags ft ON ft.fileId = f.id WHERE ft.tagId = :tagId
+        """SELECT f.* FROM local_files f JOIN file_tags ft ON ft.fileId = f.id WHERE ft.tagId = :tagId AND f.trashedAt IS NULL
            AND (:query = '' OR f.title LIKE '%' || :query || '%' ESCAPE '\') ORDER BY f.addedAt DESC""",
     )
     fun observeTagged(tagId: Long, query: String): Flow<List<LocalFileWithDetails>>
 
     @Transaction
-    @Query("SELECT * FROM local_files WHERE sourceUrl IN (:urls) OR pageUrl IN (:urls) LIMIT 1")
+    @Query("SELECT * FROM local_files WHERE (sourceUrl IN (:urls) OR pageUrl IN (:urls)) AND trashedAt IS NULL LIMIT 1")
     suspend fun findByUrl(urls: List<String>): LocalFileWithDetails?
 
     @Query(
@@ -77,7 +77,7 @@ interface LocalFileDao {
     suspend fun matchingInputs(inputs: List<String>): List<String>
 
     @Transaction
-    @Query("SELECT * FROM local_files WHERE title = :title COLLATE NOCASE AND sizeBytes = :size LIMIT 1")
+    @Query("SELECT * FROM local_files WHERE title = :title COLLATE NOCASE AND sizeBytes = :size AND trashedAt IS NULL LIMIT 1")
     suspend fun findByTitleAndSize(title: String, size: Long): LocalFileWithDetails?
 
     @Transaction
@@ -85,19 +85,19 @@ interface LocalFileDao {
     suspend fun inFolder(folderId: Long): List<LocalFileWithDetails>
 
     @Transaction
-    @Query("SELECT * FROM local_files WHERE status = 'READY' ORDER BY addedAt DESC")
+    @Query("SELECT * FROM local_files WHERE status = 'READY' AND trashedAt IS NULL ORDER BY addedAt DESC")
     suspend fun allReady(): List<LocalFileWithDetails>
 
     /** Everything not yet in the library: queued, in progress, paused or failed. */
     @Transaction
-    @Query("SELECT * FROM local_files WHERE status != 'READY' ORDER BY addedAt ASC")
+    @Query("SELECT * FROM local_files WHERE status != 'READY' AND trashedAt IS NULL ORDER BY addedAt ASC")
     fun observeNotReady(): Flow<List<LocalFileWithDetails>>
 
-    @Query("SELECT id FROM local_files WHERE status = 'FAILED'")
+    @Query("SELECT id FROM local_files WHERE status = 'FAILED' AND trashedAt IS NULL")
     suspend fun failedIds(): List<String>
 
     @Transaction
-    @Query("SELECT * FROM local_files WHERE status IN ('PENDING','ACQUIRING','PROBING')")
+    @Query("SELECT * FROM local_files WHERE status IN ('PENDING','ACQUIRING','PROBING') AND trashedAt IS NULL")
     suspend fun unfinished(): List<LocalFileWithDetails>
 
     @Query("SELECT COUNT(*) FROM local_files WHERE location = :location")
@@ -142,6 +142,18 @@ interface LocalFileDao {
 
     @Query("DELETE FROM local_files WHERE id = :id")
     suspend fun delete(id: String)
+
+    /** Moves a file to the Trash (a time) or restores it (null). Returns the number of rows changed. */
+    @Query("UPDATE local_files SET trashedAt = :at WHERE id = :id")
+    suspend fun setTrashed(id: String, at: Long?): Int
+
+    /** The Trash, most recently trashed first. */
+    @Transaction
+    @Query("SELECT * FROM local_files WHERE trashedAt IS NOT NULL ORDER BY trashedAt DESC")
+    fun observeTrashed(): Flow<List<LocalFileWithDetails>>
+
+    @Query("SELECT id FROM local_files WHERE trashedAt IS NOT NULL AND trashedAt < :before")
+    suspend fun trashedBefore(before: Long): List<String>
 }
 
 @Dao
@@ -161,16 +173,16 @@ interface FolderDao {
     @Query(
         """
         SELECT f.id, f.name, COUNT(v.id) AS videoCount
-        FROM folders f LEFT JOIN local_files v ON v.folderId = f.id
+        FROM folders f LEFT JOIN local_files v ON v.folderId = f.id AND v.trashedAt IS NULL
         GROUP BY f.id ORDER BY f.name COLLATE NOCASE
         """,
     )
     fun observeWithCounts(): Flow<List<FolderWithCount>>
 
-    @Query("SELECT COUNT(*) FROM local_files WHERE folderId IS NULL")
+    @Query("SELECT COUNT(*) FROM local_files WHERE folderId IS NULL AND trashedAt IS NULL")
     fun observeUnsortedCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM local_files")
+    @Query("SELECT COUNT(*) FROM local_files WHERE trashedAt IS NULL")
     fun observeTotalCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM folders WHERE name = :name COLLATE NOCASE AND id != :exceptId")

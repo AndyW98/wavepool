@@ -46,6 +46,8 @@ data class LocalFile(
     val pdf: PdfInfo? = null,
     /** What it's for (#65); null until asked. */
     val role: app.stillwater.core.model.ContentRole? = null,
+    /** When it was moved to the Trash (#18); null when it isn't there. */
+    val trashedAt: Long? = null,
 )
 
 data class VideoInfo(val durationMs: Long?, val width: Int?, val height: Int?)
@@ -170,6 +172,23 @@ class LocalLibrary(
         )
     }
 
+    /**
+     * Adds a Markdown note with [markdown] as its text, titled [title], in [folderId] (null = Unsorted). It goes through
+     * the ingest pipeline like any other file: staged, then copied into the library by the ingest job. Returns its id.
+     */
+    suspend fun addNote(title: String, markdown: String, folderId: Long?): String {
+        val clean = title.trim()
+        require(clean.isNotEmpty()) { "Title can't be empty" }
+        if (folderId != null) requireNotNull(folders.get(folderId)) { "Folder no longer exists" }
+        val staged = storage.newNoteInput("note")
+        staged.writeText(markdown)
+        return ingest(
+            IngestRequest.File(
+                staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = clean, expectedKind = FileKind.MARKDOWN,
+            ),
+        )
+    }
+
     /** Marks what the files are for (#65); null clears it. Nothing about the files themselves changes. */
     suspend fun setRole(ids: List<String>, role: app.stillwater.core.model.ContentRole?) {
         if (ids.isNotEmpty()) db.localFiles().setRole(ids, role)
@@ -243,6 +262,13 @@ class LocalLibrary(
         db.tags().link(videoIds.map { FileTagEntity(it, id) })
     }
 
+    /** Removes the tag named [name] (ignoring case) from a file; false when the tag doesn't exist. */
+    suspend fun removeTag(videoId: String, name: String): Boolean {
+        val tag = db.tags().byName(name.trim().replace(Regex("\\s+"), " ")) ?: return false
+        db.tags().unlink(videoId, tag.id)
+        return true
+    }
+
     suspend fun renameTag(id: Long, name: String) { name.trim().takeIf { it.isNotEmpty() }?.let { db.tags().rename(id, it) } }
     suspend fun deleteTag(id: Long) = db.tags().delete(id)
 
@@ -283,7 +309,7 @@ class LocalLibrary(
             totalBytes = stat?.totalBytes ?: 0,
             byFolder = managed.groupBy { it.folderId }.map { (f, l) -> (f?.let(folderNames::get) ?: "Unsorted") to l.sumOf(::size) }
                 .sortedByDescending { it.second },
-            largest = managedRows.sortedByDescending { size(it.file) }.take(10).map { it.toDomain() },
+            largest = managedRows.filter { it.file.trashedAt == null }.sortedByDescending { size(it.file) }.take(10).map { it.toDomain() },
             watchedBytes = managed.filter { it.id in watched }.sumOf(::size),
             watchedCount = managed.count { it.id in watched },
             failedCount = all.count { it.status == IngestStatus.FAILED },
@@ -299,9 +325,11 @@ class LocalLibrary(
         return targets.size
     }
 
-    fun video(id: String): Flow<LocalFile?> = videos.observe(id).map { it?.toDomain() }
+    /** A file in the library; null when there's none or it's in the Trash. */
+    fun video(id: String): Flow<LocalFile?> = videos.observe(id).map { row -> row?.takeIf { it.file.trashedAt == null }?.toDomain() }
 
-    suspend fun get(id: String): LocalFile? = videos.get(id)?.toDomain()
+    /** A file in the library; null when there's none or it's in the Trash (see [trashed]). */
+    suspend fun get(id: String): LocalFile? = videos.get(id)?.takeIf { it.file.trashedAt == null }?.toDomain()
 
     /** The local copy (if any) that was ingested from [sourceUrl], e.g. a peer download. */
     fun copyOf(sourceUrl: String): Flow<LocalFile?> = videos.observeBySourceUrl(sourceUrl).map { it?.toDomain() }
@@ -366,6 +394,52 @@ class LocalLibrary(
         videos.rename(id, t)
     }
 
+    /** The folder named [name] (ignoring case), created if there's none. Returns its id. */
+    suspend fun folderNamed(name: String): Long {
+        val clean = name.trim().replace(Regex("\\s+"), " ")
+        return folders.byName(clean)?.id ?: createFolder(clean)
+    }
+
+    // ---- trash (#18) ----
+
+    /** The Trash: files moved there and not yet restored or deleted, most recently trashed first. */
+    fun trash(): Flow<List<LocalFile>> = videos.observeTrashed().map { l -> l.map { it.toDomain() } }
+
+    /** The full file (bytes, details, tags, versions) is kept until it's deleted forever or purged. */
+    fun trashed(id: String): Flow<LocalFile?> = videos.observe(id).map { row -> row?.takeIf { it.file.trashedAt != null }?.toDomain() }
+
+    /**
+     * Moves a file to the Trash: hidden from lists, search, counts and peers, but restorable. An unfinished download
+     * is paused (restoring it leaves it paused in Downloads). Returns false when there's no such file or it's
+     * already in the Trash.
+     */
+    suspend fun moveToTrash(id: String, now: Long = System.currentTimeMillis()): Boolean {
+        val v = videos.get(id)?.file?.takeIf { it.trashedAt == null } ?: return false
+        if (v.status != IngestStatus.READY && v.status != IngestStatus.FAILED && v.status != IngestStatus.PAUSED) {
+            scheduler.cancel(id)
+            videos.setStatus(id, IngestStatus.PAUSED, v.progress)
+        }
+        return videos.setTrashed(id, now) > 0
+    }
+
+    /** Puts a trashed file back where it was (Unsorted if its folder was deleted meanwhile). */
+    suspend fun restoreFromTrash(id: String): Boolean {
+        if (videos.get(id)?.file?.trashedAt == null) return false
+        return videos.setTrashed(id, null) > 0
+    }
+
+    /** Deletes a trashed file for good, like [deleteVideo]. Does nothing to a file that isn't in the Trash. */
+    suspend fun deleteFromTrash(id: String) {
+        if (videos.get(id)?.file?.trashedAt != null) deleteVideo(id)
+    }
+
+    /** Deletes everything in the Trash for good. Returns how many files. */
+    suspend fun emptyTrash(): Int = videos.trashedBefore(Long.MAX_VALUE).onEach { deleteVideo(it) }.size
+
+    /** Deletes files that have been in the Trash for more than [TRASH_DAYS] days. Returns how many. Runs at start-up. */
+    suspend fun purgeTrash(now: Long = System.currentTimeMillis()): Int =
+        videos.trashedBefore(now - TRASH_DAYS * 24L * 60 * 60 * 1000).onEach { deleteVideo(it) }.size
+
     // ---- maintenance ----
 
     /** Removes the index row; deletes bytes the library owns but never a referenced user file. */
@@ -413,6 +487,11 @@ class LocalLibrary(
     }
 
     private fun escapeLike(q: String) = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    companion object {
+        /** Files in the Trash are deleted for good after this many days. */
+        const val TRASH_DAYS = 30
+    }
 }
 
 internal fun LocalFileWithDetails.toDomain() = file.toDomain(
@@ -425,7 +504,7 @@ private fun LocalFileEntity.toDomain(video: VideoInfo?, pdf: PdfInfo?) = LocalFi
     location = location?.let { if (storageMode == StorageMode.MANAGED) MediaLocation.Managed(it) else MediaLocation.Reference(it) },
     folderId = folderId, sizeBytes = sizeBytes, mimeType = mimeType, thumbnailPath = thumbnailPath, addedAt = addedAt,
     status = status, progress = progress, error = error, favorite = favorite, kind = kind, video = video, pdf = pdf,
-    role = role,
+    role = role, trashedAt = trashedAt,
 )
 
 /** A link to create from a newly ingested file to [toId], in the same transaction as the ingest. */

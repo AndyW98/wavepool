@@ -9,7 +9,10 @@ enum class SandboxCapability {
     /** Search or open files in the owner's library: library access Read only or Read and write. */
     LIBRARY_READ,
 
-    /** Change the owner's library (e.g. queue a download into it): library access Read and write. */
+    /**
+     * Change the owner's library (queue a download; create a note, rename, move, tag or trash a local file, #18):
+     * library access Read and write.
+     */
     LIBRARY_WRITE,
 
     /**
@@ -54,6 +57,11 @@ object SandboxPolicy {
         "search_library" to SandboxCapability.LIBRARY_READ,
         "open_library_file" to SandboxCapability.LIBRARY_READ,
         "queue_download" to SandboxCapability.LIBRARY_WRITE,
+        "create_library_note" to SandboxCapability.LIBRARY_WRITE,
+        "rename_library_file" to SandboxCapability.LIBRARY_WRITE,
+        "move_library_file" to SandboxCapability.LIBRARY_WRITE,
+        "tag_library_file" to SandboxCapability.LIBRARY_WRITE,
+        "trash_library_file" to SandboxCapability.LIBRARY_WRITE,
         "list_sandbox_files" to SandboxCapability.CODE,
         "read_sandbox_file" to SandboxCapability.CODE,
         "write_sandbox_file" to SandboxCapability.CODE,

@@ -236,6 +236,25 @@ folder and pick a video quality. It skips links that are already in your library
 20 links at a time, and starts on **Ask every time**. It never downloads files from your other
 devices: those stay a choice you make yourself.
 
+## Change your library
+
+In a sandbox whose **Your library** is **Read and write**, the assistant can also change files in
+this device's library. Each of these starts on **Ask every time**, so you see what it wants to do
+before anything changes:
+
+| Ask for | What it does |
+|---|---|
+| A new note | Creates a Markdown note with a title and text, added to the library like any other file. It can put the note in a folder. |
+| Rename a file | Changes a file's title. |
+| Move a file | Moves a file to a folder, or back to **Unsorted**. |
+| Tag a file | Adds or removes [tags](organizing.md). |
+| Delete a file | Moves the file to the [Trash](backup-and-storage.md#trash), where you can restore it for 30 days. The assistant can't delete anything for good. |
+
+When you name a folder or tag that doesn't exist yet, the assistant creates it. It finds files with
+library search, so it works only with files on this device: never files on your other devices, files
+in the Trash or sandbox files. In a **Read only** sandbox it can only search and open files; with
+**No access** it can't use your library at all.
+
 On wider screens, the folders pane has a collapse button (|←) at the top of the pane; once it's
 collapsed, the →| button at the start of the library header brings it back. The sparkle button
 opens or collapses the assistant pane, which has its own collapse button (→|) at the top.
@@ -287,7 +306,7 @@ the AI assistant is on). Tap a sandbox to open its settings.
 | Setting | Choices | What it does |
 | --- | --- | --- |
 | **Network** | Off / Ask each time / On | Whether Python in the sandbox can reach the internet. **Ask each time** asks you before each request it makes. |
-| **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library, such as adding links to the download queue. |
+| **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library: add links to the download queue, and create notes and rename, move, tag or delete files (see [Change your library](#change-your-library)). |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
 | **Browser** | Off / On | Whether the assistant can open web pages in its own browser. |
 
