@@ -21,6 +21,14 @@ interface BrowserPage {
         get() = { true }
         set(_) = Unit
 
+    /**
+     * #27: called (on the main thread) when the page offers a download; [BrowserSession] saves it into the page's sandbox
+     * folder. Ignored until set.
+     */
+    var onDownload: (BrowserDownloadRequest) -> Unit
+        get() = {}
+        set(_) = Unit
+
     fun ownerTookOver() = Unit
 
     /** Loads [url] for the owner (no gate) while they're in control; ignored otherwise. */

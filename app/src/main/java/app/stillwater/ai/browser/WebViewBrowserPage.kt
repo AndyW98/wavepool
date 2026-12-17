@@ -79,6 +79,9 @@ class WebViewBrowserPage(context: Context, private val profileName: String) : Br
     override var onStopped: () -> Unit = {}
     @Volatile override var ownerInControl: () -> Boolean = { false }
     @Volatile override var assistantVisible: () -> Boolean = { false }
+    override var onDownload: (BrowserDownloadRequest) -> Unit = {}
+    /** This profile's cookies, for #27 downloads (read from the download's thread for each redirect). */
+    private var cookies: android.webkit.CookieManager? = null
 
     private val assets = context.applicationContext.assets
     private val pageScript by lazy { assets.open("assistant-browser/page.js").use { it.readBytes().decodeToString() } }
@@ -100,7 +103,8 @@ class WebViewBrowserPage(context: Context, private val profileName: String) : Br
         // Never fall back to the shared cookie store. setProfile must come before anything else touches the view.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             WebViewCompat.setProfile(view, profileName)
-            WebViewCompat.getProfile(view).cookieManager.setAcceptThirdPartyCookies(view, false)
+            cookies = WebViewCompat.getProfile(view).cookieManager
+            cookies?.setAcceptThirdPartyCookies(view, false)
         } else {
             view.destroy()
             throw IllegalStateException("Browser use needs a newer Android System WebView")
@@ -122,8 +126,17 @@ class WebViewBrowserPage(context: Context, private val profileName: String) : Br
         }
         view.setOnTouchListener { _, _ -> !ownerInControl() }
         view.setOnKeyListener { _, _, _ -> !ownerInControl() }
-        view.setDownloadListener { url, _, _, _, _ ->
+        view.setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
             download = url
+            // #27: the file goes into this sandbox's folder (BrowserDownloads), never the library.
+            val jar = cookies
+            onDownload(
+                BrowserDownloadRequest(
+                    url, userAgent, contentDisposition, mimeType, contentLength,
+                    byOwner = ownerInControl(), pageHost = allowedHost,
+                    cookies = { target -> runCatching { jar?.getCookie(target) }.getOrNull() },
+                ),
+            )
             tracker.navigationFinished()
             finished.value++
         }

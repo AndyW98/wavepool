@@ -332,11 +332,29 @@ class AppContainer(context: Context) {
             .filter { it.title.equals(title, ignoreCase = true) }
     }
     /** The assistant's browser; one WebView profile per sandbox (#25). Main thread only. */
-    val browserSession = BrowserSession(AndroidWebProfiles()) { profile ->
-        WebViewBrowserPage(appContext, profile)
-    }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
+    val browserSession = BrowserSession(
+        AndroidWebProfiles(),
+        pageFactory = { profile -> WebViewBrowserPage(appContext, profile) },
+        onDownload = { sandbox, request -> browserDownloads.start(sandbox, request) },
+    ).also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier, aiApprovals::siteAllowsBrowse)
+
+    /** #27: files the browser downloads land in its sandbox's Downloads folder, never the library. */
+    internal val browserDownloads: app.stillwater.ai.browser.BrowserDownloads by lazy {
+        val networkOf: suspend (String) -> app.stillwater.ai.sandbox.SandboxSwitch =
+            { id -> sandboxes.get(id)?.network ?: app.stillwater.ai.sandbox.SandboxSwitch.OFF }
+        app.stillwater.ai.browser.BrowserDownloads(
+            folderOf = { id -> sandboxes.get(id)?.let(sandboxes::folderOf) },
+            network = networkOf,
+            gate = { sandbox, host -> browserActions.gate(app.stillwater.ai.browser.BrowserCall(sandbox) { networkOf(sandbox.id) }, host) },
+            locks = sandboxLocks,
+            fetcher = app.stillwater.ai.browser.OkHttpDownloadFetcher(),
+            record = { id, activity -> sandboxActivity.record(id, null, activity) },
+            tempDir = File(appContext.cacheDir, "browser-downloads"),
+            scope = appScope,
+        )
+    }
 
     /** #25: deletes browser profiles of sandboxes that no longer exist (or whose deletion failed). Main thread. */
     suspend fun sweepBrowserProfiles() {

@@ -166,6 +166,26 @@ fun StillwaterRoot(
     } else null
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    // #27: where a browser download went; Show opens it in the sandbox's folder (where Copy to library is).
+    val browserDownloads = appContainer().browserDownloads
+    LaunchedEffect(browserDownloads) {
+        browserDownloads.events.collect { event ->
+            launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val saved = event as? app.stillwater.ai.browser.BrowserDownloadEvent.Saved
+                val result = snackbar.showSnackbar(
+                    app.stillwater.ui.browser.browserDownloadMessage(event),
+                    actionLabel = saved?.let { "Show" },
+                    duration = if (saved != null) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short,
+                )
+                if (saved != null && result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    browser.hide()
+                    browserSelected = false
+                    vm.open(Screen.Sandbox(saved.sandbox.id, saved.path.substringBeforeLast('/', "")))
+                }
+            }
+        }
+    }
     BackHandler(enabled = screen != Screen.Library) { vm.back() }
 
     val wide = widthClass != WindowWidthSizeClass.Compact

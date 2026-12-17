@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
@@ -162,6 +163,7 @@ private fun ActivityRow(entry: SandboxActivityEntity, zone: ZoneId) {
         ActivityKind.NETWORK -> Icons.Rounded.Public
         ActivityKind.PYTHON_RUN -> Icons.Rounded.Code
         ActivityKind.FILE -> Icons.Rounded.Person
+        ActivityKind.DOWNLOAD -> Icons.Rounded.Download
     }
     val outcomeColor: Color = when (entry.outcome) {
         ActivityOutcome.DONE -> Sw.TextMuted
@@ -211,6 +213,7 @@ internal fun actionLabel(entry: SandboxActivityEntity): String = when (entry.kin
     ActivityKind.TOOL -> entry.action
     ActivityKind.NETWORK -> "${entry.action} request"
     ActivityKind.PYTHON_RUN -> if (entry.action == PYTHON) "Python run" else entry.action
+    ActivityKind.DOWNLOAD -> "Browser download"
     ActivityKind.FILE -> when (entry.action) {
         OWNER_DELETE -> "Deleted"
         OWNER_COPY_TO_LIBRARY -> "Copied to library"

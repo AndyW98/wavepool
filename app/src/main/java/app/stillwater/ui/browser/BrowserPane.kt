@@ -50,6 +50,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.ai.browser.BrowserDownloadEvent
+import app.stillwater.ai.browser.BrowserDownloads
 import app.stillwater.ai.browser.BrowserPage
 import app.stillwater.ai.browser.BrowserSession
 import app.stillwater.ai.browser.WebViewBrowserPage
@@ -159,9 +161,9 @@ internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: M
             if (owner) TextButton(onClick = session::handBack) { Text("Hand back") }
             else TextButton(onClick = session::takeOver) { Text("Take over") }
         }
-        pageState?.download?.let {
+        if (pageState?.download != null) {
             Text(
-                "This link is a download. Ask the assistant to queue it.",
+                "Downloads are saved in ${sandbox?.name ?: "the sandbox"} › ${BrowserDownloads.FOLDER}, not your library.",
                 Modifier.padding(horizontal = PanelGap, vertical = 4.dp), color = Sw.TextMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -172,6 +174,15 @@ internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: M
             else Text(pageState?.title ?: "Enter an address or search", Modifier.align(Alignment.Center), color = Sw.TextMuted)
         }
     }
+}
+
+/** #27: the snackbar for a browser download: where it is going, where it went, or why it didn't. */
+internal fun browserDownloadMessage(event: BrowserDownloadEvent): String = when (event) {
+    is BrowserDownloadEvent.Started -> "Downloading ${event.name} to ${event.sandbox.name} › ${BrowserDownloads.FOLDER}…"
+    is BrowserDownloadEvent.Saved ->
+        "Saved ${event.path.substringAfterLast('/')} in ${event.sandbox.name} › ${event.path.substringBeforeLast('/', "").ifEmpty { "top folder" }}. " +
+            "Copy it to your library from there."
+    is BrowserDownloadEvent.Failed -> event.message
 }
 
 @Composable
