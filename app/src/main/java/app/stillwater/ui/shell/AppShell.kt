@@ -120,6 +120,9 @@ import app.stillwater.ui.library.AddVideoSheet
 import app.stillwater.ui.library.VideoGrid
 import app.stillwater.ui.player.PlayerScreen
 import app.stillwater.ui.settings.SettingsScreen
+import app.stillwater.ai.sandbox.SandboxPolicy
+import app.stillwater.ai.sandbox.browserSandbox
+import app.stillwater.ai.sandbox.settings
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -188,8 +191,14 @@ fun StillwaterRoot(
     // #25: the browser opens in a sandbox's own profile: the open chat's, else the last one picked (else Default).
     val openBrowser: (sandboxId: String?) -> Unit = { sandboxId ->
         browserScope.launch {
-            val sandbox = sandboxes.browserSandboxForChat(sandboxId) ?: sandboxes.browserSandboxForChat(null)
-            if (sandbox != null) browser.startForOwner(sandbox, homePage)?.let {
+            val entity = sandboxes.forChat(sandboxId)
+            // #26: with the sandbox's Network off its browser doesn't open, for the owner either: say why.
+            val refusal = SandboxPolicy.ownerBrowserRefusal(entity.name, entity.settings)
+            if (refusal != null) {
+                snackbar.showSnackbar(refusal)
+                return@launch
+            }
+            browser.startForOwner(entity.browserSandbox(), homePage)?.let {
                 chatFocused = false
                 browserSelected = true
                 chatCollapsed = showChat && !dockChat

@@ -40,8 +40,13 @@ data class PendingApproval(
     val argumentsJson: String,
     val host: String? = null,
     val elementLabel: String? = null,
-    /** Set when the chat's sandbox says "Ask each time": why it asks. Such a prompt can't be made "always". */
+    /** Set when the chat's sandbox says "Ask each time": why it asks. Such a prompt can't be made "always"... */
     val sandboxReason: String? = null,
+    /**
+     * ...except the browser's first visit to a site under Network "Ask each time" (#26): "Always allow on this site"
+     * saves a site exception in the chat's sandbox, and the sandbox doesn't ask for that site again.
+     */
+    val canAlwaysAllow: Boolean = sandboxReason == null,
 )
 
 @Serializable

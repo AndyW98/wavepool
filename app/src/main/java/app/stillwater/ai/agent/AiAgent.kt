@@ -62,6 +62,13 @@ class AiAgent(
     private val currentHost: (sandboxId: String) -> String? = { null },
     /** Extra filter on the tool list, e.g. hiding screenshots from models that can't see images. */
     private val isOffered: (AiAction) -> Boolean = { true },
+    /**
+     * #26: whether the owner already let the browser onto a host in this browser session of a sandbox (Network "Ask
+     * each time" asks once per host and session). `AppContainer` passes [app.stillwater.ai.browser.BrowserSession.networkApproved].
+     */
+    private val networkApproved: (BrowserSandbox, host: String) -> Boolean = { _, _ -> false },
+    /** #26: records the owner's "yes" for a host, for the rest of the sandbox's browser session. */
+    private val approveNetwork: (BrowserSandbox, host: String) -> Unit = { _, _ -> },
 ) {
     fun run(
         provider: AiProvider,
@@ -307,7 +314,6 @@ class AiAgent(
             currentCoroutineContext().ensureActive()
             val verdict = verdict(action, sandbox())
             if (verdict is SandboxVerdict.Denied) return BrowserResult(SandboxPolicy.refusal(verdict))
-            val sandboxAsk = (verdict as? SandboxVerdict.NeedsAsk)?.reason
             // #25: the page, its host and the site rules all belong to the chat's sandbox now.
             val box = browserSandbox() ?: return BrowserResult(BrowserActions.NO_SANDBOX)
             fun hostNow() = approvals.hostOf(action, arguments, currentHost(box.id))
@@ -316,6 +322,11 @@ class AiAgent(
             val host = approvals.hostOf(action, arguments, now)
                 ?: return BrowserResult(if (action.id == "browser_open") "Only http and https pages can be opened" else PageModel.NO_PAGE)
             if (approvals.capabilityTier(action.capability) == AiTier.NEVER) return BrowserResult(DENIED)
+            // #26: the only "Ask each time" a browser tool can get is Network's, and it asks once per host and session:
+            // not for a host the owner already allowed in this session, or always allowed in this sandbox.
+            val sandboxAsk = BROWSER_NETWORK_ASK.takeIf {
+                verdict is SandboxVerdict.NeedsAsk && !networkApproved(box, host) && !approvals.siteAllowsBrowse(box.id, host)
+            }
             val tier = approvals.tierFor(action, arguments, now, box.id)
                 .let { if (sandboxAsk != null && it == AiTier.ALLOW) AiTier.ASK else it }
             if (host != hostNow()) continue
@@ -323,7 +334,9 @@ class AiAgent(
                 AiTier.NEVER -> return BrowserResult("Not allowed on $host")
                 AiTier.ALLOW -> Unit
                 AiTier.ASK -> {
-                    val approval = PendingApproval(action, arguments, host, action.elementLabel(arguments)?.take(80), sandboxAsk)
+                    val approval = PendingApproval(
+                        action, arguments, host, action.elementLabel(arguments)?.take(80), sandboxAsk, canAlwaysAllow = true,
+                    )
                     emit(AgentEvent.NeedsApproval(approval))
                     val decision = decide(approval)
                     if (decision == Decision.DENY) return BrowserResult(DENIED)
@@ -333,7 +346,14 @@ class AiAgent(
                         approvals.capabilityTier(action.capability) == AiTier.NEVER
                     ) return BrowserResult("Not allowed on $host")
                     sandboxRefusal()?.let { return it }
-                    if (decision == Decision.ALWAYS_ALLOW && sandboxAsk == null) approvals.allowOnSite(box.id, action.capability, host)
+                    if (sandboxAsk != null) approveNetwork(box, host)
+                    if (decision == Decision.ALWAYS_ALLOW) {
+                        approvals.allowOnSite(box.id, action.capability, host)
+                        // #26: "always" for the site covers Network's question too, which is about Browse.
+                        if (sandboxAsk != null && action.capability != BrowserCapability.BROWSE) {
+                            approvals.allowOnSite(box.id, BrowserCapability.BROWSE, host)
+                        }
+                    }
                 }
             }
             currentCoroutineContext().ensureActive()
@@ -345,7 +365,9 @@ class AiAgent(
                 return BrowserResult(checkNotNull(StaleElementException().message))
             }
             val output = try {
-                withContext(BrowserCall(box)) { action.runBrowser(arguments, host) }
+                // #26: the page's own navigation gate reads the sandbox's Network again for every new host.
+                val call = BrowserCall(box) { sandbox().network }
+                withContext(call) { action.runBrowser(arguments, host) }
             } catch (_: BrowserHostChanged) {
                 continue
             } catch (_: IllegalArgumentException) {
@@ -377,8 +399,11 @@ class AiAgent(
         else -> ActivityOutcome.DONE
     }
 
-    private companion object {
-        const val INVALID = "The model sent an invalid action"
-        const val DENIED = "The action was denied"
+    companion object {
+        private const val INVALID = "The model sent an invalid action"
+        private const val DENIED = "The action was denied"
+
+        /** #26: why the approval card asks before the browser goes to a site, for a sandbox whose Network is "Ask each time". */
+        const val BROWSER_NETWORK_ASK = "this sandbox asks before the browser goes to a new site"
     }
 }

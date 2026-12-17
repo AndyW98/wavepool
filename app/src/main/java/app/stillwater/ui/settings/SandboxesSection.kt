@@ -156,7 +156,7 @@ private fun SandboxControls(
 ) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SandboxChoice(
-            "Network", "Whether code in this sandbox can reach the internet.",
+            "Network", NETWORK_EXPLANATION,
             SandboxSwitch.entries, sandbox.network, ::switchLabel, onNetwork,
         )
         SandboxChoice(
@@ -169,7 +169,7 @@ private fun SandboxControls(
         )
         AiToggle(
             "Browser", sandbox.browser,
-            subtitle = browserSubtitle(browserSupported),
+            subtitle = browserSubtitle(browserSupported, sandbox.network),
             onChange = onBrowser,
         )
         siteRules()
@@ -207,10 +207,21 @@ private fun <T> SandboxChoice(
  * #25: each sandbox's browser has its own sign-ins. Without multi-profile support the browser is refused everywhere,
  * never run in a profile the sandboxes (or the app's other WebViews) would share.
  */
-internal fun browserSubtitle(supported: Boolean) =
+internal fun browserSubtitle(supported: Boolean, network: SandboxSwitch = SandboxSwitch.ON) =
     "Whether the assistant can open web pages in its own browser. Sign-ins and site exceptions stay in this sandbox." +
-        if (supported) "" else " This phone's Android System WebView can't keep sandboxes apart, so the browser is " +
-            "unavailable until it is updated."
+        when {
+            !supported -> " This phone's Android System WebView can't keep sandboxes apart, so the browser is " +
+                "unavailable until it is updated."
+            // #26: the browser follows Network.
+            network == SandboxSwitch.OFF -> " Network is off, so neither you nor the assistant can open the browser here."
+            network == SandboxSwitch.ASK -> " Network is Ask each time, so the assistant asks before each new site in a session."
+            else -> ""
+        }
+
+/** #26: Network covers code's requests and the browser. */
+internal const val NETWORK_EXPLANATION =
+    "Whether code and the browser in this sandbox can reach the internet. Ask each time asks before each request " +
+        "from code, and before the assistant's browser goes to each new site in a session."
 
 internal fun switchLabel(value: SandboxSwitch) = when (value) {
     SandboxSwitch.OFF -> "Off"
@@ -227,6 +238,14 @@ internal fun libraryLabel(value: SandboxLibraryAccess) = when (value) {
 /** The name of the #24 switch, also the last part of the summary when it is on. */
 internal const val ON_DEVICE_ONLY = "On-device model only"
 
+/** #26: the browser as the summary shows it; it needs Network too. */
+internal fun browserSummary(sandbox: SandboxEntity): String = when {
+    !sandbox.browser -> "Browser off"
+    sandbox.network == SandboxSwitch.OFF -> "Browser off (no network)"
+    sandbox.network == SandboxSwitch.ASK -> "Browser asks per site"
+    else -> "Browser on"
+}
+
 /**
  * One line under the sandbox's name, e.g. "Network off · Library read only · Code ask each time · Browser on", ending
  * in "· On-device model only" when that is on.
@@ -235,6 +254,6 @@ internal fun sandboxSummary(sandbox: SandboxEntity): String = listOfNotNull(
     "Network ${switchLabel(sandbox.network).lowercase()}",
     "Library ${libraryLabel(sandbox.libraryAccess).lowercase()}",
     "Code ${switchLabel(sandbox.codeExecution).lowercase()}",
-    "Browser ${if (sandbox.browser) "on" else "off"}",
+    browserSummary(sandbox),
     ON_DEVICE_ONLY.takeIf { sandbox.onDeviceOnly },
 ).joinToString(" · ")

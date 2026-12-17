@@ -227,4 +227,42 @@ class BrowserSessionTest {
         assertEquals("another sandbox starts its own page at home", listOf("https://www.google.com/"), pages.last().ownerOpened)
         assertEquals(2, pages.size)
     }
+
+    @Test fun `hosts allowed under Network ask last for one session of one sandbox`() {
+        val session = session(FakeProfiles())
+        session.approveNetwork(work, "Example.COM.")
+        assertTrue("allowed before the page starts", session.networkApproved(work, "example.com"))
+        assertFalse(session.networkApproved(default, "example.com"))
+        assertFalse(session.networkApproved(work, "sub.example.com"))
+
+        session.start(work)
+        assertTrue("the session the approval was for keeps it", session.networkApproved(work, "example.com"))
+        session.approveNetwork(default, "other.example")
+        session.start(default) // ends Work's page
+        assertFalse("Work's next session asks again", session.networkApproved(work, "example.com"))
+        assertTrue("Default's approval made just before its page started stays", session.networkApproved(default, "other.example"))
+
+        session.approveNetwork(work, "stray.example")
+        session.end()
+        assertFalse(session.networkApproved(default, "other.example"))
+        session.start(default)
+        assertFalse("a new session drops another sandbox's approvals", session.networkApproved(work, "stray.example"))
+    }
+
+    @Test fun `switching the running sandbox's Network off ends its session`() {
+        val session = session(FakeProfiles())
+        session.enforceNetwork { true } // no page: nothing to end
+        session.start(work)
+        session.approveNetwork(work, "example.com")
+        session.enforceNetwork { id -> id == default.id }
+        assertEquals("another sandbox's Network doesn't matter", work, session.sandbox.value)
+        session.enforceNetwork { false }
+        assertEquals(work, session.sandbox.value)
+
+        session.enforceNetwork { id -> id == work.id }
+        assertNull(session.active.value)
+        assertNull(session.sandbox.value)
+        assertTrue(pages.single().destroyed)
+        assertFalse(session.networkApproved(work, "example.com"))
+    }
 }

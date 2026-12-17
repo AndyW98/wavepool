@@ -37,6 +37,13 @@ class AiApprovals(private val dao: AiDao) {
         return SiteRules.resolve(dao.siteRules(sandboxId), BrowserCapability.BROWSE, host) ?: default
     }
 
+    /**
+     * #26: whether the sandbox [sandboxId] has a Browse site exception of Allow for [host] (the owner chose "Always allow on
+     * this site"), so a Network of "Ask each time" doesn't ask before the browser goes there.
+     */
+    suspend fun siteAllowsBrowse(sandboxId: String, host: String): Boolean =
+        SiteRules.resolve(dao.siteRules(sandboxId), BrowserCapability.BROWSE, host) == AiTier.ALLOW
+
     suspend fun capabilityTier(capability: BrowserCapability): AiTier =
         dao.getApproval(capability.id)?.tier ?: capability.defaultTier
 

@@ -43,6 +43,8 @@ open class StillwaterApp : Application() {
         if (container.aiSettings.enabled.value) {
             container.appScope.launch { runCatching { container.sweepBrowserProfiles() } }
         }
+        // #26: a sandbox's Network switched off ends its browser session.
+        container.appScope.launch { runCatching { container.followBrowserNetwork() } }
         // Unpack the yt-dlp runtime early so the first pasted link previews quickly, and keep it current.
         container.ytDlp.warmUp(container.appScope)
     }

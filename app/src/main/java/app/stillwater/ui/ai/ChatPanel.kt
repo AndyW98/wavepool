@@ -58,6 +58,8 @@ import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.sandbox.OnDeviceOnly
+import app.stillwater.ai.sandbox.SandboxPolicy
+import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
@@ -188,16 +190,20 @@ private fun ChatContents(
                     Icon(Icons.Rounded.MoreVert, "Assistant options", tint = Sw.TextDim)
                 }
                 DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                    // #26: the sandbox the browser would open in; with its Network off the browser can't open.
+                    val browserSandboxId = if (chat != null) chat.sandboxId else vm.lastSandboxId()
+                    val browserBox = sandboxes.firstOrNull { it.id == (browserSandboxId ?: Sandboxes.DEFAULT_ID) }
+                        ?: sandboxes.firstOrNull { it.id == Sandboxes.DEFAULT_ID }
+                    val networkRefusal = browserBox?.let { SandboxPolicy.ownerBrowserRefusal(it.name, it.settings) }
                     DropdownMenuItem(
                         text = {
                             Column {
                                 Text("Open browser")
-                                if (onOpenBrowser == null) Text(
-                                    BrowserActions.UNSUPPORTED, style = MaterialTheme.typography.bodySmall,
-                                )
+                                val why = if (onOpenBrowser == null) BrowserActions.UNSUPPORTED else networkRefusal
+                                if (why != null) Text(why, style = MaterialTheme.typography.bodySmall)
                             }
                         },
-                        enabled = onOpenBrowser != null,
+                        enabled = onOpenBrowser != null && networkRefusal == null,
                         onClick = { options = false; onOpenBrowser?.invoke(if (chat != null) chat.sandboxId else vm.lastSandboxId()) },
                     )
                 }
@@ -708,7 +714,7 @@ internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> U
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = { onDecision(Decision.ALLOW_ONCE) }) { Text("Allow once") }
-                if (approval.sandboxReason == null && (approval.action !is BrowserAction || approval.host != null)) {
+                if (approval.canAlwaysAllow && (approval.action !is BrowserAction || approval.host != null)) {
                     TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) {
                         Text(if (approval.action is BrowserAction) "Always allow on this site" else "Always allow")
                     }
