@@ -233,6 +233,7 @@ private fun ChatConversation(
     val approval by session.pendingApproval.collectAsStateWithLifecycle()
     val error by session.error.collectAsStateWithLifecycle()
     val requestContext by session.requestContext.collectAsStateWithLifecycle()
+    val contextCut by session.contextCut.collectAsStateWithLifecycle()
     val busy = streaming || preparing == chat.id
     var voiceActive by remember { mutableStateOf(false) }
     val page = vm.attachmentFor(connection, target?.page)
@@ -390,6 +391,7 @@ private fun ChatConversation(
                 }
             }
         }
+        contextCut?.takeIf { it.any }?.let { ContextCutNotice(it) }
         approval?.let { ApprovalCard(it, session::resolve) }
         error?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {

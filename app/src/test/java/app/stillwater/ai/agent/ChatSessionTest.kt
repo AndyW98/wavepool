@@ -15,6 +15,7 @@ import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.provider.ContextCut
 import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
@@ -54,6 +55,25 @@ class ChatSessionTest {
     @After fun tearDown() {
         settings.setEnabled(false)
         db.close()
+    }
+
+    @Test fun `a request cut to fit the context is reported until a reply needs no cut`() = runBlocking<Unit> {
+        var cut: ContextCut? = ContextCut(summarisedMessages = 4, shortenedMessages = 1)
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = flow {
+                cut?.let { emit(AiEvent.Fitted(it)) }
+                emit(AiEvent.Text("ok"))
+                emit(AiEvent.Done)
+            }
+        }
+        val client = AiClient(settings) { provider }
+        val session = ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this)
+        session.send("hello")?.join()
+        assertEquals(ContextCut(summarisedMessages = 4, shortenedMessages = 1), session.contextCut.value)
+        cut = null
+        session.send("again")?.join()
+        assertNull(session.contextCut.value)
     }
 
     @Test fun `switch off cancels streaming and blocks future requests`() = runBlocking {

@@ -908,7 +908,8 @@ real registry (estimates, before the template's own wrapping):
 | The same plus the test's 12 plugins | 37 | about 2,900 | about 2,100 |
 
 With the whole set the compact list takes about 40 % of the context. The engine reports the real prompt
-size (`AiEvent.InputUsage`), which the chat's context meter shows; check it on a device. Summarising long chats to make room is #23.
+size (`AiEvent.InputUsage`), which the chat's context meter shows; check it, and how well the models
+call tools from the compact list, on a device (#22).
 
 Small models call tools less reliably, so every reply's calls go through `ToolCallAttempts` (#22)
 before the agent sees them:
@@ -938,6 +939,40 @@ shown yet or the retry answered in text instead of calling a tool. Each try repo
 so the context meter shows the last one. The correction wording, and whether retries help each
 model, are measured on a phone with the tool-call benchmark (see [Testing](testing.md)); no
 results are recorded yet.
+
+### Fitting chats into the local context (#23)
+
+Before each reply `LocalModelProvider` runs the request through `LocalContextBudget.fit` (pure, in
+`ai/provider/LocalContextBudget.kt`). The budget for the messages is `localMessageBudget(tools)`: the
+4,096-token context minus the 768-token reply (`LOCAL_REPLY_TOKENS`, matching `kReplyTokens` in the JNI
+code), a 128-token template margin and the (possibly compact) tools. With every built-in tool compact
+that leaves the conversation roughly 800 to 1,400 tokens; with no tools 3,200.
+
+- **Counting.** Kotlin has no tokenizer for the model and the engine has no counting port yet, so
+  `ConservativeTokenCounter` (behind the `TokenCounter` interface) over-counts: one token per 3.5 ASCII
+  characters and one per other character, plus 8 per message for the template. The engine still refuses
+  a prompt that is really too long ("The local chat context is full"). A native token count could
+  replace the estimate behind the same interface.
+- **Shortening.** The system message is capped at 40 % of the budget and any other message at 30 %; the
+  latest turn (newest user message and the tool rounds after it) is halved further until it fits.
+  `shortenText` keeps about three quarters from the start and a quarter from the end, with a
+  `[… N characters cut to fit the on-device model's context …]` marker, and never splits a surrogate pair.
+- **Turns.** Messages are grouped into turns that start at a user message, so an assistant's tool calls
+  are never separated from their results and the kept part starts with a user message (some templates
+  require it). The latest turn always stays; earlier turns stay newest first while they fit.
+- **Summaries.** Older turns go to a `TurnSummariser`. `EngineSummariser` asks the loaded model itself (no
+  tools, at most 120 words) inside the same `LocalChatModel.use`, so Stop also stops it, and a stopped
+  summary is never cached. The summary is appended to the system message after `SUMMARY_HEADER`. When a
+  summary is needed the cut leaves about a third of the room free (`REFILL_SHARE_PERCENT`), and later
+  replies first look for a cached summary of a prefix that still fits, so the summary isn't rewritten
+  every turn. `LocalSummaryCache` (an in-memory LRU of 32, keyed by a SHA-256 of the messages, held by
+  `AppContainer.localChatSummaries` and cleared by the AI switch) also lets a new summary start from the
+  longest already-summarised prefix. If summarising fails or returns nothing, the older turns are dropped
+  and the system message says how many were left out.
+- **Telling the owner.** What was cut is a `ContextCut`, sent as `AiEvent.Fitted` before the reply,
+  forwarded by `AiAgent` as `AgentEvent.ContextFitted` and held by `ChatSession.contextCut` (reset for
+  every request round). `ChatPanel` shows it with `ContextCutNotice` above the message box. Only the
+  request is fitted: the stored chat, exports and server connections still get every message in full.
 
 The CPU context is limited to 4,096 tokens and a reply to 768 tokens; each reply gets a fresh
 context and processes the whole conversation again. `LocalChatModel` keeps one model loaded between

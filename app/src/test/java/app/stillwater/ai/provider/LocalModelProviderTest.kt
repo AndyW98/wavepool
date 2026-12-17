@@ -224,4 +224,47 @@ class LocalModelProviderTest {
         assertTrue(events.single() is AiEvent.Failed)
         assertTrue(engines.isEmpty())
     }
+
+    @Test fun `a long chat is summarised by the model, reported, and the summary is reused`() = runTest {
+        val engines = mutableListOf<FakeEngine>()
+        val file = modelFile()
+        val requests = mutableListOf<AiRequest>()
+        val model = holder(engines, {
+            FakeEngine { request, emit ->
+                requests += request
+                if (request.messages.first().text == EngineSummariser.SUMMARY_INSTRUCTIONS) emit(AiEvent.Text("They talked about cats."))
+                else emit(AiEvent.Text("Reply"))
+            }
+        })
+        val cache = LocalSummaryCache()
+        val provider = LocalModelProvider({ "Local" }, { file }, model, summaries = cache)
+        val history = listOf(AiMessage(app.stillwater.ai.data.AiRole.SYSTEM, "Be brief.")) + List(40) { i ->
+            AiMessage(if (i % 2 == 0) app.stillwater.ai.data.AiRole.USER else app.stillwater.ai.data.AiRole.ASSISTANT, "Message $i " + "word ".repeat(80))
+        }
+        val events = provider.chat(AiRequest("local", history)).toList()
+
+        val fitted = events.filterIsInstance<AiEvent.Fitted>().single().cut
+        assertTrue(fitted.summarisedMessages > 0)
+        assertEquals(AiEvent.Done, events.last())
+        assertEquals(2, requests.size)
+        val (summaryRequest, reply) = requests
+        assertTrue(summaryRequest.tools.isEmpty())
+        assertTrue(summaryRequest.messages[1].text.contains("Owner: Message 0"))
+        assertTrue(reply.messages.first().text.startsWith("Be brief.\n\n${LocalContextBudget.SUMMARY_HEADER}\nThey talked about cats."))
+        assertEquals(history.last(), reply.messages.last())
+        assertTrue(reply.messages.sumOf { LocalContextBudget().tokens(it) } <= localMessageBudget(emptyList()))
+
+        // The next reply in the same chat finds the summary in the cache.
+        requests.clear()
+        provider.chat(AiRequest("local", history + AiMessage(app.stillwater.ai.data.AiRole.ASSISTANT, "Reply") +
+            AiMessage(app.stillwater.ai.data.AiRole.USER, "Thanks"))).toList()
+        assertEquals(1, requests.size)
+        model.releaseNow()
+    }
+
+    @Test fun `the message budget leaves room for the reply and the tools`() {
+        val tools = listOf(AiToolSpec("search_library", "Search titles.", """{"type":"object"}"""))
+        assertEquals(LOCAL_CONTEXT_TOKENS - LOCAL_REPLY_TOKENS - LOCAL_TEMPLATE_MARGIN_TOKENS, localMessageBudget(emptyList()))
+        assertTrue(localMessageBudget(tools) < localMessageBudget(emptyList()))
+    }
 }
