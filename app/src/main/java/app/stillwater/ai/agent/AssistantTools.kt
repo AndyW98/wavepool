@@ -1,6 +1,7 @@
 package app.stillwater.ai.agent
 
 import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.actions.LibraryWriteActions
 import app.stillwater.ai.actions.OpenLibraryFileAction
 import app.stillwater.ai.actions.QueueDownloadAction
 import app.stillwater.ai.actions.SearchLibraryAction
@@ -22,5 +23,6 @@ internal fun assistantActionRegistry(
     browser: BrowserActions,
     workspace: AiWorkspace,
 ) = AiActionRegistry(
-    listOf(SearchLibraryAction(library), openFiles, QueueDownloadAction(library), plugins.proposalAction) + browser.actions,
+    listOf(SearchLibraryAction(library), openFiles, QueueDownloadAction(library)) +
+        LibraryWriteActions(library).actions + plugins.proposalAction + browser.actions,
 ) { workspace.actions + plugins.enabledActions() }
