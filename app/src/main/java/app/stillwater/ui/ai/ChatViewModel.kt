@@ -56,9 +56,7 @@ internal class ChatViewModel(
     private var preparation: Job? = null
 
     fun sessionFor(id: String): ChatSession = sessions.getOrPut(id) {
-        ChatSession(id, dao, agent, sandboxFor, client, viewModelScope) { sandboxId ->
-            sandboxes.folderOf(sandboxes.forChat(sandboxId))
-        }.also { session ->
+        ChatSession(id, dao, agent, sandboxFor, client, viewModelScope, sandboxes::folderForChat).also { session ->
             viewModelScope.launch { session.restore() }
         }
     }

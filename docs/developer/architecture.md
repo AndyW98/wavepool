@@ -351,7 +351,7 @@ It is not a view onto the library: library access is one of its settings
 - **Workspace and Python** (#14). `AiAgent` runs every non-plugin tool inside `withContext(SandboxCall(...))`
   (`ai/sandbox/SandboxCall.kt`): a coroutine context element with the chat's sandbox `folder` and `settings`
   lambdas and an `ask` hook onto the chat's approval card. `ChatSession` resolves the folder from the chat's
-  `sandboxId` (`Sandboxes.folderOf(forChat(id))`) on every call, like the settings, so a chat that switches
+  `sandboxId` (`Sandboxes.folderForChat(id)`) on every call, like the settings, so a chat that switches
   sandbox between rounds moves with it; nothing is cached. `AiWorkspace` (`list/read/write_sandbox_file`,
   `run_python`) reads the folder from that context once per call (a call with no `SandboxCall` is refused)
   and keeps its old limits: at most 16 UTF-8 files with flat names, 16 KiB each, 64 KiB in total. Other
@@ -391,7 +391,8 @@ It is not a view onto the library: library access is one of its settings
     `SandboxToolCoverageTest` fails if any tool in it has no capability.
 
     The check is wired in one place, `AiAgent`. `ChatSession` passes a `sandbox` lambda that reads the
-    chat's row and `Sandboxes.forChat(sandboxId)` on every call (a deleted chat gets `ALL_OFF`), so a
+    chat's row and `Sandboxes.settingsForChat(sandboxId)` on every call (a deleted chat, or a sandbox
+    deleted after the row was read, gets `ALL_OFF` and no folder; never Default's), so a
     change mid-chat applies to the next round and the next call. Each round, `Denied` tools are left out
     of the request, the same filter as `provider.allowsTool` (so the on-device model's `LOCAL_TOOLS` and
     the sandbox both apply). Each call is checked before the approval step: `Denied` returns

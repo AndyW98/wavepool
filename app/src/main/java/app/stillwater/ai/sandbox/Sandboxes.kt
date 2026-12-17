@@ -46,6 +46,21 @@ class Sandboxes(
     suspend fun forChat(sandboxId: String?): SandboxEntity =
         sandboxId?.let { dao.get(it) } ?: ensureDefault()
 
+    /**
+     * The settings a chat's tool calls are checked against, read on every check. Null (or [DEFAULT_ID]) is
+     * Default. An id that no longer exists, e.g. a sandbox deleted after the chat's row was read, gets
+     * [SandboxSettings.ALL_OFF], never Default's settings: enforcement fails closed, unlike [forChat], which
+     * the UI uses to pick what to show.
+     */
+    suspend fun settingsForChat(sandboxId: String?): SandboxSettings =
+        if (sandboxId == null || sandboxId == DEFAULT_ID) ensureDefault().settings
+        else dao.get(sandboxId)?.settings ?: SandboxSettings.ALL_OFF
+
+    /** The folder a chat's tools use, like [settingsForChat]: Default's for null, none for a sandbox that no longer exists. */
+    suspend fun folderForChat(sandboxId: String?): File? =
+        if (sandboxId == null || sandboxId == DEFAULT_ID) defaultFolder()
+        else dao.get(sandboxId)?.let(::folderOf)
+
     /** The Default sandbox, created (with its folder, and the legacy workspace moved in) if missing. */
     suspend fun ensureDefault(): SandboxEntity = lock.withLock {
         val now = clock()

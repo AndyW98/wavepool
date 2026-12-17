@@ -57,11 +57,11 @@ class ChatSession(
     internal val chatId: String,
     private val dao: AiDao,
     private val agent: AiAgent,
-    /** A chat's sandbox settings by its `sandboxId` (null = Default); see [app.stillwater.ai.sandbox.Sandboxes.forChat]. */
+    /** A chat's sandbox settings by its `sandboxId` (null = Default); see [app.stillwater.ai.sandbox.Sandboxes.settingsForChat]. */
     private val sandboxFor: suspend (String?) -> SandboxSettings,
     private val client: AiClient,
     private val scope: CoroutineScope,
-    /** A chat's sandbox folder by its `sandboxId` (null = Default); see [app.stillwater.ai.sandbox.Sandboxes.folderOf]. */
+    /** A chat's sandbox folder by its `sandboxId` (null = Default); see [app.stillwater.ai.sandbox.Sandboxes.folderForChat]. */
     private val folderFor: suspend (String?) -> File? = { null },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
