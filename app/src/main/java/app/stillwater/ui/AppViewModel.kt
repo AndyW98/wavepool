@@ -38,7 +38,7 @@ sealed interface Screen {
     data class Note(val source: SourceId, val fileId: String) : Screen
     /** A MusicXML score shown in the app, when no notation app can open it (#48). */
     data class Score(val fileId: String) : Screen
-    /** A photo or other image on this device, shown in the app (#7), with play-along for sheet music (#75). */
+    /** A photo or other image on this device, shown in the app (#7). */
     data class Image(val fileId: String) : Screen
     /** Settings; [page] opens a specific page (null: the one last viewed). */
     data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen

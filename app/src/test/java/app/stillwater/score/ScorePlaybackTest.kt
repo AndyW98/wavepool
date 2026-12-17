@@ -88,18 +88,18 @@ class ScorePlaybackTest {
         assertEquals(listOf(62 to 0L, 64 to 4000L), e.map { it.midi to it.startMs })
     }
 
-    @Test fun `the metronome clicks every beat with an accent on beat one, in the metre`() {
+    @Test fun `the count-in clicks every beat with an accent on beat one, in the metre`() {
         val s = score(note('C', 4, 18), note('D', 4, 18), time = "<beats>3</beats><beat-type>4</beat-type>")
-        val p = ScorePlayback.plan(s, 120, countIn = false, metronome = true)
-        assertEquals(listOf(0L, 500, 1000, 1500, 2000, 2500), p.clicks.map { it.startMs })
-        assertEquals(listOf(true, false, false, true, false, false), p.clicks.map { it.accent })
+        val p = ScorePlayback.plan(s, 120, countIn = true)
+        assertEquals(listOf(0L, 500, 1000), p.clicks.map { it.startMs })
+        assertEquals(listOf(true, false, false), p.clicks.map { it.accent })
         val eighths = score(note('C', 4, 18), time = "<beats>6</beats><beat-type>8</beat-type>")
-        assertEquals(6, ScorePlayback.plan(eighths, 120, countIn = false, metronome = true).clicks.size)
+        assertEquals(6, ScorePlayback.plan(eighths, 120, countIn = true).clicks.size)
     }
 
     @Test fun `a count-in is one bar of clicks before everything else`() {
         val s = score(note('C', 4, 24), note('D', 4, 24))
-        val p = ScorePlayback.plan(s, 120, countIn = true, metronome = false)
+        val p = ScorePlayback.plan(s, 120, countIn = true)
         assertEquals(2000L, p.countInMs)
         assertEquals(listOf(0L, 500, 1000, 1500), p.clicks.map { it.startMs })
         assertEquals(2000L, p.tones[0].startMs)
@@ -111,12 +111,12 @@ class ScorePlaybackTest {
 
     @Test fun `the synth is silent for muted notes and sounds tones and clicks`() {
         val s = score(note('A', 4, 24))
-        val p = ScorePlayback.plan(s, 120, countIn = false, metronome = false)
+        val p = ScorePlayback.plan(s, 120, countIn = false)
         assertTrue(ScoreSynth.render(p, notes = false).all { it.toInt() == 0 })
         val pcm = ScoreSynth.render(p)
         assertTrue(pcm.any { it.toInt() != 0 })
         assertTrue(pcm.size >= 2 * ScoreSynth.SAMPLE_RATE)
-        val clicks = ScorePlayback.plan(s, 120, countIn = false, metronome = true)
+        val clicks = ScorePlayback.plan(s, 120, countIn = true)
         assertTrue(ScoreSynth.render(clicks, notes = false).any { it.toInt() != 0 })
     }
 
@@ -135,7 +135,7 @@ class ScorePlaybackTest {
     @Test fun `the player pauses, resumes, tracks the note and stops when the audio ends`() {
         val audio = FakePlayer()
         val player = ScorePlayer(audio)
-        val plan = ScorePlayback.plan(score(note('C', 4, 24), note('D', 4, 24)), 120, countIn = false, metronome = false)
+        val plan = ScorePlayback.plan(score(note('C', 4, 24), note('D', 4, 24)), 120, countIn = false)
         var finished = false
         player.play(plan, notes = true) { finished = true }
         assertEquals(ScorePlayer.State.PLAYING, player.state)

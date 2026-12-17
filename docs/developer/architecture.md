@@ -526,7 +526,7 @@ These choices come from the #50 bench (synthetic renders with known notes, simul
 transcription): halves cut note errors on photos from about 25% to about 6%, and binarizing made reading worse.
 The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic pages.
 
-### Playing along on the original page (#75)
+### Score map (#75)
 
 - **Score map** (`ScoreMap`, `ScoreMapper`): while converting, each line's `Staff` geometry is kept, and
   `ScoreMapper.detect` finds bar lines and noteheads in the straightened line (staff lines removed by run length,
@@ -541,29 +541,16 @@ The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic
   `<identification><miscellaneous><miscellaneous-field name="stillwater-score-map">`. No database change, no new
   relation: the MusicXML is already linked `musicxml_of` its source, so the map goes into backups, versions and
   peer listings with it and is deleted with it; other MusicXML apps ignore the field. Converting again makes a
-  new MusicXML with a new map. `PlayAlongSources` picks the newest linked MusicXML with a map, reads its newest
-  version (edits, #72) and checks the map from the converted file against it (`PlayAlong`): a measure whose
-  notes changed drops to `MEASURE`; a different measure count turns tracking off with a reason.
-- **Playback** (`PlayAlongSession`): one `ScorePlayer` session per open score serves the original page and the
-  rendered MusicXML (the reader shows `ScoreWebView` in place of the pages), so switching views neither restarts
-  nor loses the place. `PlayPlan.positionAt` gives (measure, whole notes into it) continuously; `PlayAlong.marker`
-  turns that into a cursor (gliding between note x positions), a note box, or a measure/line box. The overlay is
-  drawn in `Page` in page fractions, the same space as ink.
-- **Page turns** (`PlayAlongFollow`): requested when the music reaches another line, forwards only (a pedal turn
-  ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
-  half → next page's top comes in) and two-up layouts.
-- **Play bar** (`PlayBar`, `PlayAlongBar`): every measure as an equal slice with page/line breaks from the map;
-  tap or drag chooses the start (seeks while playing). Preferences (`PlayAlongPrefs`): tracking mode for all
-  scores (cursor by default), view and bar visibility per score.
+  new MusicXML with a new map. Nothing reads the map any more: play-along on the original page, the measure
+  play bar and page following were removed (#5); the map goes with score conversion (#6).
 - **Images** (`ui/image/ImageViewerScreen`): JPEG/PNG/WebP/GIF/BMP on this device open in-app (`Screen.Image`),
-  decoded exactly as `ScoreConversions.decodePhoto` decodes for conversion so the map lines up.
+  decoded upright (EXIF orientation) by `ScoreConversions.decodePhoto`, as for conversion.
 - **Bench (#50 pages, 8 pieces × clean/framed/photo, 16 bars each, ground truth from Verovio's SVG):** every note
   placed at `NOTE` level was within half a notehead of the printed note (clean 217/217, worst 0.14 gaps; framed
   photos 64/64, worst 0.21; tilted photos 39/39, worst 0.57). Measures at `NOTE` / `MEASURE` / `LINE`: clean
   79/25/24 of 128; framed 26/41/61; photo 15/15/50 of 80 (3 photo pages where `StaffFinder` found one staff are
   left out). Of the 201 measures given a span, two (the first or last on a line) had a note more than half a gap
   outside it.
-  Cursor smoothness, sync over minutes and page turns need a device.
 
 ## Interop with other apps (share, receive, save a copy)
 

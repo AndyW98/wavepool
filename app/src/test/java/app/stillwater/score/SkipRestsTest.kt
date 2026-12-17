@@ -25,8 +25,8 @@ class SkipRestsTest {
     private val quarterRests = (1..4).joinToString("") { "<note><rest/><duration>6</duration></note>" }
     private val tieStart = "<tie type=\"start\"/>"
 
-    private fun plan(s: MusicXmlScore, from: Int = 0, skip: Boolean = true, countIn: Boolean = false, metronome: Boolean = false) =
-        ScorePlayback.plan(s, 120, fromMeasure = from, countIn = countIn, metronome = metronome, skipRests = skip)
+    private fun plan(s: MusicXmlScore, from: Int = 0, skip: Boolean = true, countIn: Boolean = false) =
+        ScorePlayback.plan(s, 120, fromMeasure = from, countIn = countIn, skipRests = skip)
 
     @Test fun `whole-measure rests, rest runs and empty bars are rest-only, bars with a note are not`() {
         val s = score(note('C'), wholeRest, quarterRests, "", note('D'))
@@ -68,11 +68,9 @@ class SkipRestsTest {
         assertEquals(6000L, p.totalMs)
     }
 
-    @Test fun `the count-in click bar is there even when the metronome is off, and the metronome adds its own clicks`() {
+    @Test fun `only the count-in bar before a re-entry clicks`() {
         val s = score(note('C'), wholeRest, note('D'))
-        assertEquals(4, plan(s, metronome = false).clicks.size)
-        // Metronome on: bar 1 (4), count-in bar (4), bar 3 (4).
-        assertEquals(12, plan(s, metronome = true).clicks.size)
+        assertEquals(4, plan(s).clicks.size)
     }
 
     @Test fun `rests at the end are not played`() {
@@ -122,17 +120,5 @@ class SkipRestsTest {
         // At 2000 ms the click bar starts: the next entry (bar 3) is already highlighted.
         assertEquals(2, ScorePlayback.stepAt(p.steps, 2100)!!.measure)
         assertEquals(0, ScorePlayback.stepAt(p.steps, 1999)!!.measure)
-    }
-
-    @Test fun `play-along position follows the music across skipped bars and waits on the coming bar during its lead-in`() {
-        // 4/4 at 120: a whole note lasts 2000 ms. Bars: C, rest, rest, D. Skipped: bars 2-3; one bar of clicks before D.
-        val p = plan(score(note('C'), wholeRest, wholeRest, note('D')))
-        assertEquals(0 to 0.0, p.positionAt(0))
-        assertEquals(0 to 0.5, p.positionAt(1000))
-        assertEquals("in the clicks before D: the coming bar", 3 to 0.0, p.positionAt(3000))
-        assertEquals(3 to 0.25, p.positionAt(4500))
-        // Without skipping, the same moment is inside the second rest bar.
-        val plain = plan(score(note('C'), wholeRest, wholeRest, note('D')), skip = false)
-        assertEquals(1 to 0.5, plain.positionAt(3000))
     }
 }

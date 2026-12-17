@@ -10,7 +10,7 @@ import kotlin.math.sin
 /** One tone to sound: [midi] note number from [startMs] for [durationMs]. */
 data class ToneEvent(val startMs: Long, val durationMs: Long, val midi: Int)
 
-/** A metronome click at [startMs]; [accent] on beat 1. */
+/** A count-in click at [startMs]; [accent] on beat 1. */
 data class ClickEvent(val startMs: Long, val accent: Boolean)
 
 /** The note or rest at ([measure], [onset] whole notes) is current from [startMs]: drives the viewer's highlight. */
@@ -20,29 +20,7 @@ data class PlayStep(val startMs: Long, val measure: Int, val onset: Double)
 data class PlayPlan(
     val tones: List<ToneEvent>, val clicks: List<ClickEvent>, val steps: List<PlayStep>,
     val totalMs: Long, val countInMs: Long,
-    /** The measure it starts from and how long a whole note lasts. */
-    val from: Int = 0, val msPerWhole: Double = 0.0,
-    /**
-     * The measures played, in order: (measure, where it starts after the count-in in whole notes, its length). With
-     * skipped rest bars (#80) the timeline has gaps, each filled by a bar of clicks before the next played bar.
-     */
-    val bars: List<Triple<Int, Double, Double>> = emptyList(),
-) {
-    /**
-     * Where the music is [positionMs] into this run: (measure, whole notes into it), moving continuously. Null
-     * during the count-in. In a bar of clicks before a re-entry it is the coming bar, at its start.
-     */
-    fun positionAt(positionMs: Long): Pair<Int, Double>? {
-        if (positionMs < countInMs || bars.isEmpty() || msPerWhole <= 0) return null
-        val t = (positionMs - countInMs) / msPerWhole
-        val i = bars.indexOfLast { it.second <= t + 1e-9 }.coerceAtLeast(0)
-        val (m, start, length) = bars[i]
-        val into = t - start
-        if (into <= length + 1e-9) return m to into.coerceIn(0.0, length)
-        // Past this bar: in the clicks leading the next played bar, or after the end.
-        return bars.getOrNull(i + 1)?.let { it.first to 0.0 } ?: (m to length)
-    }
-}
+)
 
 /**
  * Turns part 1, voice 1 of a score into timed tones (#49). Pure: no audio here. [bpm] is quarter notes per minute.
@@ -51,7 +29,7 @@ data class PlayPlan(
  */
 object ScorePlayback {
     fun events(score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0): List<ToneEvent> =
-        plan(score, bpm, concert, fromMeasure, countIn = false, metronome = false).tones
+        plan(score, bpm, concert, fromMeasure, countIn = false).tones
 
     /**
      * The 0-based measures where the played part (part 1, voice 1) only rests, or has no notes: whole-bar rests,
@@ -78,7 +56,7 @@ object ScorePlayback {
      */
     fun plan(
         score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0,
-        countIn: Boolean, metronome: Boolean, skipRests: Boolean = false,
+        countIn: Boolean, skipRests: Boolean = false,
     ): PlayPlan {
         val msPerWhole = 4 * 60_000.0 / bpm.coerceAtLeast(1)
         val shift = score.settings().transposition.takeIf { concert }?.let { it.chromatic + 12 * it.octave } ?: 0
@@ -145,9 +123,7 @@ object ScorePlayback {
         }
         if (startLead) bar(from, 0.0, 0) // one bar of the first played bar's metre, ahead of it
         for (m in leadIn) bar(m, at.getValue(m) - times[m].wholes, lead)
-        if (metronome) for (m in played) bar(m, at.getValue(m), lead)
-        val bars = played.map { m -> Triple(m, at.getValue(m), times[m].wholes) }
-        return PlayPlan(tones, clicks.sortedBy { it.startMs }, steps, lead + ms(cursor), lead, from, msPerWhole, bars)
+        return PlayPlan(tones, clicks.sortedBy { it.startMs }, steps, lead + ms(cursor), lead)
     }
 
     /** The step current at [positionMs] (the last one that has started); null before the first. */
@@ -227,9 +203,6 @@ class ScorePlayer(private val audio: PcmPlayer) {
         state = State.STOPPED
         plan = null
     }
-
-    /** Where the music is now (measure, whole notes into it); null when stopped or during the count-in. */
-    fun position(): Pair<Int, Double>? = plan?.positionAt(audio.positionMs())
 
     /** The note or rest to highlight now; null when stopped or during the count-in. */
     fun current(): PlayStep? = plan?.let { p ->

@@ -2,9 +2,7 @@ package app.stillwater.score
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -114,13 +112,8 @@ class ScoreMapperTest {
         val draft = convert(p)
         val map = draft.map!!
         assertTrue(map.measures.map { it.level }.toString(), map.measures.all { it.level == Tracking.NOTE })
-        val play = PlayAlong(map, MusicXmlScore.parse(draft.musicXml))
-        // The cursor at the third note of bar 2 crosses the staff where it is drawn.
-        val cursor = play.marker(1, 0.5, TrackingMode.CURSOR)!!
-        val x = (cursor.points[0].x + cursor.points[1].x) / 2 * 1200
-        val y = (cursor.points[0].y + cursor.points[1].y) / 2 * 520
-        assertEquals(880.0, x.toDouble(), gap / 2)
-        assertEquals(p.centreAt(0, 880.0), y.toDouble(), gap / 2)
+        // The third note of bar 2 is placed where it is drawn.
+        assertEquals(880.0, map.measures[1].notes.first { abs(it.onset - 0.5) < 1e-9 }.x, gap / 2)
     }
 
     @Test fun `a measure whose notes don't match the heads falls back to the measure`() {
@@ -153,48 +146,6 @@ class ScoreMapperTest {
         // A measure that runs on into the next fragment belongs to the first.
         val run = AbcToMusicXml.convert(listOf("L:1/4\nK:C\n|C D E F|G A", "B c|d e f g|]"))
         assertEquals(listOf(0 until 2, 2 until 3), run.lines)
-    }
-
-    @Test fun `edits that change a measure drop it to measure level, and changing the measure count stops tracking`() {
-        val draft = convert(page(listOf(line1, line2)))
-        val score = MusicXmlScore.parse(draft.musicXml)
-        score.setLength(1, "eighth", 0) // bar 1's second note is now shorter
-        val edited = MusicXmlScore.parse(score.toXml())
-        val play = PlayAlong(ScoreMap.extract(score.toXml())!!, edited)
-        assertTrue(play.available)
-        assertEquals(Tracking.MEASURE, play.levels[0])
-        assertEquals(Tracking.NOTE, play.levels[1])
-        val marker = play.marker(0, 0.0, TrackingMode.CURSOR)!!
-        assertEquals(PageMarker.Kind.MEASURE, marker.kind)
-
-        val shorter = PlayAlong(draft.map!!, MusicXmlScore.parse(AbcToMusicXml.convert("L:1/4\nK:C\n|C D E F|").musicXml))
-        assertFalse(shorter.available)
-        assertNull(shorter.marker(0, 0.0, TrackingMode.CURSOR))
-        assertNotNull(shorter.reason)
-    }
-
-    @Test fun `the cursor glides between notes, highlight boxes the notehead, off draws nothing`() {
-        val draft = convert(page(listOf(line1, line2)))
-        val play = PlayAlong(draft.map!!, MusicXmlScore.parse(draft.musicXml))
-        fun cursorX(m: Int, w: Double) = play.marker(m, w, TrackingMode.CURSOR)!!.points[0].x * 1200
-        assertEquals(200.0, cursorX(0, 0.0).toDouble(), gap / 2)
-        assertEquals(250.0, cursorX(0, 0.125).toDouble(), gap / 2) // halfway through the first quarter
-        val box = play.marker(0, 0.26, TrackingMode.HIGHLIGHT)!!
-        assertEquals(PageMarker.Kind.NOTE, box.kind)
-        assertEquals(300.0, (box.points[0].x + box.points[1].x) / 2 * 1200.0, gap / 2)
-        // A3 is step 3: half a gap above the second line from the bottom.
-        val noteY = 150 + 2 * gap - 3 * gap / 2
-        assertEquals(noteY, (box.points[0].y + box.points[2].y) / 2 * 520.0, gap / 2)
-        assertNull(play.marker(0, 0.0, TrackingMode.OFF))
-    }
-
-    @Test fun `a tap on a mapped measure finds it and off the staff finds nothing`() {
-        val draft = convert(page(listOf(line1, line2)))
-        val play = PlayAlong(draft.map!!, MusicXmlScore.parse(draft.musicXml))
-        assertEquals(1, play.measureAt(0, 800f / 1200, 150f / 520))
-        assertEquals(2, play.measureAt(0, 300f / 1200, 362f / 520))
-        assertNull(play.measureAt(0, 800f / 1200, 260f / 520))
-        assertEquals(0, play.pageOf(3))
     }
 
     @Test fun `the map survives a round trip through the MusicXML, and replaces an older one`() {
