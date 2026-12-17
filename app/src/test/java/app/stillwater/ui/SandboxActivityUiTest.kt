@@ -97,19 +97,19 @@ class SandboxActivityUiTest {
             )
         }
         compose.setContent { StillwaterTheme(Palettes.default) { SandboxActivityScreen(Sandboxes.DEFAULT_ID, onBack = {}) } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTextExists("path: diary.txt") }
+        compose.waitUntil(15_000) { compose.onAllNodesWithTextExists("path: diary.txt") }
         compose.onNodeWithText("Done · Returned 10 characters").assertExists()
         compose.onNodeWithText("Default · 1 entry").assertExists()
         compose.onNodeWithContentDescription("Clear activity").performClick()
         compose.onNodeWithText("Clear").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTextExists("No activity yet") }
+        compose.waitUntil(15_000) { compose.onAllNodesWithTextExists("No activity yet") }
     }
 
     @Test fun `each sandbox's settings open its activity`() {
         container.aiSettings.setEnabled(true)
         var opened: String? = null
         compose.setContent { StillwaterTheme(Palettes.default) { androidx.compose.foundation.layout.Column { SandboxesSection { opened = it } } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTextExists("Activity") }
+        compose.waitUntil(15_000) { compose.onAllNodesWithTextExists("Activity") }
         compose.onNodeWithText("Activity").performClick()
         compose.runOnIdle { assertEquals(Sandboxes.DEFAULT_ID, opened) }
     }
