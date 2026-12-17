@@ -127,8 +127,11 @@ Before a release, check by hand:
 - Browse a real page with the assistant. Verify a cross-site navigation to a Never site is
   blocked before it is sent. Use **Take over** for a login that posts to a second site, then
   use **Hand back** and check that the assistant's site rules apply again.
-- End the browser session and start another. Verify that cookies and other site data are gone
-  and that browser data remains separate from the Python sandbox. Repeat browser and chat
+- Sign in to a site in one sandbox, then open the same site from a chat in another sandbox:
+  verify it isn't signed in there, that the first page closed, and that the toolbar names the
+  sandbox. End the session and reopen it in the first sandbox: still signed in. Delete that
+  sandbox and verify its profile is gone (Browser details in debug mode, or no sign-in when a new
+  sandbox is made). Check browser data stays separate from the Python sandbox. Repeat browser and chat
   switching on a phone.
 
 Verified on device only: the Android Keystore master key behind the AI key store (`TinkAiKeyStore`).
