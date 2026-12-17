@@ -286,14 +286,16 @@ the AI assistant is on). Tap a sandbox to open its settings.
 
 | Setting | Choices | What it does |
 | --- | --- | --- |
-| **Network** | Off / Ask each time / On | Whether code in the sandbox can reach the internet. **Ask each time** asks you before each run that wants the network. |
+| **Network** | Off / Ask each time / On | Whether Python in the sandbox can reach the internet. **Ask each time** asks you before each request it makes. |
 | **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library, such as adding links to the download queue. |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
 | **Browser** | Off / On | Whether the assistant can open web pages in its own browser. |
 
 New sandboxes start with everything off. The **Default** sandbox, which holds your existing chats, starts
 with what the assistant could already do: **Your library** set to read and write, **Browser** on, and
-**Run code** and **Network** on only if **Python sandbox** and **Sandbox network access** were on.
+**Run code** and **Network** on only if the old **Python sandbox** and **Sandbox network access**
+switches were on before you updated. Those two switches are gone: each sandbox's **Run code** and
+**Network** now decide on their own.
 The settings apply to every action the assistant can take in that chat, including on-device models
 and each step of a plugin. An action the sandbox doesn't allow isn't offered to the assistant at all,
 and if it asks for one anyway it's told the sandbox doesn't allow it. Changes apply straight away, even
@@ -325,22 +327,26 @@ shows each chat's sandbox under its title.
   many chats it has. Deleting it removes the sandbox, **all of its chats** and **every file in its
   folder** from this phone, and can't be undone. The Default sandbox can't be deleted.
 
-!!! note
-    Wave Pool is still moving Python to these per-sandbox settings. Until that is finished, the
-    **Python sandbox** switch below must also be on for the workspace and Python, and **Sandbox network
-    access** still decides whether Python can use the network.
-
 ## Python workspace and plugins
 
-Enable **Python sandbox** in **Settings → AI** to let the assistant list, read, and write text files
-in a separate workspace and run Python on this device. A run can use the saved workspace files
-and keep its text outputs there. Each run has a time limit and starts with Python's standard library.
-The workspace holds up to 16 UTF-8 files, with 16 KiB per file and 64 KiB in total.
+Set a sandbox's **Run code** to **On** or **Ask each time** (see [Sandboxes](#sandboxes)) to let
+the assistant list, read, and write text files in that sandbox's folder and run Python on this device
+in chats in that sandbox. With **Run code** off, these tools and `run_python` aren't offered at all.
+Python sees only the files of the chat's sandbox and saves its text outputs back there; other
+sandboxes' files are out of its reach. Each run has a time limit and starts with Python's standard
+library. The workspace holds up to 16 UTF-8 files, with 16 KiB per file and 64 KiB in total.
 
-**Sandbox network access** is off by default. Turn it on under **Python sandbox** to let approved
-scripts and plugins make HTTP or HTTPS requests, including requests that send data from the
-workspace. Turning the switch off stops any network-enabled run. Requests use a separate client
-with no saved browser cookies or AI connection keys.
+The sandbox's **Network** setting decides whether scripts and plugins can make HTTP or HTTPS requests,
+including requests that send data from the workspace:
+
+- **Off**: every request fails with *Sandbox network access is off*.
+- **Ask each time**: each request shows an approval card with its method and address. **Allow once**
+  sends it; **Deny** makes it fail in the script. Time spent on the card doesn't count toward the
+  run's time limit.
+- **On**: requests go ahead without asking.
+
+The setting is checked for every request, so changing it applies to the next request of a run that
+is already going. Requests use a separate client with no saved browser cookies or AI connection keys.
 
 ```python
 from stillwater_http import request
@@ -357,8 +363,8 @@ Ask the assistant to create a plugin for a task you repeat. A plugin can combine
 with a Python script. It first appears disabled in **Settings → AI → Plugins**. Open **Review** to see
 the action permissions, arguments, and script before approving it. Enabled plugins appear as
 assistant tools. Each step still follows the approval setting for the built-in action it invokes.
-Plugins that use the workspace are available while the Python sandbox is on. A plugin is offered in
-a chat only when the chat's sandbox allows every one of its steps.
+A plugin is offered in a chat only when the chat's sandbox allows every one of its steps, so a plugin
+that runs Python is offered only where **Run code** isn't off.
 
 ## Privacy and deletion
 

@@ -310,8 +310,8 @@ It is not a view onto the library: library access is one of its settings
   `createdAt`, `updatedAt`, and the settings `network` and `codeExecution` (`SandboxSwitch`:
   `OFF`/`ASK`/`ON`), `libraryAccess` (`SandboxLibraryAccess`: `NONE`/`READ_ONLY`/`READ_WRITE`) and
   `browser` (boolean). Every setting defaults to off or none, in the entity and as SQL column defaults.
-  `SandboxPolicy` enforces them on every tool call (see **Policy check** below); Python's own folder and
-  network requests follow the sandbox in #14. `SandboxSettings` is the four settings as one value
+  `SandboxPolicy` enforces them on every tool call (see **Policy check** below), and Python's folder and
+  network requests follow the chat's sandbox (see **Workspace and Python** below). `SandboxSettings` is the four settings as one value
   (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser`
   update one column and `updatedAt`; `Sandboxes.observe(id)` follows one sandbox.
 - **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
@@ -336,21 +336,40 @@ It is not a view onto the library: library access is one of its settings
   `assistant_workspace` preferences) into Default's folder as real files, never overwriting a file
   that exists, and then removes the preference. Default can't be deleted.
 - **Default's settings are seeded once**, when `ensureDefault` inserts the row, from the
-  `defaultSettings` lambda (`AppContainer` passes `Sandboxes.seedDefault` over the global
-  `AiSettings.sandboxEnabled`/`sandboxNetworkEnabled`), so enforcing per-sandbox settings doesn't take
+  `defaultSettings` lambda (`AppContainer` passes `Sandboxes.seedDefault` over the old global switches'
+  stored values, `AiSettings.legacyPythonSandbox`/`legacySandboxNetwork`: the `sandbox` and `sandbox_network`
+  booleans in the `ai` preferences), so enforcing per-sandbox settings doesn't take
   away what the assistant could do before: code execution `ON` if the Python sandbox was on (`ON`, not
   `ASK`, because each run already has its own approval), network `ON` if sandbox network access was also
   on, library `READ_WRITE` (search and open were always offered, and so was `queue_download`, which writes
   to the library and keeps its Ask approval), browser on (always offered while AI is on, where WebView
-  supports it). With the globals at their defaults (new installs, and after "Delete all AI data", which
-  resets them before Default is recreated) Default is: network off, library read and write, code off,
-  browser on. An existing Default row is never re-seeded. Every other new sandbox starts all off. The
-  global switches stay until #14: **Python sandbox** still decides whether the workspace tools and plugins
-  that use them are registered at all, and **Sandbox network access** still gates Python's HTTP bridge.
-- **Workspace actions.** `AiWorkspace` (`list/read/write_sandbox_file`, `run_python`) reads and writes the
-  Default sandbox's folder (`Sandboxes::defaultFolder`) and keeps its old limits: at most 16 UTF-8 files with
-  flat names, 16 KiB each, 64 KiB in total. Other entries in the folder (hidden files, subfolders) are
-  ignored and never deleted. Files are written through a temp file and renamed.
+  supports it). With the stored values absent (new installs, and after "Delete all AI data", which
+  removes them with `forgetLegacySandboxSwitches` before Default is recreated) Default is: network off,
+  library read and write, code off, browser on. An existing Default row is never re-seeded. Every other new
+  sandbox starts all off. The global switches themselves were removed in #14 (no setters, no UI): only
+  these stored values are read, and only for this seed.
+- **Workspace and Python** (#14). `AiAgent` runs every non-plugin tool inside `withContext(SandboxCall(...))`
+  (`ai/sandbox/SandboxCall.kt`): a coroutine context element with the chat's sandbox `folder` and `settings`
+  lambdas and an `ask` hook onto the chat's approval card. `ChatSession` resolves the folder from the chat's
+  `sandboxId` (`Sandboxes.folderOf(forChat(id))`) on every call, like the settings, so a chat that switches
+  sandbox between rounds moves with it; nothing is cached. `AiWorkspace` (`list/read/write_sandbox_file`,
+  `run_python`) reads the folder from that context once per call (a call with no `SandboxCall` is refused)
+  and keeps its old limits: at most 16 UTF-8 files with flat names, 16 KiB each, 64 KiB in total. Other
+  entries in the folder (hidden files, subfolders) are ignored and never deleted. Files are written through
+  a temp file and renamed. `run_python` gives the runner (`PythonRunner.run(input, network)`) only that
+  folder's files and saves the returned files back there.
+
+    Python's network is a `PythonNetwork` built per run: `offered` is false when `SandboxPolicy.network`
+    is `Denied` (the page then refuses every request itself), and each request goes through
+    `SandboxCall.networkRefusal` before `SandboxHttp` sends it: `Denied` → refused with the policy's reason,
+    `NeedsAsk` → the agent's `decide` with a `PendingApproval` whose action is the display-only
+    `SandboxCall.NETWORK_REQUEST`, arguments `{"method","url"}` and `sandboxReason` (no "Always allow"; the
+    sandbox is read again after the card), `Allowed` → sent. No `NeedsApproval` event is emitted for these
+    prompts, because the request comes from the runner's main-thread context, outside the flow's own.
+    `WebViewPythonRunner` and `control.js` pause their time limits while a request is pending. The runner is
+    cancelled only when the AI master switch goes off; turning a sandbox's Network off applies at the next
+    request. The registry (`assistantActionRegistry`) always lists the workspace tools and every enabled
+    plugin; there is no global gate, so `SandboxPolicy` (`CODE`) alone decides per chat.
 - **Policy check** (`SandboxPolicy`, #12). One pure function decides every tool call from the chat's
   `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to one
   `SandboxCapability`; a tool with no mapping is denied (fail closed), so a new tool must be added to
@@ -362,7 +381,7 @@ It is not a view onto the library: library access is one of its settings
     | `LIBRARY_WRITE` | `queue_download` | library Read and write |
     | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
     | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
-    | `NETWORK` | Python's `stillwater_http` (enforced by #14 through `SandboxPolicy.network`) | Network On (Ask → `NeedsAsk`) |
+    | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
     | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
 
     The workspace file tools follow **Run code** because the workspace is the code sandbox's folder.
