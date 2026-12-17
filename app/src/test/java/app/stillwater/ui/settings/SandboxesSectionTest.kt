@@ -172,15 +172,15 @@ class SandboxesSectionTest {
 
     @Test fun `the delete warning names the chats and files`() {
         assertEquals(
-            "This deletes the sandbox, its 2 chats and every file in its folder from this device. This can't be undone.",
+            "This deletes the sandbox, its 2 chats and every file in its folder from this device, with its browser sign-ins and site exceptions. This can't be undone.",
             deleteSandboxWarning(2),
         )
         assertEquals(
-            "This deletes the sandbox, its 1 chat and every file in its folder from this device. This can't be undone.",
+            "This deletes the sandbox, its 1 chat and every file in its folder from this device, with its browser sign-ins and site exceptions. This can't be undone.",
             deleteSandboxWarning(1),
         )
         assertEquals(
-            "This deletes the sandbox and every file in its folder (it has no chats) from this device. This can't be undone.",
+            "This deletes the sandbox and every file in its folder (it has no chats) from this device, with its browser sign-ins and site exceptions. This can't be undone.",
             deleteSandboxWarning(0),
         )
     }

@@ -62,6 +62,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: Modifier = Modifier) {
     val pageState by page.state.collectAsStateWithLifecycle()
     val owner by session.ownerInControl.collectAsStateWithLifecycle()
+    val sandbox by session.sandbox.collectAsStateWithLifecycle()
     val webPage = page as? WebViewBrowserPage
     val pageUrl = pageState?.url?.takeUnless { it == "about:blank" }.orEmpty()
     var address by remember(page) { mutableStateOf(pageUrl) }
@@ -107,6 +108,13 @@ internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: M
             BrowserButton(Icons.AutoMirrored.Rounded.ArrowForward, "Forward") { session.takeOver(); webPage?.ownerNavigate("forward") }
             BrowserButton(Icons.Rounded.Refresh, "Reload") { session.takeOver(); webPage?.ownerNavigate("reload") }
             BrowserButton(Icons.Rounded.Stop, "Stop loading") { webPage?.ownerStop() }
+            // #25: whose sign-ins this page uses.
+            sandbox?.let {
+                Text(
+                    it.name, Modifier.padding(start = PanelGap),
+                    style = MaterialTheme.typography.labelSmall, color = Sw.TextDim, maxLines = 1,
+                )
+            }
             if (pageState?.title?.isNotBlank() == true) {
                 Text(
                     pageState?.title.orEmpty(), Modifier.weight(1f).padding(start = PanelGap),

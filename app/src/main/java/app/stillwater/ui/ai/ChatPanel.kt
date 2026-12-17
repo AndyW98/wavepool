@@ -95,7 +95,8 @@ internal fun ChatPanel(
     onFocus: () -> Unit,
     onDismiss: () -> Unit,
     browserSupported: Boolean,
-    onOpenBrowser: () -> Unit,
+    /** Opens the browser in a sandbox's profile (#25): the chat's `sandboxId`, null for Default. */
+    onOpenBrowser: (sandboxId: String?) -> Unit,
     onOpenSettings: () -> Unit = {},
 ) {
     val container = appContainer()
@@ -140,7 +141,7 @@ internal fun ChatPanel(
         }
     }
 
-    val openBrowser: (() -> Unit)? = onOpenBrowser.takeIf { browserSupported }
+    val openBrowser: ((String?) -> Unit)? = onOpenBrowser.takeIf { browserSupported }
     val corner = app.stillwater.ui.shell.PanelCorner
     val shape = RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
     Surface(color = Sw.Card, contentColor = Sw.Text, modifier = modifier, shape = shape) {
@@ -156,7 +157,7 @@ internal fun ChatPanel(
 @Composable
 private fun ChatContents(
     vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier,
-    onOpenBrowser: (() -> Unit)?, docked: Boolean, focused: Boolean, onFocus: () -> Unit, onOpenSettings: () -> Unit,
+    onOpenBrowser: ((sandboxId: String?) -> Unit)?, docked: Boolean, focused: Boolean, onFocus: () -> Unit, onOpenSettings: () -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
     val session by vm.selected.collectAsStateWithLifecycle()
@@ -197,7 +198,7 @@ private fun ChatContents(
                             }
                         },
                         enabled = onOpenBrowser != null,
-                        onClick = { options = false; onOpenBrowser?.invoke() },
+                        onClick = { options = false; onOpenBrowser?.invoke(if (chat != null) chat.sandboxId else vm.lastSandboxId()) },
                     )
                 }
             }

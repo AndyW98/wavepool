@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,7 +50,10 @@ internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var siteRuleError by remember { mutableStateOf<AiSettingsResult.Error?>(null) }
     LaunchedEffect(Unit) { c.sandboxes.ensureDefault() }
+    val settingsVm = aiSettingsViewModel()
+    val browserSupported = remember { c.browserSession.supported() }
 
     SectionLabel("Sandboxes", Modifier.padding(top = 12.dp))
     SettingsCard {
@@ -84,9 +88,12 @@ internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
                     onRename = { renaming = sandbox.id },
                     onActivity = { onOpenActivity(sandbox.id) },
                     onDelete = { deleting = sandbox.id }.takeIf { sandbox.id != Sandboxes.DEFAULT_ID },
+                    browserSupported = browserSupported,
+                    siteRules = { AiSiteRules(settingsVm, sandbox.id, working = false) { siteRuleError = it } },
                 )
             }
         }
+        siteRuleError?.let { Text(it.message, color = Sw.Danger) }
         HorizontalDivider(color = Sw.Hairline)
         TextButton(onClick = { creating = true }) { Text("New sandbox") }
     }
@@ -127,7 +134,7 @@ internal fun deleteSandboxWarning(chats: Int?): String {
         1 -> "the sandbox, its 1 chat and every file in its folder"
         else -> "the sandbox, its $chats chats and every file in its folder"
     }
-    return "This deletes $lost from this device. This can't be undone."
+    return "This deletes $lost from this device, with its browser sign-ins and site exceptions. This can't be undone."
 }
 
 @Composable
@@ -142,6 +149,10 @@ private fun SandboxControls(
     onActivity: () -> Unit,
     /** Null for Default, which can't be deleted. */
     onDelete: (() -> Unit)?,
+    /** Whether this phone's WebView can keep each sandbox's browser apart (#25); without it there is no browser. */
+    browserSupported: Boolean = true,
+    /** This sandbox's site exceptions (#25). */
+    siteRules: @Composable () -> Unit = {},
 ) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SandboxChoice(
@@ -158,9 +169,10 @@ private fun SandboxControls(
         )
         AiToggle(
             "Browser", sandbox.browser,
-            subtitle = "Whether the assistant can open web pages in its own browser.",
+            subtitle = browserSubtitle(browserSupported),
             onChange = onBrowser,
         )
+        siteRules()
         AiToggle(
             ON_DEVICE_ONLY, sandbox.onDeviceOnly,
             subtitle = "Chats here use only the model on this phone, and speech only \"On this device\". " +
@@ -190,6 +202,15 @@ private fun <T> SandboxChoice(
         }
     }
 }
+
+/**
+ * #25: each sandbox's browser has its own sign-ins. Without multi-profile support the browser is refused everywhere,
+ * never run in a profile the sandboxes (or the app's other WebViews) would share.
+ */
+internal fun browserSubtitle(supported: Boolean) =
+    "Whether the assistant can open web pages in its own browser. Sign-ins and site exceptions stay in this sandbox." +
+        if (supported) "" else " This phone's Android System WebView can't keep sandboxes apart, so the browser is " +
+            "unavailable until it is updated."
 
 internal fun switchLabel(value: SandboxSwitch) = when (value) {
     SandboxSwitch.OFF -> "Off"

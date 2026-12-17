@@ -303,7 +303,7 @@ cancellation, or a five-minute wait. It exchanges a received code at `/api/v1/au
 AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
 The browser round trip and each key page URL need checking on a device.
 
-Room has seven `ai_*` tables for connections, chats, messages, approval tiers, site exceptions, sandboxes and sandbox activity. The activity-scoped
+Room has seven `ai_*` tables for connections, chats, messages, approval tiers, site exceptions (per sandbox), sandboxes and sandbox activity. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
@@ -616,12 +616,34 @@ System WebView and Mozilla Readability. The shell presents it in the Browser tab
 visibility before the assistant can drive it. The session is available in the library, player and
 reader, with a docked chat on wide layouts and a collapsible sheet on phones.
 
-`BrowserSession` creates a fresh AndroidX WebKit profile for each session. Ending the session
-destroys its WebView and deletes the profile. The app sweeps leftover assistant profiles on
-startup with AI enabled. Browser support requires `MULTI_PROFILE`.
+**Browser per sandbox (#25).** Each sandbox has its own AndroidX WebKit profile,
+`BrowserSandbox.profileName(id, createdAt)` = `sandbox-<id>-<createdAt>`: the creation time makes a
+sandbox recreated under the same id (Default after "Delete all AI data") start clean even if the old
+profile couldn't be deleted yet. `BrowserSession` runs at most one page, for one `BrowserSandbox`
+(`session.sandbox`). `start(sandbox)` reuses that sandbox's page or ends another sandbox's page first,
+then opens a page in the sandbox's profile; `activeFor(sandboxId)` never returns another sandbox's
+page. `end()` destroys the WebView and keeps the profile. `forget(sandboxId)` (from
+`Sandboxes.delete`, through its `onDeleted` hook) and `forgetAll()` ("Delete all AI data") delete
+profiles; a profile still in use is retried on the next start or end, and
+`AppContainer.sweepBrowserProfiles()` deletes, at start-up with AI on, profiles of sandboxes that no
+longer exist and the per-session `assistant-*` profiles from before #25.
+
+The agent resolves the chat's sandbox for every browser call (`ChatSession` → `Sandboxes.browserSandboxForChat`:
+Default for none, null for a deleted sandbox, which refuses the call) and runs the tool inside a
+`BrowserCall` coroutine-context element. `BrowserActions` refuses a call without one, so a page is
+only ever used for its own sandbox. `AiAgent.currentHost(sandboxId)` reads the host of that sandbox's
+page only.
+
+Browser support requires `MULTI_PROFILE`. Without it the browser is refused everywhere: the default
+profile is shared with the app's other WebViews, and clearing it on every sandbox switch could still
+leave state behind (service workers, HTTP cache) or wipe it under another WebView, so refusing is the
+safer fallback. Each sandbox's **Browser** setting says so.
 
 `AiAgent` checks Browse or Interact against the destination for `browser_open` and the committed
-host for other tools. A parent Never rule overrides subdomain allowances. Main-frame cross-host
+host for other tools. Site rules (`ai_site_rules`, keyed by `sandboxId`, `host`, `capability`) apply
+only in their sandbox; "Always allow on this site" writes one for the chat's sandbox. They have no
+foreign key (Default's row is created lazily), so `SandboxDao.delete` deletes them in the same
+transaction. Capability tiers (`ai_approvals`) stay global. A parent Never rule overrides subdomain allowances. Main-frame cross-host
 navigation is gated during assistant control. Form POSTs require Take over, so the owner can
 submit them directly. Download links use the separately approved `queue_download` action.
 

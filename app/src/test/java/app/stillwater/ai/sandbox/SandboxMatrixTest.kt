@@ -16,6 +16,7 @@ import app.stillwater.ai.agent.assistantActionRegistry
 import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.browser.BrowserCapability
+import app.stillwater.ai.browser.BrowserSandbox
 import app.stillwater.ai.browser.BrowserSession
 import app.stillwater.ai.browser.PageModel
 import app.stillwater.ai.browser.WebProfiles
@@ -122,7 +123,7 @@ class SandboxMatrixTest {
             fixture.library,
             OpenLibraryFileAction { _, _ -> error("Nothing may run in this test") },
             plugins,
-            BrowserActions(session, { AiTier.ALLOW }),
+            BrowserActions(session, { _, _ -> AiTier.ALLOW }),
             AiWorkspace({ _, _ -> error("Nothing may run in this test") }, { error("No network") }),
             SandboxLibraryCopy(fixture.library, fixture.storage, SandboxLocks()),
         )
@@ -228,7 +229,10 @@ class SandboxMatrixTest {
         for (settings in COMBINATIONS) {
             val provider = ForcingProvider(ids)
             val prompts = mutableListOf<Pair<String, String?>>()
-            val events = agent.run(provider, "model", emptyList(), true, { settings }, canSeeImages = true) { approval ->
+            val events = agent.run(
+                provider, "model", emptyList(), true, { settings }, canSeeImages = true,
+                browserSandbox = { BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0)) },
+            ) { approval ->
                 prompts += approval.action.id to approval.sandboxReason
                 Decision.DENY
             }.toList()
@@ -294,7 +298,10 @@ class SandboxMatrixTest {
             for (settings in COMBINATIONS) {
                 offered.clear()
                 val prompts = mutableListOf<Pair<String, String?>>()
-                agent.run(recording, "model", emptyList(), true, { settings }) { approval ->
+                agent.run(
+                    recording, "model", emptyList(), true, { settings },
+                    browserSandbox = { BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0)) },
+                ) { approval ->
                     prompts += approval.action.id to approval.sandboxReason
                     Decision.DENY
                 }.toList()

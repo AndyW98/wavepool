@@ -36,13 +36,20 @@ import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
+/** The AI settings view model, shared by the AI section and the sandboxes' site rules (#25). */
 @Composable
-internal fun AiSection() {
+internal fun aiSettingsViewModel(): AiSettingsViewModel {
     val c = appContainer()
-    val vm: AiSettingsViewModel = viewModel {
+    return viewModel {
         AiSettingsViewModel(c.aiSettings, c.db.ai(), c.aiKeyStore, c.aiClient, c.aiDataWiper, c.aiActions,
             app.stillwater.ai.connect.OpenRouterSignIn(c.http))
     }
+}
+
+@Composable
+internal fun AiSection() {
+    val c = appContainer()
+    val vm = aiSettingsViewModel()
     val enabled by vm.enabled.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var disable by remember { mutableStateOf(false) }
@@ -158,7 +165,10 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
                     scope.launch { status = vm.setTier(capability.id, it) as? AiSettingsResult.Error }
                 }
             }
-            AiSiteRules(vm, working) { status = it }
+            Text(
+                "Site exceptions are kept per sandbox: see Sandboxes below.",
+                style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+            )
             availableActions.forEach { action ->
                 val tier = approvals.find { it.actionId == action.id }?.tier ?: AiApprovals.defaultTier(action)
                 ApprovalTiers(action.description, tier, working) {

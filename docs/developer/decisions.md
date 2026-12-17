@@ -56,9 +56,13 @@ These need explicit sign-off from the owner before they change.
 - **Use Android System WebView for visible browser use.** AndroidX WebKit provides isolated
   profiles through the already installed engine. Bundling GeckoView would add another engine
   and increase APK size. Mozilla Readability extracts article text from the visible page.
-- **Give each browser session a clean profile.** Keep sign-ins and storage separate from the
-  Python sandbox and discard them when the session ends. Offer browser use on WebViews with
-  multi-profile support.
+- **Give each sandbox its own browser profile (#25).** Sign-ins and storage stay separate from
+  other sandboxes and from the Python sandbox. Each session still starts clean, as the owner chose:
+  the profile is deleted when the page ends (whether sign-ins should last within a sandbox is an
+  open question in #28). Site exceptions belong to a sandbox
+  too; the Browse and Interact tiers stay global. Offer browser use only on WebViews with
+  multi-profile support: without it the browser is refused rather than sharing, or repeatedly
+  clearing, the default profile.
 - **Keep web use visible and owner-controlled.** Replace DuckDuckGo HTML scraping with a browser
   the owner can watch and take over. The owner handles robot checks. Downloads use the approved
   queue action.

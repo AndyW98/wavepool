@@ -54,14 +54,16 @@ private fun TierChips(selected: AiTier, working: Boolean, select: (AiTier) -> Un
 }
 
 @Composable
-internal fun AiSiteRules(vm: AiSettingsViewModel, working: Boolean, onError: (AiSettingsResult.Error?) -> Unit) {
-    val rules by vm.siteRules.collectAsStateWithLifecycle(emptyList())
+internal fun AiSiteRules(
+    vm: AiSettingsViewModel, sandboxId: String, working: Boolean, onError: (AiSettingsResult.Error?) -> Unit,
+) {
+    val rules by remember(sandboxId) { vm.siteRules(sandboxId) }.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
 
     Text("Site exceptions", style = MaterialTheme.typography.titleSmall)
     Text(
-        "Rules apply to a site and its subdomains. A parent site's Never rule takes precedence.",
+        "Rules apply to a site and its subdomains, in this sandbox only. A parent site's Never rule takes precedence.",
         style = MaterialTheme.typography.bodySmall,
         color = Sw.TextMuted,
     )
@@ -84,7 +86,7 @@ internal fun AiSiteRules(vm: AiSettingsViewModel, working: Boolean, onError: (Ai
     if (editing) {
         SiteRuleEditor(
             onDismiss = { editing = false },
-            save = { input, capability, tier -> vm.saveSiteRule(input, capability, tier) },
+            save = { input, capability, tier -> vm.saveSiteRule(sandboxId, input, capability, tier) },
         )
     }
 }

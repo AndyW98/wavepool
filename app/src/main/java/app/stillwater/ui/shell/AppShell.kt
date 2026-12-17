@@ -182,13 +182,19 @@ fun StillwaterRoot(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val fileState = rememberSaveableStateHolder()
     val homePage by appContainer().aiSettings.browserHomePage.collectAsStateWithLifecycle()
-    val openBrowser = {
-        browser.startForOwner(homePage)?.let {
-            chatFocused = false
-            browserSelected = true
-            chatCollapsed = showChat && !dockChat
+    val sandboxes = appContainer().sandboxes
+    val lastSandbox = appContainer().aiSettings::lastSandboxId
+    val browserScope = rememberCoroutineScope()
+    // #25: the browser opens in a sandbox's own profile: the open chat's, else the last one picked (else Default).
+    val openBrowser: (sandboxId: String?) -> Unit = { sandboxId ->
+        browserScope.launch {
+            val sandbox = sandboxes.browserSandboxForChat(sandboxId) ?: sandboxes.browserSandboxForChat(null)
+            if (sandbox != null) browser.startForOwner(sandbox, homePage)?.let {
+                chatFocused = false
+                browserSelected = true
+                chatCollapsed = showChat && !dockChat
+            }
         }
-        Unit
     }
     LaunchedEffect(request, browsing) {
         if (browsing && request != handledRequest) {
@@ -241,7 +247,7 @@ fun StillwaterRoot(
                     Column(Modifier.fillMaxSize()) {
                         if (showTabs) CentreTabs(browserSelected && page != null) { selected ->
                             if (!selected) browser.hide()
-                            if (selected && page == null) openBrowser() else browserSelected = selected
+                            if (selected && page == null) openBrowser(lastSandbox()) else browserSelected = selected
                         }
                         val activePage = page
                         if (showBrowser && activePage != null) {

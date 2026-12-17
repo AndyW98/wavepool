@@ -1,7 +1,7 @@
 package app.stillwater.ai.data
 
-import androidx.room.Entity
 import androidx.room.ColumnInfo
+import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -79,6 +79,15 @@ data class AiMessageEntity(
 @Entity(tableName = "ai_approvals")
 data class AiApprovalEntity(@PrimaryKey val actionId: String, val tier: AiTier)
 
-/** A per-site override of a browser capability tier; [host] also covers its subdomains. */
-@Entity(tableName = "ai_site_rules", primaryKeys = ["host", "capability"])
-data class AiSiteRuleEntity(val host: String, val capability: String, val tier: AiTier)
+/**
+ * A per-site override of a browser capability tier in one sandbox (#25); [host] also covers its subdomains.
+ * Rules never apply outside their [sandboxId]; deleting the sandbox deletes them ([app.stillwater.ai.sandbox.Sandboxes.delete]).
+ * Rules from before #25 moved into the Default sandbox (the column default).
+ */
+@Entity(tableName = "ai_site_rules", primaryKeys = ["sandboxId", "host", "capability"])
+data class AiSiteRuleEntity(
+    val host: String,
+    val capability: String,
+    val tier: AiTier,
+    @ColumnInfo(defaultValue = "default") val sandboxId: String = app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID,
+)

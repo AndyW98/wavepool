@@ -5,9 +5,12 @@ import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.actions.toolSpec
 import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserActions
+import app.stillwater.ai.browser.BrowserCall
 import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ai.browser.BrowserHostChanged
 import app.stillwater.ai.browser.BrowserResult
+import app.stillwater.ai.browser.BrowserSandbox
 import app.stillwater.ai.browser.PageModel
 import app.stillwater.ai.browser.StaleElementException
 import app.stillwater.ai.data.AiRole
@@ -55,8 +58,8 @@ class AiAgent(
     private val registry: AiActionRegistry,
     private val approvals: AiApprovals,
     private val maxRounds: Int = 8,
-    /** The host of the page the browser is on, for per-site approvals. */
-    private val currentHost: () -> String? = { null },
+    /** The host of the page the browser is on in a sandbox (null when that sandbox has no page), for per-site approvals. */
+    private val currentHost: (sandboxId: String) -> String? = { null },
     /** Extra filter on the tool list, e.g. hiding screenshots from models that can't see images. */
     private val isOffered: (AiAction) -> Boolean = { true },
 ) {
@@ -81,6 +84,11 @@ class AiAgent(
          * runs and network requests (through the [SandboxCall]).
          */
         activity: suspend (SandboxActivity) -> Unit = {},
+        /**
+         * #25: the chat's sandbox for the browser, read again for every browser call: its page, profile and site
+         * rules. Null (no sandbox, or it was deleted) refuses browser calls.
+         */
+        browserSandbox: suspend () -> BrowserSandbox? = { null },
         decide: suspend (PendingApproval) -> Decision,
     ): Flow<AgentEvent> = flow {
         val messages = history.toMutableList()
@@ -144,7 +152,7 @@ class AiAgent(
                     val output = when {
                         action == null || !toolsEnabled -> BrowserResult(INVALID)
                         !isOffered(action) || (action.imageOutput && !canSeeImages) -> BrowserResult(DENIED)
-                        else -> runBrowser(action, call.argumentsJson, sandbox, decide, activity)
+                        else -> runBrowser(action, call.argumentsJson, sandbox, browserSandbox, decide, activity)
                     }
                     output.image?.let(images::add)
                     PageModel.untrusted(output.text)
@@ -268,11 +276,12 @@ class AiAgent(
         action: BrowserAction,
         arguments: String,
         sandbox: suspend () -> SandboxSettings,
+        browserSandbox: suspend () -> BrowserSandbox?,
         decide: suspend (PendingApproval) -> Decision,
         activity: suspend (SandboxActivity) -> Unit,
     ): BrowserResult {
         val output = try {
-            attemptBrowser(action, arguments, sandbox, decide)
+            attemptBrowser(action, arguments, sandbox, browserSandbox, decide)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -287,23 +296,27 @@ class AiAgent(
         action: BrowserAction,
         arguments: String,
         sandbox: suspend () -> SandboxSettings,
+        browserSandbox: suspend () -> BrowserSandbox?,
         decide: suspend (PendingApproval) -> Decision,
     ): BrowserResult {
         suspend fun sandboxRefusal(): BrowserResult? =
             (verdict(action, sandbox()) as? SandboxVerdict.Denied)?.let { BrowserResult(SandboxPolicy.refusal(it)) }
         if (runCatching { Json.parseToJsonElement(arguments) }.getOrNull() !is JsonObject) return BrowserResult(INVALID)
-        fun hostNow() = approvals.hostOf(action, arguments, currentHost())
         val document = action.elementDocument().takeIf { action.capability == BrowserCapability.INTERACT }
         while (true) {
             currentCoroutineContext().ensureActive()
             val verdict = verdict(action, sandbox())
             if (verdict is SandboxVerdict.Denied) return BrowserResult(SandboxPolicy.refusal(verdict))
             val sandboxAsk = (verdict as? SandboxVerdict.NeedsAsk)?.reason
-            val now = currentHost()
+            // #25: the page, its host and the site rules all belong to the chat's sandbox now.
+            val box = browserSandbox() ?: return BrowserResult(BrowserActions.NO_SANDBOX)
+            fun hostNow() = approvals.hostOf(action, arguments, currentHost(box.id))
+            suspend fun sameSandbox() = browserSandbox()?.profile == box.profile
+            val now = currentHost(box.id)
             val host = approvals.hostOf(action, arguments, now)
                 ?: return BrowserResult(if (action.id == "browser_open") "Only http and https pages can be opened" else PageModel.NO_PAGE)
             if (approvals.capabilityTier(action.capability) == AiTier.NEVER) return BrowserResult(DENIED)
-            val tier = approvals.tierFor(action, arguments, now)
+            val tier = approvals.tierFor(action, arguments, now, box.id)
                 .let { if (sandboxAsk != null && it == AiTier.ALLOW) AiTier.ASK else it }
             if (host != hostNow()) continue
             when (tier) {
@@ -314,25 +327,25 @@ class AiAgent(
                     emit(AgentEvent.NeedsApproval(approval))
                     val decision = decide(approval)
                     if (decision == Decision.DENY) return BrowserResult(DENIED)
-                    if (host != hostNow()) continue
+                    if (host != hostNow() || !sameSandbox()) continue
                     // A listed Never may have been added while the card was open.
-                    if (approvals.tierFor(action, arguments, now) == AiTier.NEVER ||
+                    if (approvals.tierFor(action, arguments, now, box.id) == AiTier.NEVER ||
                         approvals.capabilityTier(action.capability) == AiTier.NEVER
                     ) return BrowserResult("Not allowed on $host")
                     sandboxRefusal()?.let { return it }
-                    if (decision == Decision.ALWAYS_ALLOW && sandboxAsk == null) approvals.allowOnSite(action.capability, host)
+                    if (decision == Decision.ALWAYS_ALLOW && sandboxAsk == null) approvals.allowOnSite(box.id, action.capability, host)
                 }
             }
             currentCoroutineContext().ensureActive()
             if (registry[action.id] == null || !isOffered(action)) return BrowserResult(DENIED)
-            if (host != hostNow()) continue
+            if (host != hostNow() || !sameSandbox()) continue
             emit(AgentEvent.ActionStarted(action.id))
             if (host != hostNow()) continue
             if (document != null && document != action.elementDocument()) {
                 return BrowserResult(checkNotNull(StaleElementException().message))
             }
             val output = try {
-                action.runBrowser(arguments, host)
+                withContext(BrowserCall(box)) { action.runBrowser(arguments, host) }
             } catch (_: BrowserHostChanged) {
                 continue
             } catch (_: IllegalArgumentException) {

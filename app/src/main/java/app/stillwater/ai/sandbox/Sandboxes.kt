@@ -2,6 +2,7 @@ package app.stillwater.ai.sandbox
 
 import android.content.SharedPreferences
 import android.util.Log
+import app.stillwater.ai.browser.BrowserSandbox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +31,11 @@ class Sandboxes(
     private val defaultSettings: () -> SandboxSettings = { SandboxSettings.ALL_OFF },
     private val clock: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    /**
+     * #25: called after a sandbox's row (and its site rules) is deleted, to delete its browser profile. `AppContainer`
+     * passes [app.stillwater.ai.browser.BrowserSession.forget] on the main thread.
+     */
+    private val onDeleted: suspend (SandboxEntity) -> Unit = {},
 ) {
     private val lock = Mutex()
 
@@ -60,6 +66,14 @@ class Sandboxes(
     suspend fun folderForChat(sandboxId: String?): File? =
         if (sandboxId == null || sandboxId == DEFAULT_ID) defaultFolder()
         else dao.get(sandboxId)?.let(::folderOf)
+
+    /**
+     * #25: the sandbox a chat's browser calls run in, like [folderForChat]: Default for null, none for a sandbox
+     * that no longer exists (browser calls are then refused).
+     */
+    suspend fun browserSandboxForChat(sandboxId: String?): BrowserSandbox? =
+        if (sandboxId == null || sandboxId == DEFAULT_ID) ensureDefault().browserSandbox()
+        else dao.get(sandboxId)?.browserSandbox()
 
     /** The Default sandbox, created (with its folder, and the legacy workspace moved in) if missing. */
     suspend fun ensureDefault(): SandboxEntity = lock.withLock {
@@ -116,12 +130,16 @@ class Sandboxes(
     /** #24: whether chats in the sandbox may use only the on-device model. */
     suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean) = dao.setOnDeviceOnly(id, onDeviceOnly, clock())
 
-    /** Deletes a sandbox, its chats (cascade) and its folder. The Default sandbox can't be deleted. */
+    /**
+     * Deletes a sandbox, its chats (cascade), its site rules, its folder and its browser profile (#25). The Default
+     * sandbox can't be deleted.
+     */
     suspend fun delete(id: String) {
         require(id != DEFAULT_ID) { "The Default sandbox can't be deleted" }
         val sandbox = dao.get(id) ?: return
         dao.delete(id)
         withContext(Dispatchers.IO) { folderOf(sandbox).deleteRecursively() }
+        onDeleted(sandbox)
     }
 
     /**
@@ -183,3 +201,6 @@ class Sandboxes(
         private fun validLegacyName(name: String) = legacyName.matches(name)
     }
 }
+
+/** #25: this sandbox for the browser, with its own WebView profile (see [BrowserSandbox.profileName]). */
+fun SandboxEntity.browserSandbox() = BrowserSandbox(id, name, BrowserSandbox.profileName(id, createdAt))
