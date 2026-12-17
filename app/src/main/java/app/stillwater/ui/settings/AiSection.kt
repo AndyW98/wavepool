@@ -99,14 +99,12 @@ internal fun AiSection() {
 @Composable
 private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boolean) -> Unit) {
     val container = appContainer()
-    val sandbox by container.aiSettings.sandboxEnabled.collectAsStateWithLifecycle()
-    val sandboxNetwork by container.aiSettings.sandboxNetworkEnabled.collectAsStateWithLifecycle()
     val plugins by container.assistantPlugins.plugins.collectAsStateWithLifecycle()
     val connections by vm.connections.collectAsStateWithLifecycle(emptyList())
     val instructions by vm.customInstructions.collectAsStateWithLifecycle()
     val approvals by vm.approvals.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
-    val availableActions = remember(sandbox, plugins) { vm.actions }
+    val availableActions = remember(plugins) { vm.actions }
     var editor by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var showApprovals by remember { mutableStateOf(false) }
@@ -172,20 +170,6 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
         status?.let { Text(it.message, color = Sw.Danger) }
     }
     AiSpeechSettings(vm, connections, working)
-    SettingsCard {
-        AiToggle("Python sandbox", sandbox, enabled = !working,
-            subtitle = "Run Python in a separate workspace. Approved actions can read and write its files.") { enabled ->
-            container.aiSettings.setSandboxEnabled(enabled)
-            if (!enabled) scope.launch { container.aiClient.cancelActive() }
-        }
-        if (sandbox) {
-            AiToggle(
-                "Sandbox network access", sandboxNetwork, enabled = !working,
-                subtitle = "Let approved Python runs contact websites and send workspace data over the network.",
-                onChange = container.aiSettings::setSandboxNetworkEnabled,
-            )
-        }
-    }
     if (editor) {
         val connection = connections.find { it.id == editingId }
         if (editingId == null || connection != null) AiConnectionSheet(vm, connection) { editor = false }

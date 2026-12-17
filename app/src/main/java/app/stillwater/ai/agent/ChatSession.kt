@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.util.UUID
 
 data class PendingApproval(
@@ -60,6 +61,8 @@ class ChatSession(
     private val sandboxFor: suspend (String?) -> SandboxSettings,
     private val client: AiClient,
     private val scope: CoroutineScope,
+    /** A chat's sandbox folder by its `sandboxId` (null = Default); see [app.stillwater.ai.sandbox.Sandboxes.folderOf]. */
+    private val folderFor: suspend (String?) -> File? = { null },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -177,7 +180,10 @@ class ChatSession(
                 }
                 if (!retrying) add(AiMessage(AiRole.USER, text, images))
             }
-            agent.run(provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages, ::ask).collect { event ->
+            agent.run(
+                provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
+                sandboxFolder = ::sandboxFolder, decide = ::ask,
+            ).collect { event ->
                 val current = checkNotNull(draft)
                 when (event) {
                     is AgentEvent.Text -> {
@@ -227,6 +233,12 @@ class ChatSession(
     private suspend fun sandbox(): SandboxSettings {
         val chat = dao.getChat(chatId) ?: return SandboxSettings.ALL_OFF
         return sandboxFor(chat.sandboxId)
+    }
+
+    /** Resolved for every tool call, like [sandbox]: the chat may have switched sandbox since the last one. */
+    private suspend fun sandboxFolder(): File? {
+        val chat = dao.getChat(chatId) ?: return null
+        return folderFor(chat.sandboxId)
     }
 
     private suspend fun ask(approval: PendingApproval): Decision {

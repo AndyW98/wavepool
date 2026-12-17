@@ -142,7 +142,9 @@ class Sandboxes(
 
         /**
          * The Default sandbox's settings when it is first created, from the assistant's settings before
-         * sandboxes existed, so that enforcing per-sandbox settings doesn't silently take anything away:
+         * sandboxes existed, so that enforcing per-sandbox settings doesn't silently take anything away. The two
+         * global switches no longer exist; `AppContainer` passes their stored values
+         * (`AiSettings.legacyPythonSandbox`/`legacySandboxNetwork`, false when never set):
          * - code execution is on when the global "Python sandbox" was on (each run still needs its approval);
          * - network is on when "Sandbox network access" was also on;
          * - library access is read and write: searching and opening files and queueing downloads into the

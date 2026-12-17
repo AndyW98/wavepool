@@ -14,7 +14,7 @@ class SandboxHttpTest {
             server.start()
             server.enqueue(MockResponse.Builder().code(201).addHeader("Set-Cookie", "session=test").body("created").build())
             server.enqueue(MockResponse.Builder().body("found").build())
-            val http = SandboxHttp(allowed = { true })
+            val http = SandboxHttp()
             val url = server.url("/endpoint").toString()
 
             val post = http.request(SandboxHttpRequest(url, "POST", mapOf("Content-Type" to "text/plain"), "hello"))
@@ -34,14 +34,11 @@ class SandboxHttpTest {
         }
     }
 
-    @Test fun `revoked permission and non-web addresses never issue a request`() = runBlocking {
+    @Test fun `non-web addresses, bad methods and managed headers never issue a request`() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            var allowed = false
-            val http = SandboxHttp(allowed = { allowed })
+            val http = SandboxHttp()
             val url = server.url("/endpoint").toString()
-            assertEquals("Sandbox network access is off.", http.request(SandboxHttpRequest(url)).error)
-            allowed = true
             assertNotNull(http.request(SandboxHttpRequest("file:///some/path")).error)
             assertNotNull(http.request(SandboxHttpRequest(url, method = "CONNECT")).error)
             assertNotNull(http.request(SandboxHttpRequest(url, headers = mapOf("Host" to "another.test"))).error)
@@ -53,7 +50,7 @@ class SandboxHttpTest {
         MockWebServer().use { server ->
             server.start()
             server.enqueue(MockResponse.Builder().body("x".repeat(256 * 1024 + 1)).build())
-            val response = SandboxHttp(allowed = { true }).request(SandboxHttpRequest(server.url("/").toString()))
+            val response = SandboxHttp().request(SandboxHttpRequest(server.url("/").toString()))
             assertEquals("", response.body)
             assertEquals("The HTTP response exceeded 256 KiB.", response.error)
         }

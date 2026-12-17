@@ -77,6 +77,8 @@ class SettingsPagesTest {
         assertPage("AI assistant", absent = listOf("PLUGINS", "SANDBOXES", "What do you want to use it for?"))
         compose.runOnIdle { container.aiSettings.setEnabled(true) }
         assertPage("AI assistant", "SANDBOXES", "PLUGINS", "What do you want to use it for?")
+        // Each sandbox has its own Run code and Network: the old global switches are gone.
+        assertPage(absent = listOf("Python sandbox", "Sandbox network access", "Sandbox is off"))
     }
 
     @Test fun `a deep link opens that page`() {

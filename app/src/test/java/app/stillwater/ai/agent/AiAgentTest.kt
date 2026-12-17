@@ -15,6 +15,7 @@ import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.sandbox.SandboxCall
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
 import app.stillwater.ai.sandbox.SandboxPolicy
 import app.stillwater.ai.sandbox.SandboxSettings
@@ -22,6 +23,7 @@ import app.stillwater.ai.sandbox.SandboxSwitch
 import app.stillwater.ai.provider.AiToolCall
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -65,6 +67,48 @@ class AiAgentTest {
         assertEquals("Found an item", provider.requests.last().messages.last().text)
         assertTrue(AgentEvent.Text("Answer") in events)
         assertEquals(AgentEvent.Done, events.last())
+    }
+
+    @Test fun `tools run in the chat's sandbox and a network Ask uses the approval card`() = runBlocking<Unit> {
+        val seen = mutableListOf<Pair<java.io.File?, String?>>()
+        val python = object : AiAction {
+            override val id = "run_python"
+            override val description = "Run Python"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = false
+            override suspend fun run(argumentsJson: String): String {
+                val sandbox = checkNotNull(currentCoroutineContext()[SandboxCall])
+                seen += sandbox.folder() to sandbox.networkRefusal("""{"method":"GET","url":"https://example.test/"}""")
+                return "ran"
+            }
+        }
+        db.ai().setApproval(AiApprovalEntity(python.id, AiTier.ALLOW))
+        var folder: java.io.File? = null
+        val calls = listOf(AiToolCall("a", python.id, "{}"), AiToolCall("b", python.id, "{}"))
+        val provider = object : AiProvider {
+            var round = 0
+            override suspend fun listModels() = listOf("model")
+            override fun chat(request: AiRequest) = flowOf(
+                calls.getOrNull(round)?.let { AiEvent.ToolCalls(listOf(it)) } ?: AiEvent.Text("Answer"), AiEvent.Done,
+            ).also { folder = java.io.File(if (round == 0) "work" else "play"); round++ }
+        }
+        val prompts = mutableListOf<PendingApproval>()
+        val settings = SandboxSettings.ALL_ON.copy(network = SandboxSwitch.ASK)
+        AiAgent(AiActionRegistry(listOf(python)), AiApprovals(db.ai())).run(
+            provider, "model", emptyList(), true, { settings }, sandboxFolder = { folder },
+        ) { approval ->
+            prompts += approval
+            if (prompts.size == 1) Decision.ALWAYS_ALLOW else Decision.DENY
+        }.toList()
+        // The folder is resolved for each call: the chat moved to another sandbox between the two rounds.
+        assertEquals(listOf(java.io.File("work"), java.io.File("play")), seen.map { it.first })
+        assertEquals(listOf(null, SandboxCall.NETWORK_DENIED), seen.map { it.second })
+        assertEquals(2, prompts.size)
+        assertTrue(prompts.all { it.action === SandboxCall.NETWORK_REQUEST })
+        assertEquals("this sandbox asks before using the network", prompts.first().sandboxReason)
+        assertEquals("""{"method":"GET","url":"https://example.test/"}""", prompts.first().argumentsJson)
+        // "Always allow" on a sandbox's Ask card is never stored.
+        assertNull(db.ai().getApproval(SandboxCall.NETWORK_REQUEST.id))
     }
 
     @Test fun `ask waits for a decision and denial goes back to the model`() = runBlocking {

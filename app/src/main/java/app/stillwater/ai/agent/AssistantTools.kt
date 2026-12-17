@@ -11,8 +11,9 @@ import app.stillwater.data.local.LocalLibrary
 
 /**
  * Every tool the assistant can be offered, in one place, so tests can check each one against
- * `SandboxPolicy` (a tool the policy doesn't classify is never offered). Workspace tools and plugins that
- * use them are listed only while [pythonEnabled]; each chat's sandbox then decides what is offered.
+ * `SandboxPolicy` (a tool the policy doesn't classify is never offered). Every tool and every enabled plugin
+ * is always listed; each chat's sandbox then decides what is offered (e.g. Run code Off hides the workspace
+ * tools, `run_python` and plugins that use them).
  */
 internal fun assistantActionRegistry(
     library: LocalLibrary,
@@ -20,10 +21,6 @@ internal fun assistantActionRegistry(
     plugins: AssistantPlugins,
     browser: BrowserActions,
     workspace: AiWorkspace,
-    pythonEnabled: () -> Boolean,
 ) = AiActionRegistry(
     listOf(SearchLibraryAction(library), openFiles, QueueDownloadAction(library), plugins.proposalAction) + browser.actions,
-) {
-    val python = pythonEnabled()
-    workspace.actions.takeIf { python }.orEmpty() + plugins.enabledActions(python)
-}
+) { workspace.actions + plugins.enabledActions() }

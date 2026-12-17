@@ -7,8 +7,6 @@ import app.stillwater.ai.speech.SpeechSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -44,28 +42,17 @@ class AiSettings(context: Context) {
         _speech.value = value
     }
 
-    private val _sandboxEnabled = MutableStateFlow(prefs.getBoolean("sandbox", false))
-    val sandboxEnabled: StateFlow<Boolean> = _sandboxEnabled.asStateFlow()
+    /**
+     * The global "Python sandbox" and "Sandbox network access" switches from before sandboxes existed.
+     * They have no UI any more: each sandbox has its own Run code and Network settings. The stored values
+     * are read only to seed the Default sandbox when it is first created (see `Sandboxes.seedDefault`), so an
+     * upgrade keeps what the assistant could do, and "Delete all AI data" forgets them.
+     */
+    internal val legacyPythonSandbox: Boolean get() = prefs.getBoolean(LEGACY_SANDBOX, false)
+    internal val legacySandboxNetwork: Boolean get() = prefs.getBoolean(LEGACY_SANDBOX_NETWORK, false)
 
-    fun setSandboxEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("sandbox", enabled).apply()
-        _sandboxEnabled.value = enabled
-    }
-
-    private val _sandboxNetworkEnabled = MutableStateFlow(prefs.getBoolean("sandbox_network", false))
-    val sandboxNetworkEnabled: StateFlow<Boolean> = _sandboxNetworkEnabled.asStateFlow()
-    internal val sandboxActive get() = enabled.value && sandboxEnabled.value
-    internal val sandboxNetworkAllowed get() = sandboxActive && sandboxNetworkEnabled.value
-
-    fun setSandboxNetworkEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("sandbox_network", enabled).apply()
-        _sandboxNetworkEnabled.value = enabled
-    }
-
-    internal suspend fun awaitSandboxRevocation(online: Boolean) {
-        combine(enabled, sandboxEnabled, sandboxNetworkEnabled) { ai, sandbox, network ->
-            ai && sandbox && (!online || network)
-        }.first { !it }
+    internal fun forgetLegacySandboxSwitches() {
+        prefs.edit().remove(LEGACY_SANDBOX).remove(LEGACY_SANDBOX_NETWORK).apply()
     }
 
     private val disabledCallbacks = CopyOnWriteArrayList<() -> Unit>()
@@ -104,6 +91,8 @@ class AiSettings(context: Context) {
 
     companion object {
         const val DEFAULT_HOME_PAGE = "https://www.google.com/"
+        private const val LEGACY_SANDBOX = "sandbox"
+        private const val LEGACY_SANDBOX_NETWORK = "sandbox_network"
 
         internal fun homePageUrl(input: String): String? {
             val text = input.trim().ifEmpty { return DEFAULT_HOME_PAGE }

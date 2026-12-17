@@ -17,6 +17,7 @@ import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.sandbox.SandboxCall
 import app.stillwater.ai.sandbox.SandboxPolicy
 import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.ai.sandbox.SandboxVerdict
@@ -25,8 +26,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import java.io.File
 
 enum class Decision { ALLOW_ONCE, ALWAYS_ALLOW, DENY }
 
@@ -61,6 +64,11 @@ class AiAgent(
          */
         sandbox: suspend () -> SandboxSettings,
         canSeeImages: Boolean = false,
+        /**
+         * The folder of the chat's sandbox, read again for every tool call (a chat can switch sandbox between
+         * rounds). Tools get it, with [sandbox], through the [SandboxCall] in their coroutine context.
+         */
+        sandboxFolder: suspend () -> File? = { null },
         decide: suspend (PendingApproval) -> Decision,
     ): Flow<AgentEvent> = flow {
         val messages = history.toMutableList()
@@ -122,7 +130,7 @@ class AiAgent(
                     output.image?.let(images::add)
                     PageModel.untrusted(output.text)
                 } else {
-                    runAction(registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, sandbox, decide)
+                    runAction(registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, sandbox, sandboxFolder, decide)
                 }
                 AiMessage(AiRole.TOOL, result, toolCallId = call.id)
             }
@@ -150,6 +158,7 @@ class AiAgent(
         action: AiAction?,
         arguments: String,
         sandbox: suspend () -> SandboxSettings,
+        folder: suspend () -> File?,
         decide: suspend (PendingApproval) -> Decision,
     ): String {
         val objectArgs = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
@@ -183,9 +192,16 @@ class AiAgent(
                 action.steps().joinResults { id, args ->
                     val delegate = registry[id]?.takeUnless { it is AiActionSequence }
                     if (delegate == null && id in SandboxPolicy.REMOVED) SandboxPolicy.REMOVED.getValue(id)
-                    else runAction(delegate, args, sandbox, decide)
+                    else runAction(delegate, args, sandbox, folder, decide)
                 }
-            } else action.run(arguments)
+            } else {
+                // The tool sees the chat's sandbox (its folder, and Python's network check) through the context.
+                // A network "Ask each time" uses the same approval card; it can't become a standing approval.
+                val call = SandboxCall(folder, sandbox) { reason, request ->
+                    decide(PendingApproval(SandboxCall.NETWORK_REQUEST, request, sandboxReason = reason)) != Decision.DENY
+                }
+                withContext(call) { action.run(arguments) }
+            }
         } catch (_: IllegalArgumentException) {
             INVALID
         }

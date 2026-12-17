@@ -30,7 +30,6 @@ import kotlinx.coroutines.launch
 internal fun PluginsSection() {
     val c = appContainer()
     val plugins by c.assistantPlugins.plugins.collectAsStateWithLifecycle()
-    val sandbox by c.aiSettings.sandboxEnabled.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var opened by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf(false) }
@@ -46,9 +45,7 @@ internal fun PluginsSection() {
             Row {
                 Column(Modifier.weight(1f)) {
                     Text(plugin.name, style = MaterialTheme.typography.titleSmall)
-                    Text(if (plugin.enabled) {
-                        if (!sandbox && plugin.permissions.any { "sandbox" in it || it == "run_python" }) "Sandbox is off" else "Enabled"
-                    } else "Disabled", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+                    Text(if (plugin.enabled) "Enabled" else "Disabled", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = { opened = plugin.id; removing = false }) { Text("Review") }
             }
