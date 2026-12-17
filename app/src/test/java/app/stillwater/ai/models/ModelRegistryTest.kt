@@ -7,7 +7,7 @@ import org.junit.Test
 class ModelRegistryTest {
     @Test fun `isolating a part defaults to the public checkpoint converted on the phone`() {
         val spec = ModelRegistry.defaultFor(UseCase.ISOLATE_PART)
-        assertEquals("Isolate your part in recordings", UseCase.ISOLATE_PART.title)
+        assertEquals("Isolate a part in recordings", UseCase.ISOLATE_PART.title)
         assertEquals(ModelPreparation.BS_ROFORMER_CHECKPOINT, spec.preparation)
         val (ckpt, config) = spec.downloads
         assertEquals(

@@ -199,7 +199,7 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** The real separator once "Isolate your part" is set up; otherwise a [app.stillwater.ai.models.ModelNotReadyException]. */
+    /** The real separator once "Isolate a part" is set up; otherwise a [app.stillwater.ai.models.ModelNotReadyException]. */
     fun modelPartSeparator(): app.stillwater.isolation.PartSeparator {
         val file = modelStore.readyFile(app.stillwater.ai.models.UseCase.ISOLATE_PART)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.isolation.SET_UP_ISOLATE_PART)

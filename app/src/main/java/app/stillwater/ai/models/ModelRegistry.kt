@@ -6,7 +6,7 @@ package app.stillwater.ai.models
  * (and the licences screen) but not offered in Settings yet.
  */
 enum class UseCase(val id: String, val title: String, val available: Boolean = true) {
-    ISOLATE_PART("isolate-part", "Isolate your part in recordings"),
+    ISOLATE_PART("isolate-part", "Isolate a part in recordings"),
     SPEAK_TO_ASSISTANT("speak-to-assistant", "Speak to the assistant"),
     TRANSCRIBE_RECORDINGS("transcribe-recordings", "Transcribe recordings"),
     READ_ALOUD("read-aloud", "Read aloud"),
