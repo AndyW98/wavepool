@@ -348,7 +348,26 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v23 site rules move to the Default sandbox and are kept per sandbox`() {
+        helper.createDatabase(DB, 23).apply {
+            execSQL("INSERT INTO ai_site_rules (host, capability, tier) VALUES ('example.com', 'browser.browse', 'NEVER')")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT sandboxId, host, capability, tier FROM ai_site_rules").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("default", c.getString(0))
+                assertEquals("example.com", c.getString(1))
+                assertEquals("browser.browse", c.getString(2))
+                assertEquals("NEVER", c.getString(3))
+            }
+            // The same site can have a different rule in another sandbox.
+            db.execSQL("INSERT INTO ai_site_rules (sandboxId, host, capability, tier) VALUES ('s1', 'example.com', 'browser.browse', 'ALLOW')")
+            db.query("SELECT COUNT(*) FROM ai_site_rules").use { c -> c.moveToFirst(); assertEquals(2, c.getInt(0)) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 23 }
+        const val LATEST = 24 }
 }

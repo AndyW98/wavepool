@@ -94,7 +94,8 @@ internal class AiSettingsViewModel(
     val connections = dao.observeConnections()
     val actions: List<app.stillwater.ai.actions.AiAction> get() = registry.actions.filterNot { it is BrowserAction }
     val approvals = dao.observeApprovals()
-    val siteRules = dao.observeSiteRules()
+    /** #25: site rules belong to one sandbox each. */
+    fun siteRules(sandboxId: String) = dao.observeSiteRules(sandboxId)
 
     fun turnOn() = settings.setEnabled(true)
     fun setInstructions(text: String) = settings.setCustomInstructions(text)
@@ -129,13 +130,13 @@ internal class AiSettingsViewModel(
         dao.setApproval(AiApprovalEntity(actionId, tier))
     }
 
-    suspend fun saveSiteRule(input: String, capability: BrowserCapability, tier: AiTier) = enabledOperation {
+    suspend fun saveSiteRule(sandboxId: String, input: String, capability: BrowserCapability, tier: AiTier) = enabledOperation {
         val host = SiteRules.normalizeHost(input) ?: throw AiProviderException("Enter a valid site address.")
-        dao.setSiteRule(AiSiteRuleEntity(host, capability.id, tier))
+        dao.setSiteRule(AiSiteRuleEntity(host, capability.id, tier, sandboxId))
     }
 
     suspend fun deleteSiteRule(rule: AiSiteRuleEntity) = enabledOperation {
-        dao.deleteSiteRule(rule.host, rule.capability)
+        dao.deleteSiteRule(rule.sandboxId, rule.host, rule.capability)
     }
 
     suspend fun deleteConnection(id: String) = enabledOperation { dao.deleteAndRepairDefault(id) }

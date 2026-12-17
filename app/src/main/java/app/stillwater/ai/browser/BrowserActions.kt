@@ -2,6 +2,7 @@ package app.stillwater.ai.browser
 
 import app.stillwater.ai.data.AiTier
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,7 +13,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal class BrowserActions(
     private val session: BrowserSession,
-    private val browseTier: suspend (String) -> AiTier,
+    /** The Browse tier of a host in a sandbox (its site rules), asked before the page leaves for another host. */
+    private val browseTier: suspend (sandboxId: String, host: String) -> AiTier,
     private val onBrowserUsed: suspend (BrowserPage) -> Boolean = session::reveal,
 ) {
     val actions: List<BrowserAction> = listOf(
@@ -97,8 +99,10 @@ internal class BrowserActions(
         private suspend fun execute(argumentsJson: String, approvedHost: String?): BrowserResult {
             val args = argumentsJson.arguments() ?: throw IllegalArgumentException("The model sent an invalid action")
             if (opens && args.url() == null) return BrowserResult("Only http and https pages can be opened")
+            // #25: a call runs only for its chat's sandbox, and only ever sees that sandbox's page.
+            val sandbox = currentCoroutineContext()[BrowserCall]?.sandbox ?: return BrowserResult(NO_SANDBOX)
             if (session.ownerInControl.value) return BrowserResult(OWNER_DRIVING)
-            val page = session.active.value ?: if (opens) session.start() else null
+            val page = session.activeFor(sandbox.id) ?: if (opens) session.start(sandbox) else null
             if (page == null) return BrowserResult(if (opens) UNSUPPORTED else PageModel.NO_PAGE)
             if (!onBrowserUsed(page)) return BrowserResult("The browser must be visible before the assistant can use it.")
             if (session.ownerInControl.value) return BrowserResult(OWNER_DRIVING)
@@ -109,7 +113,7 @@ internal class BrowserActions(
             if (capability == BrowserCapability.INTERACT) {
                 PageModel.actionTarget(page.state.value?.elements.orEmpty(), args.element())
             }
-            page.navigationGate = browseTier
+            page.navigationGate = { host -> browseTier(sandbox.id, host) }
             return perform(page, args)
         }
     }
@@ -146,6 +150,7 @@ internal class BrowserActions(
     companion object {
         const val OWNER_DRIVING = "The owner is using the browser."
         const val UNSUPPORTED = "Browser use needs a newer Android System WebView"
+        const val NO_SANDBOX = "The browser runs only for a chat in a sandbox."
         private const val ELEMENT = """{"element":{"type":"integer"}}"""
     }
 }

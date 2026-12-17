@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -49,7 +50,17 @@ interface SandboxDao {
     @Query("UPDATE ai_sandboxes SET onDeviceOnly = :onDeviceOnly, updatedAt = :at WHERE id = :id")
     suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean, at: Long)
 
-    /** Deletes the row; its chats go with it (foreign key cascade). */
     @Query("DELETE FROM ai_sandboxes WHERE id = :id")
-    suspend fun delete(id: String)
+    suspend fun deleteRow(id: String)
+
+    /** #25: the sandbox's site rules have no foreign key (Default's row is created lazily), so they go here. */
+    @Query("DELETE FROM ai_site_rules WHERE sandboxId = :id")
+    suspend fun deleteSiteRules(id: String)
+
+    /** Deletes the row and its site rules; its chats go with it (foreign key cascade). */
+    @Transaction
+    suspend fun delete(id: String) {
+        deleteSiteRules(id)
+        deleteRow(id)
+    }
 }

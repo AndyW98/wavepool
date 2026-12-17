@@ -112,7 +112,8 @@ class BrowserUiTest {
         compose.runOnIdle { container.aiSettings.setEnabled(false) }
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(fixture.profiles.isEmpty())
+            assertEquals("the sandbox keeps its browser profile (#25)", 1, fixture.profiles.size)
+            assertTrue(fixture.profiles.single().startsWith("sandbox-default-"))
             assertTrue(fixture.page.destroyed)
             assertFalse(fixture.session.ownerInControl.value)
         }

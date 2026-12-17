@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.stillwater.ai.browser.BrowserSandbox
 import app.stillwater.ai.data.AiChatEntity
+import app.stillwater.ai.data.AiSiteRuleEntity
+import app.stillwater.ai.data.AiTier
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -162,6 +165,30 @@ class SandboxesTest {
         assertEquals(listOf("in-default"), db.ai().observeChats().first().map { it.id })
         assertThrows(IllegalArgumentException::class.java) { runBlocking { sandboxes.delete(Sandboxes.DEFAULT_ID) } }
         assertTrue(File(root, "default").isDirectory)
+    }
+
+    @Test fun `deleting a sandbox deletes its site rules and browser profile, not Default's`() = runBlocking {
+        val deleted = mutableListOf<String>()
+        val sandboxes = Sandboxes(db.sandboxes(), root, legacy, clock = { now }, newId = { "s${++ids}" }, onDeleted = { deleted += it.id })
+        sandboxes.ensureDefault()
+        val work = sandboxes.create("Work")
+        db.ai().setSiteRule(AiSiteRuleEntity("example.com", "browser.browse", AiTier.NEVER, sandboxId = work.id))
+        db.ai().setSiteRule(AiSiteRuleEntity("example.com", "browser.browse", AiTier.ALLOW, sandboxId = Sandboxes.DEFAULT_ID))
+
+        sandboxes.delete(work.id)
+
+        assertEquals(listOf(work.id), deleted)
+        assertEquals(listOf(Sandboxes.DEFAULT_ID), db.ai().allSiteRules().map { it.sandboxId })
+    }
+
+    @Test fun `a chat's browser sandbox is its own, Default for none, and nothing once deleted`() = runBlocking {
+        val work = sandboxes.create("Work")
+        assertEquals(BrowserSandbox(work.id, "Work", "sandbox-${work.id}-${work.createdAt}"), sandboxes.browserSandboxForChat(work.id))
+        val default = sandboxes.ensureDefault()
+        assertEquals(BrowserSandbox.profileName(Sandboxes.DEFAULT_ID, default.createdAt), sandboxes.browserSandboxForChat(null)?.profile)
+        assertEquals(sandboxes.browserSandboxForChat(null), sandboxes.browserSandboxForChat(Sandboxes.DEFAULT_ID))
+        sandboxes.delete(work.id)
+        assertNull(sandboxes.browserSandboxForChat(work.id))
     }
 
     @Test fun `folder names are single safe path segments`() {

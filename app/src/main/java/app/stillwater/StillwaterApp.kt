@@ -39,9 +39,9 @@ open class StillwaterApp : Application() {
         runCatching { app.stillwater.subscriptions.SubscriptionWorker.schedule(this, container.downloadSettings.value.value.wifiOnly) }
         runCatching { app.stillwater.watch.WatchFolderWorker.schedule(this) }
         container.appScope.launch { runCatching { container.watchFolders.scanAll() } }
-        // Browser profiles left by assistant sessions that never ended.
+        // Browser profiles of deleted sandboxes whose deletion failed, and per-session ones from before #25.
         if (container.aiSettings.enabled.value) {
-            container.appScope.launch(Dispatchers.Main) { runCatching { container.browserSession.sweepLeftovers() } }
+            container.appScope.launch { runCatching { container.sweepBrowserProfiles() } }
         }
         // Unpack the yt-dlp runtime early so the first pasted link previews quickly, and keep it current.
         container.ytDlp.warmUp(container.appScope)

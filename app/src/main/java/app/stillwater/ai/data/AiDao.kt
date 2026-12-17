@@ -154,12 +154,15 @@ interface AiDao {
     @Query("SELECT * FROM ai_approvals")
     fun observeApprovals(): Flow<List<AiApprovalEntity>>
 
-    // Site rules
-    @Query("SELECT * FROM ai_site_rules ORDER BY host, capability")
-    suspend fun siteRules(): List<AiSiteRuleEntity>
+    // Site rules, each in one sandbox (#25)
+    @Query("SELECT * FROM ai_site_rules WHERE sandboxId = :sandboxId ORDER BY host, capability")
+    suspend fun siteRules(sandboxId: String): List<AiSiteRuleEntity>
 
-    @Query("SELECT * FROM ai_site_rules ORDER BY host, capability")
-    fun observeSiteRules(): Flow<List<AiSiteRuleEntity>>
+    @Query("SELECT * FROM ai_site_rules WHERE sandboxId = :sandboxId ORDER BY host, capability")
+    fun observeSiteRules(sandboxId: String): Flow<List<AiSiteRuleEntity>>
+
+    @Query("SELECT * FROM ai_site_rules ORDER BY sandboxId, host, capability")
+    suspend fun allSiteRules(): List<AiSiteRuleEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSiteRule(rule: AiSiteRuleEntity)
@@ -170,12 +173,12 @@ interface AiDao {
         insertSiteRule(rule.copy(host = host))
     }
 
-    @Query("DELETE FROM ai_site_rules WHERE host = :host AND capability = :capability")
-    suspend fun deleteSiteRuleRow(host: String, capability: String)
+    @Query("DELETE FROM ai_site_rules WHERE sandboxId = :sandboxId AND host = :host AND capability = :capability")
+    suspend fun deleteSiteRuleRow(sandboxId: String, host: String, capability: String)
 
     /** Deletes by canonical host, matching how [setSiteRule] stores it. */
-    suspend fun deleteSiteRule(host: String, capability: String) {
-        deleteSiteRuleRow(app.stillwater.ai.browser.SiteRules.normalizeHost(host) ?: return, capability)
+    suspend fun deleteSiteRule(sandboxId: String, host: String, capability: String) {
+        deleteSiteRuleRow(sandboxId, app.stillwater.ai.browser.SiteRules.normalizeHost(host) ?: return, capability)
     }
 
     // Wipe

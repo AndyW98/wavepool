@@ -58,7 +58,10 @@ internal class ChatViewModel(
     private var preparation: Job? = null
 
     fun sessionFor(id: String): ChatSession = sessions.getOrPut(id) {
-        ChatSession(id, dao, agent, sandboxFor, client, viewModelScope, sandboxes::folderForChat, activityLog).also { session ->
+        ChatSession(
+            id, dao, agent, sandboxFor, client, viewModelScope, sandboxes::folderForChat, activityLog,
+            sandboxes::browserSandboxForChat,
+        ).also { session ->
             viewModelScope.launch { session.restore() }
         }
     }
@@ -85,6 +88,9 @@ internal class ChatViewModel(
             select(chat.id)
         }
     }
+
+    /** The last sandbox picked in the assistant (null = Default), where the browser opens without a chat (#25). */
+    fun lastSandboxId(): String? = settings.lastSandboxId
 
     /** Creates the Default sandbox if missing, so the switcher always has it to show. */
     suspend fun prepareSandboxes() { sandboxes.ensureDefault() }

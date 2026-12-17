@@ -72,6 +72,11 @@ class ChatSession(
     private val folderFor: suspend (String?) -> File? = { null },
     /** Each sandbox's activity log (#20); null records nothing. */
     private val activityLog: SandboxActivityLog? = null,
+    /**
+     * #25: a chat's sandbox for the browser by its `sandboxId` (null = Default); see
+     * [app.stillwater.ai.sandbox.Sandboxes.browserSandboxForChat]. Null refuses browser calls.
+     */
+    private val browserSandboxFor: suspend (String?) -> app.stillwater.ai.browser.BrowserSandbox? = { null },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -202,7 +207,7 @@ class ChatSession(
             }
             agent.run(
                 provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
-                sandboxFolder = ::sandboxFolder, activity = ::recordActivity, decide = ::ask,
+                sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox, decide = ::ask,
             ).collect { event ->
                 val current = checkNotNull(draft)
                 when (event) {
@@ -281,6 +286,12 @@ class ChatSession(
     private suspend fun sandboxFolder(): File? {
         val chat = dao.getChat(chatId) ?: return null
         return folderFor(chat.sandboxId)
+    }
+
+    /** Resolved for every browser call, like [sandboxFolder]; none once the chat or its sandbox is deleted. */
+    private suspend fun browserSandbox(): app.stillwater.ai.browser.BrowserSandbox? {
+        val chat = dao.getChat(chatId) ?: return null
+        return browserSandboxFor(chat.sandboxId)
     }
 
     /** Logs [activity] in the sandbox the chat is in now (null is Default); nothing once the chat is deleted. */
