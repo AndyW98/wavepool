@@ -1,10 +1,12 @@
 package app.stillwater.ui.note
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
@@ -74,8 +76,10 @@ class NoteScreenTest {
     @Test fun `web pictures wait until asked`() {
         addNote("# Trip\n\n![Map](https://maps.example.com/a.png)")
         compose.setContent { StillwaterTheme(Palettes.default) { NoteScreen(SourceId.ThisDevice, "todo", onBack = {}) } }
+        awaitText("Pictures from maps.example.com aren't loaded.")
         compose.onNodeWithText("Pictures from maps.example.com aren't loaded.").assertIsDisplayed()
-        compose.onNodeWithText("Load web pictures").performClick()
-        compose.onNodeWithText("Load web pictures").assertDoesNotExist()
+        // The semantics action, not an injected touch: a touch sent while the note is still laying out can miss.
+        compose.onNodeWithText("Load web pictures").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Load web pictures").fetchSemanticsNodes().isEmpty() }
     }
 }

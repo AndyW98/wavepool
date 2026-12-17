@@ -1,11 +1,13 @@
 package app.stillwater.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
@@ -47,6 +49,15 @@ class SandboxesSectionTest {
 
     private fun awaitText(text: String) =
         compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    /**
+     * Clicks through the semantics action rather than an injected touch: on slow CI runners a touch could land
+     * while the list or the dialog was still settling, miss the target and leave the test waiting.
+     */
+    private fun tap(text: String) {
+        awaitText(text)
+        compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
+    }
 
     private fun show() = compose.setContent { StillwaterTheme(Palettes.default) { Column { SandboxesSection() } } }
 
@@ -119,16 +130,19 @@ class SandboxesSectionTest {
         }
         show()
         awaitText("Work")
-        compose.onNodeWithText("Work").performClick()
-        compose.onNodeWithText("Delete sandbox").performClick()
+        tap("Work")
+        awaitText("Delete sandbox")
+        tap("Delete sandbox")
         awaitText("Delete Work?")
         awaitText(deleteSandboxWarning(2))
 
-        compose.onNodeWithText("Cancel").performClick()
+        tap("Cancel")
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Delete Work?").fetchSemanticsNodes().isEmpty() }
         assertNotNull(sandbox(work.id))
 
-        compose.onNodeWithText("Delete sandbox").performClick()
-        compose.onNodeWithText("Delete").performClick()
+        tap("Delete sandbox")
+        awaitText("Delete Work?")
+        tap("Delete")
         compose.waitUntil(15_000) { sandbox(work.id) == null }
         assertNull(runBlocking { container.db.ai().getChat("c1") })
     }
