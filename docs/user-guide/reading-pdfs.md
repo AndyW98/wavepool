@@ -1,10 +1,10 @@
 # Reading PDFs
 
 Tap a PDF in the library and it opens in Wave Pool's own reader. It's meant for things like
-sheet music or manuals that you want to keep next to your videos, on this device or on another one.
+manuals, papers and books that you want to keep next to your videos, on this device or on another one.
 
-Use the [sheet-music tools](sheet-music.md) to draw on a PDF, manage versions, print with ink,
-or record a performance.
+You can also [draw on a PDF](draw-on-pdfs.md), keep versions of your ink, print with ink, and
+[record audio](record-audio.md) linked to the PDF.
 
 ## In the reader
 
@@ -39,7 +39,7 @@ choice on this device.
   turn replaces the half you have finished: the first turn puts the top of the next page above the bottom of
   the current one, so you can read on while you finish the bottom; the next turn brings in the bottom of the
   next page. Drag the divider between the halves to move it. Each page keeps its own divider position for
-  that score, the way forScore does.
+  that document.
 - **Two pages** (landscape, or a tablet or foldable that is wider than it is tall). Pages 1 and 2 show
   together, then 3 and 4, and so on; an odd last page is shown on its own. In portrait this falls back to
   scrolling. For one page at a time, choose **Scroll**.

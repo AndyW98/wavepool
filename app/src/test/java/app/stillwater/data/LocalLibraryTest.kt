@@ -224,8 +224,8 @@ class LocalLibraryTest {
 
         assertEquals(
             listOf(
-                app.stillwater.versions.ScoreRecordingEntry(recording, "Rec", null),
-                app.stillwater.versions.ScoreRecordingEntry(part, "Rec \u2014 oboe", recording),
+                app.stillwater.versions.RecordingEntry(recording, "Rec", null),
+                app.stillwater.versions.RecordingEntry(part, "Rec \u2014 oboe", recording),
             ),
             entries,
         )
@@ -243,8 +243,8 @@ class LocalLibraryTest {
         assertEquals(StorageMode.MANAGED, row.storageMode)
         assertEquals(
             listOf(
-                app.stillwater.versions.ScoreRecordingEntry(recording, "Rec", null),
-                app.stillwater.versions.ScoreRecordingEntry(note, "Rec \u2014 transcript", recording),
+                app.stillwater.versions.RecordingEntry(recording, "Rec", null),
+                app.stillwater.versions.RecordingEntry(note, "Rec \u2014 transcript", recording),
             ),
             db.versions().observeRecordings(score).first(),
         )

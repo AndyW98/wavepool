@@ -217,7 +217,7 @@ private fun Reader(
             },
             renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
             onBackgroundSaveFailed = {
-                Toast.makeText(context, "Couldn't save your drawing. Reopen the score to retry.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Couldn't save your drawing. Reopen the document to retry.", Toast.LENGTH_LONG).show()
             },
         )
     }
@@ -227,9 +227,9 @@ private fun Reader(
         onDispose { if (activity?.isChangingConfigurations != true) vm.close() }
     }
     val ink = remember { AndroidInkCanvas() }
-    val recordingError by container.scoreRecorder.message.collectAsStateWithLifecycle()
-    val scoreFlow = remember(fileId, local) { if (local) container.localLibrary.video(fileId) else flowOf(null) }
-    val score by scoreFlow.collectAsStateWithLifecycle(initialValue = null)
+    val recordingError by container.takeRecorder.message.collectAsStateWithLifecycle()
+    val documentFlow = remember(fileId, local) { if (local) container.localLibrary.video(fileId) else flowOf(null) }
+    val document by documentFlow.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
     val recordings = remember(fileId) { container.versionDao.observeRecordings(fileId) }
     val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
@@ -242,7 +242,7 @@ private fun Reader(
             pageCount = { vm.pageCount }, pageText = vm::pageText,
         )
     }
-    val readAloudOffered = app.stillwater.core.model.ContentRole.isReadable(score?.role) &&
+    val readAloudOffered = app.stillwater.core.model.ContentRole.isReadable(document?.role) &&
         pdfReadAloudOffered(aiOn, voiceState is app.stillwater.ai.models.ModelState.Ready)
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
@@ -251,15 +251,15 @@ private fun Reader(
         layoutKey = "$source:$fileId",
         handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
-        recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
-        record = { if (local) StopRecordingAction(container.scoreRecorder, fileId) },
+        recordingMessage = recordingError?.text?.takeIf { local && recordingError?.fileId == fileId },
+        record = { if (local) StopRecordingAction(container.takeRecorder, fileId) },
         recordOptions = if (local) {
-            { dismiss -> RecordOptionsDialog(container, fileId, score, dismiss) }
+            { dismiss -> RecordOptionsDialog(container, fileId, document, dismiss) }
         } else null,
-        recordingIndicator = { if (local) ScoreRecordingIndicator(container.scoreRecorder, fileId) },
+        recordingIndicator = { if (local) RecordingIndicator(container.takeRecorder, fileId) },
         recordings = if (local && onOpenRecording != null) {
             { dismiss ->
-                ScoreRecordingsDialog(recordings, onDismiss = dismiss, onOpen = { id ->
+                RecordingsDialog(recordings, onDismiss = dismiss, onOpen = { id ->
                     scope.launch {
                         val card = container.sources.source(SourceId.ThisDevice)?.file(id)?.first()?.card
                         if (card != null) vm.requestLeave { onOpenRecording(card) }
@@ -294,7 +294,7 @@ internal fun <S> ReaderContent(
     /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the Kokoro voice. */
     readAloud: PdfReadAloud? = null,
     readAloudVoice: String = "",
-    /** Identifies this score for its remembered half-page dividers. */
+    /** Identifies this document for its remembered half-page dividers. */
     layoutKey: String = "",
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -375,14 +375,14 @@ internal fun <S> ReaderContent(
                     }
                     if (recordOptions != null) {
                         DropdownMenuItem(
-                            text = { Text("Record this score\u2026") },
+                            text = { Text("Record audio\u2026") },
                             enabled = ready != null,
                             onClick = { options = false; showRecordOptions = true },
                         )
                     }
                     if (recordings != null) {
                         DropdownMenuItem(
-                            text = { Text("Recordings of this score") },
+                            text = { Text("Recordings of this document") },
                             onClick = { options = false; showRecordings = true },
                         )
                     }

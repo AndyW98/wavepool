@@ -132,7 +132,7 @@ class LocalLibrary(
      * Adds an isolated [encoded] part of [recordingId]: a copy in the recording's folder, titled
      * "recording title — label", linked `part_of` the recording. Returns the new file id.
      *
-     * Takes ownership of [encoded]: it is moved into the recording staging area (the same one the score
+     * Takes ownership of [encoded]: it is moved into the recording staging area (the same one the take
      * recorder uses) because the copy into the library happens later, in the ingest job; the pipeline deletes
      * the staged file once the managed copy exists. The caller may therefore delete its own work folder.
      */

@@ -30,7 +30,7 @@ sealed interface PageView {
  * - SCROLL: step n is page n.
  * - HALF_PAGE: step 2n shows page n whole (top half over bottom half). Turning replaces the half you've
  *   finished: step 2n+1 shows the top of page n+1 over the bottom of page n. The next turn replaces the
- *   bottom half, giving step 2n+2. So a score of N pages takes 2N-1 steps.
+ *   bottom half, giving step 2n+2. So a document of N pages takes 2N-1 steps.
  * - TWO_UP: step n shows pages 2n and 2n+1 (pages 1-2, then 3-4, ...). An odd last page is shown alone.
  *
  * Steps never go before the first or past the last.
@@ -130,7 +130,7 @@ fun effectiveMode(chosen: ReadingMode, widthPx: Int, heightPx: Int): ReadingMode
 
 /**
  * The reading layout, remembered on this device (small preferences, no database): the chosen mode for all
- * scores, and each score's half-page dividers under [fileKey].
+ * documents, and each document's half-page dividers under [fileKey].
  */
 class ReaderLayoutPrefs(context: Context, fileKey: String) {
     private val prefs = context.getSharedPreferences("reader_layout", Context.MODE_PRIVATE)

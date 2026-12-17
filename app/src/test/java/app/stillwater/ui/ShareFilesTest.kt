@@ -151,7 +151,7 @@ class ShareFilesTest {
         assertTrue(chooser.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
     }
 
-    @Test fun `a score with recordings asks before sharing and never includes audio silently`() {
+    @Test fun `a file with recordings asks before sharing and never includes audio silently`() {
         insert("s1", "pdf", "application/pdf", FileKind.PDF)
         insert("r1", "m4a", "audio/mp4", FileKind.VIDEO)
         insert("r2", "m4a", "audio/mp4", FileKind.VIDEO)
@@ -162,8 +162,8 @@ class ShareFilesTest {
         val prompt = await { vm.sharePrompt.first { it != null } }!!
         assertEquals(listOf("s1"), prompt.fileIds)
         assertEquals(2, prompt.recordingCount)
-        assertEquals("Score and its 2 recordings", prompt.withRecordingsLabel)
-        assertEquals("Share the score only", prompt.scoreOnlyLabel)
+        assertEquals("File and its 2 recordings", prompt.withRecordingsLabel)
+        assertEquals("Share the file only", prompt.fileOnlyLabel)
 
         vm.answerSharePrompt(includeRecordings = false)
         assertNull(vm.sharePrompt.value)

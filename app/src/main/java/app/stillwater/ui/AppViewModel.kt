@@ -80,13 +80,13 @@ sealed interface UiEvent {
 }
 
 /**
- * Asked before sharing scores that have recordings: audio is never included silently (owner-confirmed).
+ * Asked before sharing files that have recordings: audio is never included silently (owner-confirmed).
  * [fileIds] are the files the person selected; [recordingIds] their linked recordings.
  */
 data class SharePrompt(val fileIds: List<String>, val recordingIds: List<String>) {
     val recordingCount get() = recordingIds.size
-    val scoreOnlyLabel get() = if (fileIds.size == 1) "Share the score only" else "Share the scores only"
-    val withRecordingsLabel get() = (if (fileIds.size == 1) "Score and its " else "Scores and their ") +
+    val fileOnlyLabel get() = if (fileIds.size == 1) "Share the file only" else "Share the files only"
+    val withRecordingsLabel get() = (if (fileIds.size == 1) "File and its " else "Files and their ") +
         (if (recordingCount == 1) "recording" else "$recordingCount recordings")
 }
 
@@ -302,12 +302,12 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private val _sharePrompt = MutableStateFlow<SharePrompt?>(null)
-    /** Set when a selected score has recordings: the person chooses whether they go too. Null when not asking. */
+    /** Set when a selected file has recordings: the person chooses whether they go too. Null when not asking. */
     val sharePrompt: StateFlow<SharePrompt?> = _sharePrompt.asStateFlow()
 
     /**
      * "Share…" for the selected files on this device. A peer's files must be downloaded first (nothing is relayed).
-     * Scores with recordings ask first ([sharePrompt]); otherwise Android's chooser opens straight away.
+     * Files with recordings ask first ([sharePrompt]); otherwise Android's chooser opens straight away.
      */
     fun shareSelected() {
         val ids = _selection.value.toList().takeIf { it.isNotEmpty() } ?: return
@@ -315,14 +315,14 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         launchReporting {
             if (source == null || source.readOnly) return@launchReporting "Download these files to this device before sharing them"
             clearSelection()
-            // Recordings linked to a selected score that aren't already in the selection.
+            // Recordings linked to a selected file that aren't already in the selection.
             val recordings = ids.flatMap { c.versionDao.linkedFrom(it, "recording_of") }.distinct()
                 .filter { it !in ids && c.localLibrary.get(it)?.status == IngestStatus.READY }
             if (recordings.isEmpty()) share(ids) else { _sharePrompt.value = SharePrompt(ids, recordings); null }
         }
     }
 
-    /** Answers the recordings question: true shares the score and its recordings, false the score only, null cancels. */
+    /** Answers the recordings question: true shares the files and their recordings, false the files only, null cancels. */
     fun answerSharePrompt(includeRecordings: Boolean?) {
         val prompt = _sharePrompt.value ?: return
         _sharePrompt.value = null

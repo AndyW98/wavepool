@@ -63,7 +63,7 @@ app/src/main/java/app/stillwater/
   audio               shared Android codec port, PCM utilities and streaming resampling
   versions            Local and peer version metadata, content hashes and PDF ink layers
   recording           Reader microphone sessions and the MediaRecorder port
-  isolation           "Isolate your part": CheckpointConverter, StemEngine (JNI), PartIsolator + PartIsolationWorker
+  isolation           "Isolate a part": CheckpointConverter, StemEngine (JNI), PartIsolator + PartIsolationWorker
   playback downloads subscriptions watch backup lock
   ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), note (Markdown), settings,
                       downloads, storage, isolation, transcription

@@ -15,7 +15,7 @@ enum class InputKind(val label: String) {
     BUILT_IN("Phone microphone"), USB("USB"), WIRED("Wired headset");
 
     companion object {
-        /** The [AudioDeviceInfo] types that are worth recording music on; Bluetooth is left out (it is narrowband). */
+        /** The [AudioDeviceInfo] types that are worth recording on; Bluetooth is left out (it is narrowband). */
         fun of(type: Int): InputKind? = when (type) {
             AudioDeviceInfo.TYPE_BUILTIN_MIC -> BUILT_IN
             AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> USB

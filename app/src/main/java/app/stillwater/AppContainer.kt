@@ -199,7 +199,7 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** The real separator once "Isolate your part" is set up; otherwise a [app.stillwater.ai.models.ModelNotReadyException]. */
+    /** The real separator once "Isolate a part" is set up; otherwise a [app.stillwater.ai.models.ModelNotReadyException]. */
     fun modelPartSeparator(): app.stillwater.isolation.PartSeparator {
         val file = modelStore.readyFile(app.stillwater.ai.models.UseCase.ISOLATE_PART)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.isolation.SET_UP_ISOLATE_PART)
@@ -255,7 +255,7 @@ class AppContainer(context: Context) {
     val recordingPrefs = app.stillwater.recording.RecordingPrefs(appContext)
     val inputDevices: app.stillwater.recording.InputDevices = app.stillwater.recording.AndroidInputDevices(appContext)
 
-    val scoreRecorder = app.stillwater.recording.ScoreRecorder(
+    val takeRecorder = app.stillwater.recording.TakeRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
         takeStore, app.stillwater.recording.AndroidAudioFinalizer(),
         soundCheck = soundCheck,
@@ -265,7 +265,7 @@ class AppContainer(context: Context) {
     )
 
     /** True while the microphone records; part isolation steps aside meanwhile. Overridable for tests. */
-    var recordingInProgress: () -> kotlinx.coroutines.flow.Flow<Boolean> = { scoreRecorder.state.map { it != null } }
+    var recordingInProgress: () -> kotlinx.coroutines.flow.Flow<Boolean> = { takeRecorder.state.map { it != null } }
 
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =

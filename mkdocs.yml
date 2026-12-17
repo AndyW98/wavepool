@@ -50,14 +50,15 @@ nav:
       - Organizing your library: user-guide/organizing.md
       - Watching videos: user-guide/watching.md
       - Reading PDFs: user-guide/reading-pdfs.md
-      - Sheet music: user-guide/sheet-music.md
+      - Draw on PDFs: user-guide/draw-on-pdfs.md
+      - Record audio: user-guide/record-audio.md
       - Markdown notes: user-guide/notes.md
       - Downloads & subscriptions: user-guide/downloads.md
       - Your other devices: user-guide/devices.md
       - Backup & storage: user-guide/backup-and-storage.md
       - Settings: user-guide/settings.md
       - AI assistant: user-guide/ai-assistant.md
-      - Isolate your part: user-guide/isolate-your-part.md
+      - Isolate a part: user-guide/isolate-your-part.md
       - Transcribe recordings: user-guide/transcribe-recordings.md
       - Troubleshooting & FAQ: user-guide/troubleshooting.md
   - Developer guide:

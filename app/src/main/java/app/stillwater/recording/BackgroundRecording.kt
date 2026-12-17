@@ -27,13 +27,13 @@ object RecordingNotification {
 }
 
 /**
- * The state machine behind the microphone foreground service. The service stays up while the recorder is [ScoreRecorder.busy]
+ * The state machine behind the microphone foreground service. The service stays up while the recorder is [TakeRecorder.busy]
  * (recording, or still adding the take to the library) and calls [onDone] once it is not. Stopping from the notification and
- * stopping in the app take the same path through [ScoreRecorder.stop]. The take itself lives in the process-wide recorder,
+ * stopping in the app take the same path through [TakeRecorder.stop]. The take itself lives in the process-wide recorder,
  * so the reader only observes it, and a killed service leaves the crash-recovery marker for the next launch.
  */
 class BackgroundRecordingSession(
-    private val recorder: ScoreRecorder,
+    private val recorder: TakeRecorder,
     private val scope: CoroutineScope,
     private val fallbackTitle: String,
     private val onContent: (NotificationContent) -> Unit,
@@ -59,6 +59,6 @@ class BackgroundRecordingSession(
 
     /** Ends the take, like the app's own Stop; the service goes once it is saved. */
     fun stop() {
-        recorder.state.value?.let { recorder.stop(it.scoreId) }
+        recorder.state.value?.let { recorder.stop(it.fileId) }
     }
 }

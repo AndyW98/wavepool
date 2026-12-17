@@ -21,7 +21,7 @@ app.stillwater
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
 ├── ai/models         on-device model manager: use cases, registry, store, set-up worker, job rules
 ├── ai/speech         speech in the chat, Whisper transcription and Kokoro read aloud
-├── isolation         "Isolate your part": stem engine, checkpoint converter, worker
+├── isolation         "Isolate a part": stem engine, checkpoint converter, worker
 └── ui                Compose: theme, adaptive shell, grid, add sheet, player, PDF reader, settings
 ```
 
@@ -61,7 +61,7 @@ Reader layouts (#31): `PageSequencer` is the pure turn logic for `ReadingMode` S
 are page pairs). `PagedPages` lays the same `Page` composables out per step: a half is a crop (`layout`
 modifier) of the full page, so the ink canvas keeps full-page coordinates and strokes map as in the scrolling
 layout; `FitLayout` scales the layer down to fit the screen. Turns come from `pageTurnKeys(swapped, onTurn)`
-(the pedal path, shared with scrolling) and taps. The chosen mode (global) and each score's `HalfDividers`
+(the pedal path, shared with scrolling) and taps. The chosen mode (global) and each document's `HalfDividers`
 (per page, `ReaderLayoutPrefs`, SharedPreferences `reader_layout`) are device preferences, not database
 state. Two-up only applies when the screen is wider than tall (`effectiveMode`).
 
@@ -299,7 +299,7 @@ results to the model, and limits each user turn to eight tool rounds. The first 
 the local library index. Chat context uses source metadata, with an optional JPEG from the
 reader's open `PdfPages` document. The stored image attachment is represented by its page number.
 
-## Isolate your part (on-device separation)
+## Isolate a part (on-device separation)
 
 `isolation/` turns a recording into a new recording of one instrument, entirely on the phone. It is
 gated by the AI master switch only; turning AI off cancels its jobs and model set-ups.
@@ -332,7 +332,7 @@ gated by the AI master switch only; turning AI off cancels its jobs and model se
   a determinate notification and hands the result to `LocalLibrary.addPart`, which ingests it through the
   normal pipeline with a `part_of` link to the recording (an `added` marker in the work folder stops a
   rerun after a kill from adding it twice). Failures are logged and returned as the work's `error` output.
-  Without a ready model the worker fails with "Set up Isolate your part first".
+  Without a ready model the worker fails with "Set up Isolate a part first".
 - **UI.** `ui/isolation/IsolatePartSheet` (entry in the player for this device's ready files,
   suggestions from recent use (`InstrumentHistory`) and `MvsepStems.suggestions`, a **Set up** button
   while the model is missing) and `IsolatePartProgress` (the line under the player, with Cancel or Dismiss).
@@ -453,27 +453,29 @@ shown. The note screen reads the original into memory (at most 1 MB), including 
 viewing never stores a copy. Web pictures go through Coil only when the owner allows them.
 
 The print adapter flattens the selected branch through `PrintedPdfDocument`. It renders one
-bitmap per page and recycles it before requesting the next. `ScoreRecorder` uses the Android
+bitmap per page and recycles it before requesting the next. `TakeRecorder` uses the Android
 microphone through a `Recorder` port (see [Recording](#recording)).
 
 ### Recording
 
-`recording/` holds one microphone session per install, started from **Reader options → Record this
-score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
-`ScoreRecordingIndicator`). Nothing in it touches the database schema.
+`recording/` holds one microphone session per install, started from **Reader options → Record
+audio…** (`ui/reader/RecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
+`RecordingIndicator`, `RecordingsDialog`). `TakeRecorder.start` takes any `LocalFile`, and the take is
+linked `recording_of` that file; the reader is the only entry point today (local PDFs). Nothing in it touches
+the database schema.
 
 - **Profiles and sources (#26).** `RecordingQuality` (`STANDARD`, `HIGH`, remembered by
   `RecordingPrefs`) maps through `RecordingProfiles.candidates` to AAC profiles (sample rate,
   channels, bitrate), filtered by what the chosen `InputDevice` reports. `RecordingProfiles.attempts`
   orders the configurations to try: each profile on `AudioSource.UNPROCESSED` first when
   `PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED` is `"true"`, then `MIC`, then the same on the default
-  input. `ScoreRecorder.startTake` tries them until `Recorder.start(out, config)` succeeds and
-  tells the player when it fell back.
+  input. `TakeRecorder.startTake` tries them until `Recorder.start(out, config)` succeeds and
+  tells the person recording when it fell back.
 - **Inputs.** `InputDevices` (`AndroidInputDevices`: `AudioManager.getDevices(GET_DEVICES_INPUTS)` plus an
   `AudioDeviceCallback` flow) lists built-in, USB and wired inputs. A device is remembered by `key`
   (type, name, address), not by its id, which changes on every plug-in. `setPreferredDevice` is used on
   API 28+ only; below that the list is hidden. While a take runs on a chosen device, `InputSelection.change`
-  detects its removal and the player is told; the platform reroutes the recording.
+  detects its removal and the person recording is told; the platform reroutes the recording.
 - **Level meter (#27).** `LevelMath` (peak, RMS, dB position, clip threshold -0.1 dBFS) and `MeterState`
   (current, average, peak hold, latched clip flag, advice) are pure. During a take the meter polls
   `Recorder.peak()` (`MediaRecorder.getMaxAmplitude`: peak only, so the "average" is a smoothed peak). The
@@ -482,21 +484,22 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   control: Android has no API for it, and USB interfaces have their own knob.
 - **Crash safety (#30).** The recorder writes **ADTS** (`OutputFormat.AAC_ADTS`) to
   `noBackupFilesDir/recordings-in-progress/<id>.aac`. `TakeStore.begin` writes `<id>.take` (a `Properties`
-  marker: score id and title, folder, start time) first. `Adts` scans the stream and trims a torn last
+  marker: `fileId` and `fileTitle` of the linked file, folder, start time; markers with the older
+  `scoreId`/`scoreTitle` keys are still read) first. `Adts` scans the stream and trims a torn last
   frame. On stop, `TakeIngest` wraps the stream into an M4A with `AacRemuxer` (`MediaExtractor` +
   `MediaMuxer`, no re-encode) in the normal recording staging area, ingests it with the `recording_of`
   link, and only then removes the take's files. `RecordingRecovery` runs from
   `StillwaterApp.startBackgroundWork`: every marker (and any `.aac` without one) goes through the same
   `TakeIngest`. A missing or corrupt marker can still yield an unlinked recording. Read or
   staging failures preserve the source audio for another launch. A stable library ID derived from
-  the take ID makes admission and its score link idempotent. Existing queued files retain their
+  the take ID makes admission and its file link idempotent. Existing queued files retain their
   staging input for the normal startup ingest recovery.
 - **Background recording (Stillwater #25).** `RecordingPrefs.keepRunning` (Settings › Library & playback › Recording, default off) decides.
   When on, the Record action (foreground, from the dialog) calls `RecordingService.start`, a foreground service of type
-  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `ScoreRecorder.start(..., background = true)`. The recorder stays the
+  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `TakeRecorder.start(..., background = true)`. The recorder stays the
   process-wide owner of the take (so the reader only observes it and leaving the reader doesn't stop it); the service keeps
-  the process alive and renders `BackgroundRecordingSession` (pure state machine over `ScoreRecorder.state`/`busy`):
-  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `ScoreRecorder.stop`, and the
+  the process alive and renders `BackgroundRecordingSession` (pure state machine over `TakeRecorder.state`/`busy`):
+  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `TakeRecorder.stop`, and the
   service ends only when `busy` is false, i.e. after ingest, so crash-recovery markers are removed by `TakeIngest` as before.
   `StopRecordingAction` stops on `ON_STOP`/dispose only for non-`background` takes. If notifications are off or the start is
   refused, the take is foreground-only. The service is `START_NOT_STICKY`: if it is killed, `RecordingRecovery` picks the take
@@ -506,7 +509,7 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   space as three copies of a 90-minute take and warns below 20% battery
   while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
 - **Tests.** `LevelsTest`, `SoundCheckTest`, `RecordingProfilesTest`, `AdtsAndPreflightTest`,
-  `RecordingRecoveryTest` and `ScoreRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
+  `RecordingRecoveryTest` and `TakeRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
   `AudioFinalizer`. Real levels, USB microphones, `MediaExtractor`/`MediaMuxer` on ADTS and process death
   need a device.
 
