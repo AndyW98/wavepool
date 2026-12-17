@@ -59,22 +59,30 @@ class LocalModelProviderTest {
             AiToolSpec("browser_open", "Open a page.", """{"type":"object","properties":{"url":{"type":"string"}}}"""),
             AiToolSpec("plugin_tidy", "A plugin.", """{"type":"object","properties":{}}"""),
         )
+        val requests = mutableListOf<AiRequest>()
         val model = holder(engines, {
             FakeEngine { request, emit ->
                 // Small enough for the budget: the full schemas go through unchanged.
                 assertEquals(tools, request.tools)
+                requests += request
                 emit(AiEvent.InputUsage(12))
-                emit(AiEvent.Text("Found it."))
-                emit(AiEvent.ToolCalls(listOf(AiToolCall("1", "write_sandbox_file", "{}"), AiToolCall("2", "web_search", "{}"))))
-                emit(AiEvent.ToolCalls(listOf(AiToolCall("3", "web_search", "{}"))))
+                if (requests.size == 1) {
+                    emit(AiEvent.Text("Found it."))
+                    emit(AiEvent.ToolCalls(listOf(AiToolCall("1", "write_sandbox_file", "{}"), AiToolCall("2", "web_search", "{}"))))
+                } else {
+                    emit(AiEvent.ToolCalls(listOf(AiToolCall("3", "write_sandbox_file", "{\"path\":\"a.txt\"}"))))
+                }
             }
         })
         val provider = LocalModelProvider({ "Local" }, { file }, model)
         val events = provider.chat(AiRequest("local", emptyList(), tools)).toList()
+        // A call to a tool the request didn't offer is never passed on: the model is told and tries again (#22).
         assertEquals(listOf(
-            AiEvent.InputUsage(12), AiEvent.Text("Found it."),
-            AiEvent.ToolCalls(listOf(AiToolCall("1", "write_sandbox_file", "{}"))), AiEvent.Done,
+            AiEvent.InputUsage(12), AiEvent.Text("Found it."), AiEvent.InputUsage(12),
+            AiEvent.ToolCalls(listOf(AiToolCall("3", "write_sandbox_file", "{\"path\":\"a.txt\"}"))), AiEvent.Done,
         ), events)
+        assertEquals(2, requests.size)
+        assertTrue(requests[1].messages.last().text.contains("there is no tool named \"web_search\""))
         // No fixed list any more: the sandbox (in AiAgent) decides.
         for (tool in tools) assertTrue(provider.allowsTool(tool.name))
     }
