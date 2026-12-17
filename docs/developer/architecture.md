@@ -335,6 +335,23 @@ It is not a view onto the library: library access is one of its settings
   so there is one code path. The first call also moves the pre-sandbox workspace (a JSON map in the
   `assistant_workspace` preferences) into Default's folder as real files, never overwriting a file
   that exists, and then removes the preference. Default can't be deleted.
+- **File manager** (#17) `ui/sandbox/`: while AI is on, the library sidebar (`FolderList` in
+  `ui/shell/AppShell.kt`) has a **Sandboxes** section, and without the sidebar `FolderChips` ends with one chip
+  per sandbox. `AppViewModel.sandboxes` is `Sandboxes.observe()` (after `ensureDefault`) while
+  `aiSettings.enabled`, else empty, and turning AI off drops `Screen.Sandbox`/`Screen.SandboxFile` from the back
+  stack. `Screen.Sandbox(sandboxId, path)` is one folder (one stack entry per folder, so Back goes up);
+  `SandboxBrowserViewModel` lists it with `SandboxFiles.children(path)` (one level, folders first, hidden names,
+  links and invalid names left out, like `walk`) plus `usage()`, as a snapshot reloaded on resume, on
+  **Refresh** and after a delete. Delete asks first (`pendingDelete`), then runs `SandboxFiles.delete(path,
+  recursive = true)` inside `SandboxLocks.withLock`, so it waits for a running tool call or Python run; the
+  confirm button is a `ProgressButton` while it waits. Text files (by extension or a `text/` type) open in
+  `Screen.SandboxFile` (`SandboxTextScreen`: strict UTF-8, first 512 KiB, NUL or invalid bytes → "Open with");
+  everything else goes to `openExternally` as a FileProvider URI (`file_paths.xml` has
+  `<files-path name="sandboxes" path="sandboxes/">`, read grants only), and **Share…** uses `ShareFiles`. The
+  in-app reader, player, note and image viewers take library rows (`SourceId` + file id), so sandbox PDFs,
+  videos, notes and images use **Open with** for now. Sandbox files are never inserted into `local_files`: they
+  don't appear in library lists, search, peers' listings or the assistant's library tools (locked decision 4
+  keeps local, remote and sandbox rows apart).
 - **Default's settings are seeded once**, when `ensureDefault` inserts the row, from the
   `defaultSettings` lambda (`AppContainer` passes `Sandboxes.seedDefault` over the old global switches'
   stored values, `AiSettings.legacyPythonSandbox`/`legacySandboxNetwork`: the `sandbox` and `sandbox_network`
@@ -353,9 +370,11 @@ It is not a view onto the library: library access is one of its settings
   lambdas and an `ask` hook onto the chat's approval card. `ChatSession` resolves the folder from the chat's
   `sandboxId` (`Sandboxes.folderForChat(id)`) on every call, like the settings, so a chat that switches
   sandbox between rounds moves with it; nothing is cached. `AiWorkspace` reads the folder from that context
-  once per call (a call with no `SandboxCall` is refused) and holds a `Mutex` per sandbox folder (keyed by
-  canonical path) around each call, so tools and Python runs in one sandbox are serialised and different
-  sandboxes never wait for each other.
+  once per call (a call with no `SandboxCall` is refused) and holds the sandbox folder's lock around each
+  call, so tools and Python runs in one sandbox are serialised and different sandboxes never wait for each
+  other. The locks live in `SandboxLocks` (`ai/workspace/SandboxLocks.kt`: a `Mutex` per folder, keyed by
+  canonical path), one instance in `AppContainer.sandboxLocks`, shared with the file manager's Sandboxes view
+  so the owner's deletes and the assistant's tools never interleave.
 
     **Files** (#16) are real files on disk, any type, in nested folders. `SandboxFiles` (one folder) does the
     work; `SandboxPath.normalize` checks every path first: relative, `/`-separated, empty and `.` segments

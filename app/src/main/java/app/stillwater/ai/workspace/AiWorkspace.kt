@@ -4,20 +4,18 @@ import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.sandbox.SandboxCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The assistant's file tools and Python, working on the real files of the chat's sandbox folder
  * ([SandboxFiles]: any type, nested folders, the limits in [SandboxLimits]). The folder comes from the
  * [SandboxCall] the agent puts in each tool call's context, resolved again for every call (a chat can switch
  * sandbox between rounds), so two sandboxes never see each other's files. Each sandbox folder has its own
- * lock, so tools in different sandboxes don't wait for each other. Python gets a copy of that folder's files,
+ * lock ([SandboxLocks], shared with the file manager's Sandboxes view), so tools in different sandboxes don't
+ * wait for each other and the owner's changes never interleave with the assistant's. Python gets a copy of that folder's files,
  * its changes are saved back there, and it reaches the network only as that sandbox's Network setting allows
  * ([SandboxCall.networkRefusal], checked for every request).
  */
@@ -25,8 +23,9 @@ internal class AiWorkspace(
     private val runner: PythonRunner,
     /** Makes an HTTP request for Python once the sandbox has allowed it. */
     private val http: suspend (SandboxHttpRequest) -> SandboxHttpResult,
+    /** The per-folder locks; `AppContainer` passes the shared instance. */
+    private val locks: SandboxLocks = SandboxLocks(),
 ) {
-    private val locks = ConcurrentHashMap<String, Mutex>()
 
     /** The chat's sandbox for this call; a call outside the agent has none and is refused. */
     private suspend fun call(): SandboxCall =
@@ -85,8 +84,7 @@ internal class AiWorkspace(
     private suspend fun inSandbox(block: suspend (SandboxCall, SandboxFiles) -> String): String {
         val call = call()
         val dir = call.folder() ?: return "This chat has no sandbox."
-        val lock = locks.getOrPut(withContext(Dispatchers.IO) { dir.canonicalPath }) { Mutex() }
-        return lock.withLock {
+        return locks.withLock(dir) {
             try {
                 block(call, SandboxFiles(dir))
             } catch (e: SandboxPathException) {

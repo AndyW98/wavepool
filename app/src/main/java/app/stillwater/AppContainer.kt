@@ -101,7 +101,9 @@ class AppContainer(context: Context) {
             )
         },
     )
-    internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request)
+    /** One lock per sandbox folder, taken by the assistant's file tools and the file manager's Sandboxes view. */
+    internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()
+    internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request, sandboxLocks)
     internal val assistantPlugins = AssistantPlugins(appContext)
     val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { deleteLocalAiData() }
 

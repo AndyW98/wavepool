@@ -200,6 +200,26 @@ class AssistantWorkspaceTest {
         assertEquals("Saved b.txt.", waiting.await())
     }
 
+    @Test fun `the tools share the sandbox lock with the file manager, by canonical folder`() = runBlocking<Unit> {
+        val folder = temp.newFolder("shared")
+        val locks = SandboxLocks()
+        val workspace = AiWorkspace({ _, _ -> error("Python must not run") }, noHttp, locks)
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        // The owner deleting in the file manager, through another spelling of the same folder.
+        val owner = async(Dispatchers.Default) {
+            locks.withLock(File(folder, "../shared")) { held.complete(Unit); release.await() }
+        }
+        held.await()
+        assertTrue(locks.isLocked(folder))
+        val tool = async(Dispatchers.Default) { inSandbox(folder) { workspace.tool("write_sandbox_file").run("""{"path":"a.txt","text":"a"}""") } }
+        assertNull(withTimeoutOrNull(300) { tool.await() })
+        assertFalse(File(folder, "a.txt").exists())
+        release.complete(Unit)
+        owner.await()
+        assertEquals("Saved a.txt.", withTimeout(5_000) { tool.await() })
+    }
+
     @Test fun `chunks for the page never split a character`() {
         assertEquals(listOf("ab", "cd", "e"), "abcde".utf16Chunks(2))
         val emoji = "a😀b"
@@ -277,7 +297,7 @@ class AssistantWorkspaceTest {
             network = SandboxSwitch.OFF
             replies += net.request(SandboxHttpRequest("https://example.test/"))
             PythonResult()
-        }) { sent++; SandboxHttpResult(200) }
+        }, { sent++; SandboxHttpResult(200) })
         withContext(SandboxCall({ folder }, { SandboxSettings.ALL_ON.copy(network = network) }) { _, _ -> true }) {
             workspace.actions.single { it.id == "run_python" }.run("""{"code":"pass"}""")
         }
@@ -288,9 +308,9 @@ class AssistantWorkspaceTest {
         // Ask each time, and the sandbox turned Off while the card was open: refused.
         network = SandboxSwitch.ASK
         replies.clear()
-        val asking = AiWorkspace({ _, net -> replies += net.request(SandboxHttpRequest("https://example.test/")); PythonResult() }) {
+        val asking = AiWorkspace({ _, net -> replies += net.request(SandboxHttpRequest("https://example.test/")); PythonResult() }, {
             sent++; SandboxHttpResult(200)
-        }
+        })
         withContext(SandboxCall({ folder }, { SandboxSettings.ALL_ON.copy(network = network) }) { _, _ -> network = SandboxSwitch.OFF; true }) {
             asking.actions.single { it.id == "run_python" }.run("""{"code":"pass"}""")
         }

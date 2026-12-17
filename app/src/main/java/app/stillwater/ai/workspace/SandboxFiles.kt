@@ -74,7 +74,10 @@ internal object SandboxPath {
 }
 
 /** A file in a sandbox folder, for listing. */
-internal data class SandboxEntry(val path: String, val folder: Boolean, val size: Long)
+internal data class SandboxEntry(val path: String, val folder: Boolean, val size: Long) {
+    /** The last segment of [path]. */
+    val name: String get() = path.substringAfterLast('/')
+}
 
 /** What Python gets for one run: files (by path) under the limits, every folder, and what was left out. */
 internal class PythonSnapshot(
@@ -84,8 +87,9 @@ internal class PythonSnapshot(
 )
 
 /**
- * The files of one sandbox folder ([root]) on disk, for the assistant's tools. Not thread-safe on its own:
- * `AiWorkspace` holds the sandbox's lock around every use. Every path goes through [SandboxPath] and then
+ * The files of one sandbox folder ([root]) on disk, for the assistant's tools and the file manager. Not
+ * thread-safe on its own: every change happens under the sandbox's lock in [SandboxLocks] (`AiWorkspace` holds it
+ * around every tool call, the Sandboxes view around each delete). Every path goes through [SandboxPath] and then
  * [resolve], which also refuses symbolic links anywhere on the way, so nothing here leaves [root].
  */
 internal class SandboxFiles(
@@ -130,6 +134,26 @@ internal class SandboxFiles(
         }
         if (start.isDirectory) visit(start, path)
         return entries
+    }
+
+    /**
+     * The visible files and folders directly in folder [path] (not recursive): folders first, then files, each by
+     * name. Links, hidden names and names the path rules refuse are left out, as in [walk]. Null when [path]
+     * isn't a folder (any more).
+     */
+    fun children(path: String = ""): List<SandboxEntry>? {
+        val dir = resolve(path)
+        if (!dir.isDirectory) return null
+        return dir.listFiles().orEmpty().mapNotNull { child ->
+            val childPath = if (path.isEmpty()) child.name else "$path/${child.name}"
+            when {
+                child.name.startsWith(".") || Files.isSymbolicLink(child.toPath()) -> null
+                !SandboxPath.isValid(childPath) -> null
+                child.isDirectory -> SandboxEntry(childPath, true, 0)
+                child.isFile -> SandboxEntry(childPath, false, child.length())
+                else -> null
+            }
+        }.sortedWith(compareBy<SandboxEntry> { !it.folder }.thenBy { it.name.lowercase() }.thenBy { it.name })
     }
 
     /** Bytes used by every file in the folder, hidden ones included. */

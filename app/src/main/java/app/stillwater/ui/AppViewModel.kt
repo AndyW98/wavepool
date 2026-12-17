@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -42,6 +44,10 @@ sealed interface Screen {
     data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen
     data object Downloads : Screen
     data object Storage : Screen
+    /** A folder ([path], "" for the top) of an assistant sandbox in the file manager; only while AI is on. */
+    data class Sandbox(val sandboxId: String, val path: String = "") : Screen
+    /** A text file in a sandbox, shown read-only. */
+    data class SandboxFile(val sandboxId: String, val path: String) : Screen
 }
 
 /** Where the player sends an item that turned out not to be a video once it was added. */
@@ -124,6 +130,32 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, Screen.Library)
 
     fun open(screen: Screen) { _stack.value = _stack.value + screen }
+
+    /**
+     * The sandboxes the file manager lists (Default first, as `ai_sandboxes` orders them), only while AI is on:
+     * empty when it is off. Default is created on first use, like the assistant does.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val sandboxes: StateFlow<List<app.stillwater.ai.sandbox.SandboxEntity>> = aiEnabled
+        .flatMapLatest { on ->
+            if (!on) flowOf(emptyList())
+            else flow {
+                c.sandboxes.ensureDefault()
+                emitAll(c.sandboxes.observe())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        // Sandboxes are an AI entry point: turning AI off closes any sandbox screen.
+        viewModelScope.launch {
+            aiEnabled.collect { on ->
+                if (!on && _stack.value.any { it is Screen.Sandbox || it is Screen.SandboxFile }) {
+                    _stack.value = _stack.value.filterNot { it is Screen.Sandbox || it is Screen.SandboxFile }.ifEmpty { listOf(Screen.Library) }
+                }
+            }
+        }
+    }
     /** Swap the current screen (e.g. the next video) without growing the back stack. */
     fun replaceTop(screen: Screen) { _stack.value = _stack.value.dropLast(1) + screen }
 
