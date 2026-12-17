@@ -293,7 +293,8 @@ chat view model holds a `ChatSession` per active conversation. Sessions persist 
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
 
-`AiAgent` offers actions from the registry according to their approval tiers. An action defaults to
+`AiAgent` offers actions from the registry that the chat's sandbox allows (see **Policy check** under
+Sandboxes) according to their approval tiers. An action defaults to
 Allow when read-only and Ask otherwise. The agent checks the tier before executing, returns
 results to the model, and limits each user turn to eight tool rounds. The first action searches
 the local library index. Chat context uses source metadata, with an optional JPEG from the
@@ -309,8 +310,8 @@ It is not a view onto the library: library access is one of its settings
   `createdAt`, `updatedAt`, and the settings `network` and `codeExecution` (`SandboxSwitch`:
   `OFF`/`ASK`/`ON`), `libraryAccess` (`SandboxLibraryAccess`: `NONE`/`READ_ONLY`/`READ_WRITE`) and
   `browser` (boolean). Every setting defaults to off or none, in the entity and as SQL column defaults.
-  The settings are only stored and edited so far; nothing enforces them yet (the policy check is #12,
-  Python following its sandbox #14). `SandboxSettings` is the four settings as one value
+  `SandboxPolicy` enforces them on every tool call (see **Policy check** below); Python's own folder and
+  network requests follow the sandbox in #14. `SandboxSettings` is the four settings as one value
   (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser`
   update one column and `updatedAt`; `Sandboxes.observe(id)` follows one sandbox.
 - **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
@@ -335,11 +336,41 @@ It is not a view onto the library: library access is one of its settings
   supports it). With the globals at their defaults (new installs, and after "Delete all AI data", which
   resets them before Default is recreated) Default is: network off, library read and write, code off,
   browser on. An existing Default row is never re-seeded. Every other new sandbox starts all off. The
-  global switches stay until #12/#14 move enforcement to the sandbox.
+  global switches stay until #14: **Python sandbox** still decides whether the workspace tools and plugins
+  that use them are registered at all, and **Sandbox network access** still gates Python's HTTP bridge.
 - **Workspace actions.** `AiWorkspace` (`list/read/write_sandbox_file`, `run_python`) reads and writes the
   Default sandbox's folder (`Sandboxes::defaultFolder`) and keeps its old limits: at most 16 UTF-8 files with
   flat names, 16 KiB each, 64 KiB in total. Other entries in the folder (hidden files, subfolders) are
   ignored and never deleted. Files are written through a temp file and renamed.
+- **Policy check** (`SandboxPolicy`, #12). One pure function decides every tool call from the chat's
+  `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to one
+  `SandboxCapability`; a tool with no mapping is denied (fail closed), so a new tool must be added to
+  `SandboxPolicy.BUILT_IN` (or be a `BrowserAction`) before it can be offered.
+
+    | Capability | Tools | Allowed when |
+    | --- | --- | --- |
+    | `LIBRARY_READ` | `search_library`, `open_library_file` | library Read only or Read and write |
+    | `LIBRARY_WRITE` | `queue_download` | library Read and write |
+    | `CODE` | `list_sandbox_files`, `read_sandbox_file`, `write_sandbox_file`, `run_python` | Run code On (Ask → `NeedsAsk`) |
+    | `BROWSER` | every `browser_*` (`BrowserAction`) | Browser on (#26 will also tie it to Network) |
+    | `NETWORK` | Python's `stillwater_http` (enforced by #14 through `SandboxPolicy.network`) | Network On (Ask → `NeedsAsk`) |
+    | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
+
+    The workspace file tools follow **Run code** because the workspace is the code sandbox's folder.
+    A plugin (`AiActionSequence`) is denied when any step is (an unknown, removed or nested-plugin step
+    included) and otherwise allowed; each step is checked again as it runs, which is where a step's Ask
+    prompts. `assistantActionRegistry` (`ai/agent/AssistantTools.kt`) builds the real tool list, and
+    `SandboxToolCoverageTest` fails if any tool in it has no capability.
+
+    The check is wired in one place, `AiAgent`. `ChatSession` passes a `sandbox` lambda that reads the
+    chat's row and `Sandboxes.forChat(sandboxId)` on every call (a deleted chat gets `ALL_OFF`), so a
+    change mid-chat applies to the next round and the next call. Each round, `Denied` tools are left out
+    of the request, the same filter as `provider.allowsTool` (so the on-device model's `LOCAL_TOOLS` and
+    the sandbox both apply). Each call is checked before the approval step: `Denied` returns
+    `Not allowed in this chat's sandbox: <reason>` as the tool result; `NeedsAsk` turns an Allow tier into
+    a prompt (`PendingApproval.sandboxReason`, shown on the card, which then has no "Always allow"; an
+    "always" decision is treated as once). After a prompt the sandbox is read again and a now-`Denied` call
+    is refused. Approval tiers (allow / ask / never) still apply on top.
 - **Deletion and backup.** "Delete all AI data" deletes every `ai_sandboxes` row (`AiDao.wipeAll`, after the
   chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
   Sandboxes are not in library backups (the exporter walks library rows) and the app sets

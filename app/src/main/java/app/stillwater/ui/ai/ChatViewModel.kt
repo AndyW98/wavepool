@@ -35,6 +35,8 @@ internal class ChatViewModel(
     private val settings: AiSettings,
     private val client: AiClient,
     private val agent: AiAgent,
+    /** A chat's sandbox settings by its `sandboxId` (null = Default). */
+    private val sandboxFor: suspend (String?) -> app.stillwater.ai.sandbox.SandboxSettings,
     private val collectionTitle: suspend (String) -> String? = { null },
     private val describeTarget: suspend (ChatTarget?) -> String,
 ) : ViewModel() {
@@ -50,7 +52,7 @@ internal class ChatViewModel(
     private var preparation: Job? = null
 
     fun sessionFor(id: String): ChatSession = sessions.getOrPut(id) {
-        ChatSession(id, dao, agent, client, viewModelScope).also { session ->
+        ChatSession(id, dao, agent, sandboxFor, client, viewModelScope).also { session ->
             viewModelScope.launch { session.restore() }
         }
     }

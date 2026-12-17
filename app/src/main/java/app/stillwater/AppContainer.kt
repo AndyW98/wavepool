@@ -6,15 +6,12 @@ import android.net.Uri
 import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
 import app.stillwater.ai.AiSettings
-import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.OpenLibraryFileAction
-import app.stillwater.ai.actions.QueueDownloadAction
 import app.stillwater.ai.plugins.AssistantPlugins
 import app.stillwater.ai.workspace.AiWorkspace
 import app.stillwater.ai.workspace.WebViewPythonRunner
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import app.stillwater.ai.actions.SearchLibraryAction
 import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
 import app.stillwater.ai.browser.AndroidWebProfiles
@@ -323,13 +320,9 @@ class AppContainer(context: Context) {
     }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
-    val aiActions = AiActionRegistry(
-        listOf(SearchLibraryAction(localLibrary), aiOpenFiles, QueueDownloadAction(localLibrary), assistantPlugins.proposalAction) +
-            browserActions.actions,
-    ) {
-        val sandbox = aiSettings.sandboxEnabled.value
-        aiWorkspace.actions.takeIf { sandbox }.orEmpty() + assistantPlugins.enabledActions(sandbox)
-    }
+    val aiActions = app.stillwater.ai.agent.assistantActionRegistry(
+        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace,
+    ) { aiSettings.sandboxEnabled.value }
     val aiAgent = AiAgent(
         aiActions, aiApprovals,
         currentHost = { browserSession.active.value?.currentHost() },

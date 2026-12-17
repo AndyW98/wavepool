@@ -1,0 +1,125 @@
+package app.stillwater.ai.sandbox
+
+import app.stillwater.ai.actions.AiAction
+import app.stillwater.ai.actions.AiActionSequence
+import app.stillwater.ai.browser.BrowserAction
+
+/** What a tool needs from its chat's sandbox. Every tool maps to exactly one; unknown tools map to none. */
+enum class SandboxCapability {
+    /** Search or open files in the owner's library: library access Read only or Read and write. */
+    LIBRARY_READ,
+
+    /** Change the owner's library (e.g. queue a download into it): library access Read and write. */
+    LIBRARY_WRITE,
+
+    /**
+     * Run code, and the sandbox workspace files code runs on (list, read, write, `run_python`): Run code
+     * not Off. The workspace is the code sandbox's folder, so its file tools follow the same setting.
+     */
+    CODE,
+
+    /** The assistant's browser (`browser_*`): Browser on. Roadmap #26 will also tie it to Network. */
+    BROWSER,
+
+    /** A network request from code (Python's `stillwater_http`): Network not Off. Enforced in Python by #14. */
+    NETWORK,
+
+    /**
+     * Touches nothing a sandbox controls. Only `create_plugin`: it saves a disabled plugin for the owner to
+     * review in Settings (its approval is Ask); once enabled, each of the plugin's steps is checked here.
+     */
+    NONE,
+}
+
+/** The sandbox's answer for one tool call. */
+sealed interface SandboxVerdict {
+    /** The sandbox allows it; the action's own approval (allow / ask / never) still applies. */
+    data object Allowed : SandboxVerdict
+
+    /** The sandbox says "Ask each time": the owner is asked for this call even if its approval is Allow. */
+    data class NeedsAsk(val reason: String) : SandboxVerdict
+
+    /** The sandbox doesn't allow it: the tool isn't offered and a call is refused with [reason]. */
+    data class Denied(val reason: String) : SandboxVerdict
+}
+
+/**
+ * The one sandbox check every assistant tool call goes through, before the approval step (see `AiAgent`).
+ * Pure: it reads only the [SandboxSettings] it is given and the action. A tool it can't classify is denied
+ * (fail closed), so a new tool needs an entry in [BUILT_IN] (or to be a [BrowserAction]) to be offered at all.
+ */
+object SandboxPolicy {
+    /** Built-in (non-browser) tools by id. Browser tools are classified by type: every [BrowserAction] needs [SandboxCapability.BROWSER]. */
+    val BUILT_IN: Map<String, SandboxCapability> = mapOf(
+        "search_library" to SandboxCapability.LIBRARY_READ,
+        "open_library_file" to SandboxCapability.LIBRARY_READ,
+        "queue_download" to SandboxCapability.LIBRARY_WRITE,
+        "list_sandbox_files" to SandboxCapability.CODE,
+        "read_sandbox_file" to SandboxCapability.CODE,
+        "write_sandbox_file" to SandboxCapability.CODE,
+        "run_python" to SandboxCapability.CODE,
+        "create_plugin" to SandboxCapability.NONE,
+    )
+
+    /** Tools that used to exist; a plugin step naming one is refused with this text. */
+    val REMOVED: Map<String, String> = mapOf("web_search" to "web_search is no longer available; use the browser")
+
+    /** Every refusal the agent returns to the model starts with this. */
+    const val REFUSAL_PREFIX = "Not allowed in this chat's sandbox: "
+
+    fun refusal(denied: SandboxVerdict.Denied) = REFUSAL_PREFIX + denied.reason
+
+    /** The capability [action] needs, or null when it isn't classified (and so is denied). Plugins have none of their own. */
+    fun capabilityOf(action: AiAction): SandboxCapability? = when (action) {
+        is AiActionSequence -> null
+        is BrowserAction -> SandboxCapability.BROWSER
+        else -> BUILT_IN[action.id]
+    }
+
+    fun check(settings: SandboxSettings, capability: SandboxCapability): SandboxVerdict = when (capability) {
+        SandboxCapability.LIBRARY_READ ->
+            if (settings.libraryAccess == SandboxLibraryAccess.NONE) SandboxVerdict.Denied("this sandbox has no access to your library")
+            else SandboxVerdict.Allowed
+        SandboxCapability.LIBRARY_WRITE -> when (settings.libraryAccess) {
+            SandboxLibraryAccess.READ_WRITE -> SandboxVerdict.Allowed
+            SandboxLibraryAccess.READ_ONLY -> SandboxVerdict.Denied("this sandbox can only read your library")
+            SandboxLibraryAccess.NONE -> SandboxVerdict.Denied("this sandbox has no access to your library")
+        }
+        SandboxCapability.CODE -> switch(settings.codeExecution, "running code is off in this sandbox", "this sandbox asks before running code")
+        SandboxCapability.BROWSER ->
+            if (settings.browser) SandboxVerdict.Allowed else SandboxVerdict.Denied("the browser is off in this sandbox")
+        SandboxCapability.NETWORK -> switch(settings.network, "network access is off in this sandbox", "this sandbox asks before using the network")
+        SandboxCapability.NONE -> SandboxVerdict.Allowed
+    }
+
+    /** Whether code in a sandbox with [settings] may make a network request (for Python's HTTP bridge, #14). */
+    fun network(settings: SandboxSettings): SandboxVerdict = check(settings, SandboxCapability.NETWORK)
+
+    /**
+     * The verdict for a call to [action]. A plugin ([AiActionSequence]) is denied when any of its steps is
+     * (looked up with [resolve]; a missing or nested-plugin step is denied too), otherwise allowed: each
+     * step is checked again when it runs, which is where a step's "Ask each time" prompts.
+     */
+    fun check(settings: SandboxSettings, action: AiAction, resolve: (String) -> AiAction?): SandboxVerdict {
+        if (action is AiActionSequence) {
+            for ((stepId, _) in action.steps()) {
+                val step = resolve(stepId)
+                val verdict = when {
+                    step == null -> SandboxVerdict.Denied(REMOVED[stepId] ?: "$stepId isn't an available tool")
+                    step is AiActionSequence -> SandboxVerdict.Denied("a plugin can't run another plugin")
+                    else -> check(settings, step, resolve)
+                }
+                if (verdict is SandboxVerdict.Denied) return SandboxVerdict.Denied("${action.id} step $stepId: ${verdict.reason}")
+            }
+            return SandboxVerdict.Allowed
+        }
+        val capability = capabilityOf(action) ?: return SandboxVerdict.Denied("${action.id} isn't a tool this sandbox knows")
+        return check(settings, capability)
+    }
+
+    private fun switch(value: SandboxSwitch, off: String, ask: String): SandboxVerdict = when (value) {
+        SandboxSwitch.OFF -> SandboxVerdict.Denied(off)
+        SandboxSwitch.ASK -> SandboxVerdict.NeedsAsk(ask)
+        SandboxSwitch.ON -> SandboxVerdict.Allowed
+    }
+}

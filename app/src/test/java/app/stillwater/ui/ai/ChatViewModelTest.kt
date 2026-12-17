@@ -15,6 +15,7 @@ import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +77,7 @@ class ChatViewModelTest {
             dao.createChat(AiChatEntity("chat", "Chat", connection.id, 1, 1, "Chat instruction"))
         }
         settings.setCustomInstructions("Global instruction")
-        vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+        vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)), { SandboxSettings.ALL_ON },
             collectionTitle = { id -> mapOf("notes" to "Trip notes", "score" to "Practice score")[id] },
         ) { "File metadata" }
     }
