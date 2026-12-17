@@ -336,6 +336,22 @@ exceptions, and **Delete all AI data** deletes every sandbox's browser data. Pag
 history. A connection with **Can see images** can receive a screenshot, and the saved chat
 records that a screenshot was attached.
 
+### The browser and Network
+
+The browser follows its sandbox's **Network** setting:
+
+- **Off**: the browser doesn't open in that sandbox, for the assistant or for you. The assistant isn't
+  offered its browser tools, and the **Browser** tab and **Open browser** say *Network is off in the …
+  sandbox* instead of opening. Switching **Network** off while that sandbox's page is open ends the
+  browser session.
+- **Ask each time**: the first time in a browser session that the assistant wants to go to a site,
+  an approval card says *This sandbox asks before the browser goes to a new site*. **Allow once**
+  allows that site until the session ends; **Always allow on this site** saves a site exception in the
+  chat's sandbox, so it doesn't ask for that site again. If a link or redirect leads to a new site, the
+  page stays where it is and the assistant asks for the new site. Browsing you do yourself after
+  **Take over** never asks, but the assistant asks before its first action on a site you went to.
+- **On**: the browser works as described above, with only the usual approvals.
+
 Browser use requires an Android System WebView version that keeps separate browser profiles. On an
 older one the browser isn't offered in any sandbox (sandboxes would otherwise share sign-ins), and
 the **Browser** setting of each sandbox says so until Android System WebView is updated.
@@ -348,16 +364,18 @@ the AI assistant is on). Tap a sandbox to open its settings.
 
 | Setting | Choices | What it does |
 | --- | --- | --- |
-| **Network** | Off / Ask each time / On | Whether Python in the sandbox can reach the internet. **Ask each time** asks you before each request it makes. |
+| **Network** | Off / Ask each time / On | Whether Python and the browser in the sandbox can reach the internet. **Ask each time** asks you before each request Python makes, and before the assistant's browser goes to each new site (see [The browser and Network](#the-browser-and-network)). |
 | **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library: add links to the download queue, and create notes and rename, move, tag or delete files (see [Change your library](#change-your-library)). |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
-| **Browser** | Off / On | Whether the assistant can open web pages in its own browser. Each sandbox's browser has its own sign-ins for the session, and its **Site exceptions** are listed underneath. |
+| **Browser** | Off / On | Whether the assistant can open web pages in its own browser. It also needs **Network**. Each sandbox's browser has its own sign-ins for the session, and its **Site exceptions** are listed underneath. |
 | **On-device model only** | Off / On | Whether chats in the sandbox use only the model on this phone, so nothing in them is sent to a cloud model. See [On-device model only](#on-device-model-only). |
 
 New sandboxes start with everything off (including **On-device model only**). The **Default** sandbox, which holds your existing chats, starts
-with what the assistant could already do: **Your library** set to read and write, **Browser** on, and
-**Run code** and **Network** on only if the old **Python sandbox** and **Sandbox network access**
-switches were on before you updated. Those two switches are gone: each sandbox's **Run code** and
+with what the assistant could already do: **Your library** set to read and write, **Browser** on,
+**Run code** on only if the old **Python sandbox** switch was on, and **Network** on if the old
+**Python sandbox** and **Sandbox network access** switches were both on, otherwise **Ask each time** (so
+the browser keeps working and asks before each new site). A Default sandbox you already had keeps its
+settings: if its **Network** is **Off**, its browser doesn't open until you change it. Those two switches are gone: each sandbox's **Run code** and
 **Network** now decide on their own.
 The settings apply to every action the assistant can take in that chat, including on-device models
 and each step of a plugin. An action the sandbox doesn't allow isn't offered to the assistant at all,
@@ -392,7 +410,8 @@ including Default.
 ### Switch a chat's sandbox
 
 The top of each chat shows its sandbox, such as **Sandbox: Default**, with a one-line summary of its
-settings underneath (for example *Network off · Library read and write · Code off · Browser on*). Tap the
+settings underneath (for example *Network ask each time · Library read and write · Code off · Browser asks per site*;
+with **Network** off a sandbox whose **Browser** is on shows *Browser off (no network)*). Tap the
 sandbox name to see every sandbox with its summary and pick another one. The chat moves straight away
 and the new sandbox's settings apply from your next message; the conversation itself stays as it is.
 You can't switch while the assistant is replying. New chats start in the sandbox you picked last

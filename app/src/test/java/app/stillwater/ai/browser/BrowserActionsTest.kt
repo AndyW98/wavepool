@@ -1,6 +1,7 @@
 package app.stillwater.ai.browser
 
 import app.stillwater.ai.data.AiTier
+import app.stillwater.ai.sandbox.SandboxSwitch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -22,23 +23,71 @@ class BrowserActionsTest {
     private var canReveal = true
     private val box = BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0))
     private val gateSandboxes = mutableListOf<String>()
-    private val actions = BrowserActions(session, { sandboxId, host ->
+    /** The sandbox's Network, read by the call's gate whenever it runs (#26). */
+    private var network = SandboxSwitch.ON
+    /** Hosts with a Browse site exception of Allow in the sandbox (#26). */
+    private val allowedSites = mutableSetOf<String>()
+    private val browserActions = BrowserActions(session, { sandboxId, host ->
         gateSandboxes += sandboxId
         when (host) {
             "blocked.example" -> AiTier.NEVER
             "ask.example" -> AiTier.ASK
             else -> AiTier.ALLOW
         }
-    }, onBrowserUsed = {
+    }, { _, host -> host in allowedSites }, onBrowserUsed = {
         revealed++
         canReveal
-    }).actions.associateBy { it.id }
+    })
+    private val actions = browserActions.actions.associateBy { it.id }
 
     private fun tool(id: String) = actions.getValue("browser_$id")
 
+    private fun browserCall(sandbox: BrowserSandbox = box) = BrowserCall(sandbox) { network }
+
     /** A call as the agent makes it: for the chat's sandbox. */
     private suspend fun BrowserAction.call(args: String, sandbox: BrowserSandbox = box) =
-        withContext(BrowserCall(sandbox)) { run(args) }
+        withContext(browserCall(sandbox)) { run(args) }
+
+    @Test fun `with Network off nothing opens and the page's gate never lets it leave`() = runTest {
+        network = SandboxSwitch.OFF
+        assertTrue(tool("open").call("""{"url":"https://example.com/"}""").endsWith(BrowserActions.NETWORK_OFF))
+        assertNull("no session starts", session.active.value)
+        session.start(box)
+        assertTrue(tool("read").call("{}").endsWith(BrowserActions.NETWORK_OFF))
+        assertEquals(AiTier.NEVER, browserActions.gate(browserCall(), "example.com"))
+        assertEquals(AiTier.NEVER, browserActions.gate(browserCall(), "other.example"))
+    }
+
+    @Test fun `with Network ask the page goes only to hosts allowed in this session or always allowed here`() = runTest {
+        network = SandboxSwitch.ASK
+        session.start(box)
+        page.redirect = "other.example"
+        assertTrue(tool("click").call("""{"element":1}""").contains("The page wants to go to other.example — waiting for approval"))
+        assertEquals("example.com", page.currentHost())
+
+        session.approveNetwork(box, "other.example")
+        assertTrue(tool("click").call("""{"element":1}""").contains("other.example"))
+        assertEquals("other.example", page.currentHost())
+
+        assertEquals(AiTier.ASK, browserActions.gate(browserCall(), "third.example"))
+        allowedSites += "third.example"
+        assertEquals(AiTier.ALLOW, browserActions.gate(browserCall(), "third.example"))
+        // The site's own rules still apply on top: an approved host stays blocked by Never.
+        session.approveNetwork(box, "blocked.example")
+        assertEquals(AiTier.NEVER, browserActions.gate(browserCall(), "blocked.example"))
+        // Another sandbox's session approvals never count.
+        val work = BrowserSandbox("work", "Work", BrowserSandbox.profileName("work", 1))
+        assertEquals(AiTier.ASK, browserActions.gate(browserCall(work), "other.example"))
+    }
+
+    @Test fun `the gate reads Network again each time the page wants to leave`() = runTest {
+        network = SandboxSwitch.ON
+        assertEquals(AiTier.ALLOW, browserActions.gate(browserCall(), "other.example"))
+        network = SandboxSwitch.ASK
+        assertEquals(AiTier.ASK, browserActions.gate(browserCall(), "other.example"))
+        network = SandboxSwitch.OFF
+        assertEquals(AiTier.NEVER, browserActions.gate(browserCall(), "other.example"))
+    }
 
     @Test fun `a call without a sandbox is refused and starts nothing`() = runTest {
         assertTrue(tool("open").run("""{"url":"https://example.com/"}""").endsWith(BrowserActions.NO_SANDBOX))
@@ -92,7 +141,7 @@ class BrowserActionsTest {
         )
         assertEquals(args.keys.map { "browser_$it" }.toSet(), actions.keys)
         args.forEach { (id, json) ->
-            val result = withContext(BrowserCall(box)) { tool(id).runBrowser(json, "example.com") }
+            val result = withContext(browserCall()) { tool(id).runBrowser(json, "example.com") }
             assertEquals(PageModel.UNTRUSTED_HEADER, result.text.lineSequence().first())
             if (id == "screenshot") {
                 assertArrayEquals(byteArrayOf(1, 2, 3), result.image)

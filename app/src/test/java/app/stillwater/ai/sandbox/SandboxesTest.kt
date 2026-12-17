@@ -234,16 +234,17 @@ class SandboxesTest {
     }
 
     @Test fun `Default is seeded from the old global Python settings`() {
+        // #26: the browser needs Network, so Default's Network is never Off: Ask each time unless it was fully on.
         assertEquals(
-            SandboxSettings(SandboxSwitch.OFF, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.OFF, browser = true),
+            SandboxSettings(SandboxSwitch.ASK, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.OFF, browser = true),
             Sandboxes.seedDefault(pythonEnabled = false, pythonNetwork = false),
         )
         assertEquals(
             "network without Python was never usable",
-            SandboxSwitch.OFF, Sandboxes.seedDefault(pythonEnabled = false, pythonNetwork = true).network,
+            SandboxSwitch.ASK, Sandboxes.seedDefault(pythonEnabled = false, pythonNetwork = true).network,
         )
         assertEquals(
-            SandboxSettings(SandboxSwitch.OFF, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true),
+            SandboxSettings(SandboxSwitch.ASK, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true),
             Sandboxes.seedDefault(pythonEnabled = true, pythonNetwork = false),
         )
         assertEquals(

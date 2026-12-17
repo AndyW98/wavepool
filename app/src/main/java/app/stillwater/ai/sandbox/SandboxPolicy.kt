@@ -25,10 +25,14 @@ enum class SandboxCapability {
      */
     CODE,
 
-    /** The assistant's browser (`browser_*`): Browser on. Roadmap #26 will also tie it to Network. */
+    /** The assistant's browser (`browser_*`): Browser on. Every browser tool also needs [NETWORK] (#26). */
     BROWSER,
 
-    /** A network request from code (Python's `stillwater_http`): Network not Off. Enforced in Python by #14. */
+    /**
+     * The network: a request from code (Python's `stillwater_http`, enforced in Python by #14) and every browser tool
+     * (#26). Network not Off. "Ask each time" asks for each request from code, but for the browser only once per new
+     * host in a browser session (see `AiAgent` and [app.stillwater.ai.agent.AiApprovals.browseTier]).
+     */
     NETWORK,
 
     /**
@@ -59,7 +63,7 @@ object SandboxPolicy {
     /**
      * Built-in (non-browser) tools by id, with every capability each needs (most need one). A tool needing more
      * than one is allowed only when all are: denied if any is denied, asked if any asks. Browser tools are
-     * classified by type: every [BrowserAction] needs [SandboxCapability.BROWSER].
+     * classified by type: every [BrowserAction] needs [SandboxCapability.BROWSER] and [SandboxCapability.NETWORK] (#26).
      */
     val BUILT_IN: Map<String, Set<SandboxCapability>> = mapOf(
         "search_library" to setOf(SandboxCapability.LIBRARY_READ),
@@ -95,7 +99,7 @@ object SandboxPolicy {
     /** The capabilities [action] needs, or null when it isn't classified (and so is denied). Plugins have none of their own. */
     fun capabilitiesOf(action: AiAction): Set<SandboxCapability>? = when (action) {
         is AiActionSequence -> null
-        is BrowserAction -> setOf(SandboxCapability.BROWSER)
+        is BrowserAction -> BROWSER_NEEDS
         else -> BUILT_IN[action.id]
     }
 
@@ -125,6 +129,18 @@ object SandboxPolicy {
         SandboxCapability.NETWORK -> switch(settings.network, "network access is off in this sandbox", "this sandbox asks before using the network")
         SandboxCapability.NONE -> SandboxVerdict.Allowed
     }
+
+    /** What every browser tool needs (#26): the browser switch on and the network not Off. */
+    val BROWSER_NEEDS: Set<SandboxCapability> = setOf(SandboxCapability.BROWSER, SandboxCapability.NETWORK)
+
+    /**
+     * #26: why the owner can't open the browser for a sandbox with [settings], or null when they can. The owner's own
+     * browsing follows only Network (Off blocks it; Ask and On don't ask the owner); the Browser switch is about the
+     * assistant's tools.
+     */
+    fun ownerBrowserRefusal(sandboxName: String, settings: SandboxSettings): String? =
+        if (settings.network != SandboxSwitch.OFF) null
+        else "Network is off in the $sandboxName sandbox, so its browser can't open. Turn on Network for it in Settings → AI → Sandboxes."
 
     /** Whether code in a sandbox with [settings] may make a network request (for Python's HTTP bridge, #14). */
     fun network(settings: SandboxSettings): SandboxVerdict = check(settings, SandboxCapability.NETWORK)

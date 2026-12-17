@@ -84,14 +84,40 @@ class SandboxPolicyTest {
         assertEquals(allowed, SandboxPolicy.check(SandboxSettings(network = SandboxSwitch.ON), NETWORK))
     }
 
-    @Test fun `the browser follows the browser switch`() {
+    @Test fun `the browser follows the browser switch and the network`() {
         assertEquals(denied("the browser is off in this sandbox"), SandboxPolicy.check(SandboxSettings(browser = false), BROWSER))
         assertEquals(allowed, SandboxPolicy.check(SandboxSettings(browser = true), BROWSER))
         for (capability in BrowserCapability.entries) {
-            assertEquals(setOf(BROWSER), SandboxPolicy.capabilitiesOf(Browser(capability)))
-            assertEquals(allowed, check(SandboxSettings(browser = true), Browser(capability)))
+            assertEquals(setOf(BROWSER, NETWORK), SandboxPolicy.capabilitiesOf(Browser(capability)))
+            assertEquals(allowed, check(SandboxSettings(browser = true, network = SandboxSwitch.ON), Browser(capability)))
             assertTrue(check(SandboxSettings.ALL_ON.copy(browser = false), Browser(capability)) is SandboxVerdict.Denied)
+            // #26: Network off takes the browser away; Ask each time asks (the agent asks once per new host).
+            assertEquals(
+                denied("network access is off in this sandbox"),
+                check(SandboxSettings(browser = true, network = SandboxSwitch.OFF), Browser(capability)),
+            )
+            assertEquals(
+                denied("the browser is off in this sandbox"),
+                check(SandboxSettings(browser = false, network = SandboxSwitch.OFF), Browser(capability)),
+            )
+            assertEquals(
+                SandboxVerdict.NeedsAsk("this sandbox asks before using the network"),
+                check(SandboxSettings(browser = true, network = SandboxSwitch.ASK), Browser(capability)),
+            )
         }
+    }
+
+    @Test fun `the owner's browser opens unless the sandbox's network is off`() {
+        assertEquals(
+            "Network is off in the Work sandbox, so its browser can't open. Turn on Network for it in Settings → AI → Sandboxes.",
+            SandboxPolicy.ownerBrowserRefusal("Work", SandboxSettings.ALL_ON.copy(network = SandboxSwitch.OFF)),
+        )
+        assertNull(SandboxPolicy.ownerBrowserRefusal("Work", SandboxSettings(network = SandboxSwitch.ASK)))
+        assertNull(SandboxPolicy.ownerBrowserRefusal("Work", SandboxSettings(network = SandboxSwitch.ON)))
+        assertNull(
+            "the Browser switch is about the assistant's tools",
+            SandboxPolicy.ownerBrowserRefusal("Work", SandboxSettings(network = SandboxSwitch.ON, browser = false)),
+        )
     }
 
     @Test fun `each setting governs only its own capability`() {

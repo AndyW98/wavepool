@@ -3,6 +3,7 @@ package app.stillwater.ai.browser
 import android.annotation.SuppressLint
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
+import app.stillwater.ai.sandbox.SandboxSwitch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,7 +51,14 @@ data class BrowserSandbox(val id: String, val name: String, val profile: String)
  * The sandbox a browser tool call runs for. `AiAgent` puts it in the coroutine context of each browser call;
  * [BrowserActions] refuses a call without one, so a page is never used outside its sandbox.
  */
-class BrowserCall(val sandbox: BrowserSandbox) : AbstractCoroutineContextElement(BrowserCall) {
+class BrowserCall(
+    val sandbox: BrowserSandbox,
+    /**
+     * #26: the sandbox's Network now, read again whenever the page wants to go to another host: Off blocks it, "Ask each
+     * time" blocks a host the owner hasn't allowed in this session (the model is told to ask with `browser_open`).
+     */
+    val network: suspend () -> SandboxSwitch,
+) : AbstractCoroutineContextElement(BrowserCall) {
     companion object Key : CoroutineContext.Key<BrowserCall>
 }
 
@@ -74,6 +82,11 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
     private val requests = MutableStateFlow(0L)
     val visibilityRequests = requests.asStateFlow()
     private val visible = MutableStateFlow<Long?>(null)
+    /**
+     * #26: hosts the owner let the assistant reach in this session, per profile, for a sandbox whose Network is "Ask
+     * each time". Cleared when the session ends. Read from the agent's thread, so synchronized.
+     */
+    private val networkHosts = mutableMapOf<String, MutableSet<String>>()
 
     fun supported(): Boolean = profiles.supported()
 
@@ -105,6 +118,26 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         } == true
     }
 
+    /** #26: whether the owner allowed the assistant onto [host] in [sandbox]'s current (or next) session. */
+    fun networkApproved(sandbox: BrowserSandbox, host: String): Boolean = synchronized(networkHosts) {
+        SiteRules.normalizeHost(host)?.let { networkHosts[sandbox.profile]?.contains(it) } == true
+    }
+
+    /** #26: the owner allowed the assistant onto [host] for the rest of [sandbox]'s session. */
+    fun approveNetwork(sandbox: BrowserSandbox, host: String) {
+        val clean = SiteRules.normalizeHost(host) ?: return
+        synchronized(networkHosts) { networkHosts.getOrPut(sandbox.profile) { mutableSetOf() } += clean }
+    }
+
+    /**
+     * #26: ends the running page when its sandbox may no longer use the network ([networkOff] says so for its id),
+     * e.g. the owner just switched that sandbox's Network off. `AppContainer` calls it whenever a sandbox changes.
+     */
+    fun enforceNetwork(networkOff: (sandboxId: String) -> Boolean) {
+        val running = _sandbox.value ?: return
+        if (_active.value != null && networkOff(running.id)) end()
+    }
+
     /** The running page if it belongs to the sandbox [sandboxId]; never another sandbox's page. */
     fun activeFor(sandboxId: String): BrowserPage? = _active.value?.takeIf { _sandbox.value?.id == sandboxId }
 
@@ -119,6 +152,8 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         }
         if (!supported()) return null
         if (_active.value != null) end()
+        // A new session: hosts allowed for another sandbox without a page never carry over.
+        synchronized(networkHosts) { networkHosts.keys.retainAll { it == sandbox.profile } }
         retryDeletes()
         profiles.create(sandbox.profile)
         val page = pageFactory(sandbox.profile)
@@ -148,6 +183,8 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         _active.value = null
         _sandbox.value = null
         ownerInControl.value = false
+        // #26: the next session asks again for every host.
+        if (profile != null) synchronized(networkHosts) { networkHosts.remove(profile) }
         try {
             page?.destroy()
         } finally {

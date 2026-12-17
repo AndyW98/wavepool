@@ -182,15 +182,17 @@ class Sandboxes(
          * global switches no longer exist; `AppContainer` passes their stored values
          * (`AiSettings.legacyPythonSandbox`/`legacySandboxNetwork`, false when never set):
          * - code execution is on when the global "Python sandbox" was on (each run still needs its approval);
-         * - network is on when "Sandbox network access" was also on;
+         * - network is on when "Sandbox network access" was also on, otherwise Ask each time: since #26 the browser
+         *   needs Network, so Off would take the browser away; Ask lets it work, asking once per new site in a session
+         *   (and code, if it runs, asks before each request);
          * - library access is read and write: searching and opening files and queueing downloads into the
          *   library were always offered (queueing is a write and keeps its Ask approval);
          * - the browser is on: it was always offered while AI is on (where Android System WebView works).
          * With the global settings at their defaults (new installs, or after "Delete all AI data") that gives
-         * code and network off, library read and write, browser on.
+         * code off, network ask each time, library read and write, browser on. An existing Default row keeps its settings.
          */
         fun seedDefault(pythonEnabled: Boolean, pythonNetwork: Boolean) = SandboxSettings(
-            network = if (pythonEnabled && pythonNetwork) SandboxSwitch.ON else SandboxSwitch.OFF,
+            network = if (pythonEnabled && pythonNetwork) SandboxSwitch.ON else SandboxSwitch.ASK,
             libraryAccess = SandboxLibraryAccess.READ_WRITE,
             codeExecution = if (pythonEnabled) SandboxSwitch.ON else SandboxSwitch.OFF,
             browser = true,

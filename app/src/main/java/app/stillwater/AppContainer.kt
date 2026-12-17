@@ -336,7 +336,7 @@ class AppContainer(context: Context) {
         WebViewBrowserPage(appContext, profile)
     }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     private val aiApprovals = AiApprovals(db.ai())
-    private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
+    private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier, aiApprovals::siteAllowsBrowse)
 
     /** #25: deletes browser profiles of sandboxes that no longer exist (or whose deletion failed). Main thread. */
     suspend fun sweepBrowserProfiles() {
@@ -357,7 +357,24 @@ class AppContainer(context: Context) {
         aiActions, aiApprovals,
         currentHost = { sandboxId -> browserSession.activeFor(sandboxId)?.currentHost() },
         isOffered = { it !is BrowserAction || (aiClient.enabled && browserSession.supported()) },
+        networkApproved = browserSession::networkApproved,
+        approveNetwork = browserSession::approveNetwork,
     )
+
+    /**
+     * #26: ends the browser session as soon as its sandbox's Network is switched off. Runs for
+     * the app's lifetime, from `StillwaterApp`'s start-up work.
+     */
+    suspend fun followBrowserNetwork() {
+        kotlinx.coroutines.flow.combine(sandboxes.observe(), browserSession.sandbox) { list, _ -> list }
+            .collect { list ->
+                withContext(Dispatchers.Main) {
+                    browserSession.enforceNetwork { id ->
+                        list.firstOrNull { it.id == id }?.network?.let { it == app.stillwater.ai.sandbox.SandboxSwitch.OFF } ?: false
+                    }
+                }
+            }
+    }
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
     val watchFolders = app.stillwater.watch.WatchFolders(

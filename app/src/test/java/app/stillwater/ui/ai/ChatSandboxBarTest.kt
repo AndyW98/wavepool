@@ -45,7 +45,7 @@ class ChatSandboxBarTest {
     @Test fun `shows the chat's sandbox and its settings at a glance`() {
         show(AiChatEntity("c", "C", null, 1, 1))
         compose.onNodeWithText("Sandbox: Default").assertExists()
-        compose.onNodeWithText("Network off · Library read and write · Code off · Browser on").assertExists()
+        compose.onNodeWithText("Network off · Library read and write · Code off · Browser off (no network)").assertExists()
     }
 
     @Test fun `a chat in an on-device-only sandbox says so`() {

@@ -27,6 +27,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +75,8 @@ class SandboxesSectionTest {
     @Test fun `Default is listed and open, seeded from today's settings`() {
         show()
         awaitText("Default")
-        awaitText("Network off · Library read and write · Code off · Browser on")
+        // #26: Default's Network starts at Ask each time, so its browser asks per site.
+        awaitText("Network ask each time · Library read and write · Code off · Browser asks per site")
         listOf("Network", "Your library", "Run code", "Browser", "No access", "Read only", "Read and write")
             .forEach { compose.onNodeWithText(it).assertExists() }
         compose.onAllNodesWithText("Ask each time").fetchSemanticsNodes().let { assertEquals(2, it.size) }
@@ -84,8 +86,8 @@ class SandboxesSectionTest {
         show()
         awaitText("Default")
 
-        compose.onAllNodesWithText("Ask each time")[0].performClick()
-        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.network == SandboxSwitch.ASK }
+        compose.onAllNodesWithText("On")[0].performClick()
+        compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.network == SandboxSwitch.ON }
         compose.onNodeWithText("Read only").performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess == SandboxLibraryAccess.READ_ONLY }
         compose.onAllNodesWithText("On")[1].performClick()
@@ -93,7 +95,7 @@ class SandboxesSectionTest {
         compose.onNodeWithContentDescription("Browser").performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.browser == false }
 
-        awaitText("Network ask each time · Library read only · Code on · Browser off")
+        awaitText("Network on · Library read only · Code on · Browser off")
     }
 
     @Test fun `on-device model only is a separate switch that leaves Network alone`() {
@@ -183,5 +185,29 @@ class SandboxesSectionTest {
             "This deletes the sandbox and every file in its folder (it has no chats) from this device, with its browser sign-ins and site exceptions. This can't be undone.",
             deleteSandboxWarning(0),
         )
+    }
+
+    @Test fun `the browser's summary and subtitle follow Network`() {
+        val base = SandboxEntity("w", "Work", "w", 1, 1, browser = true)
+        assertEquals("Browser off (no network)", browserSummary(base))
+        assertEquals("Browser asks per site", browserSummary(base.copy(network = SandboxSwitch.ASK)))
+        assertEquals("Browser on", browserSummary(base.copy(network = SandboxSwitch.ON)))
+        assertEquals("Browser off", browserSummary(base.copy(network = SandboxSwitch.ON, browser = false)))
+        assertEquals(
+            "Network off · Library no access · Code off · Browser off (no network)", sandboxSummary(base),
+        )
+
+        assertTrue(browserSubtitle(true, SandboxSwitch.OFF).endsWith("Network is off, so neither you nor the assistant can open the browser here."))
+        assertTrue(browserSubtitle(true, SandboxSwitch.ASK).endsWith("the assistant asks before each new site in a session."))
+        assertTrue(browserSubtitle(true, SandboxSwitch.ON).endsWith("Sign-ins and site exceptions stay in this sandbox."))
+        assertTrue(browserSubtitle(false, SandboxSwitch.OFF).endsWith("unavailable until it is updated."))
+    }
+
+    @Test fun `a sandbox's summary shows when Network blocks its browser`() {
+        val work = runBlocking { container.sandboxes.create("Work").also { container.sandboxes.setBrowser(it.id, true) } }
+        show()
+        awaitText("Network off · Library no access · Code off · Browser off (no network)")
+        runBlocking { container.sandboxes.setNetwork(work.id, SandboxSwitch.ASK) }
+        awaitText("Network ask each time · Library no access · Code off · Browser asks per site")
     }
 }

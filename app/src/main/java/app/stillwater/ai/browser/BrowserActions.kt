@@ -1,6 +1,7 @@
 package app.stillwater.ai.browser
 
 import app.stillwater.ai.data.AiTier
+import app.stillwater.ai.sandbox.SandboxSwitch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
@@ -15,6 +16,8 @@ internal class BrowserActions(
     private val session: BrowserSession,
     /** The Browse tier of a host in a sandbox (its site rules), asked before the page leaves for another host. */
     private val browseTier: suspend (sandboxId: String, host: String) -> AiTier,
+    /** #26: whether the sandbox has a Browse site exception of Allow for a host (see `AiApprovals.siteAllowsBrowse`). */
+    private val siteAllows: suspend (sandboxId: String, host: String) -> Boolean = { _, _ -> false },
     private val onBrowserUsed: suspend (BrowserPage) -> Boolean = session::reveal,
 ) {
     val actions: List<BrowserAction> = listOf(
@@ -100,7 +103,10 @@ internal class BrowserActions(
             val args = argumentsJson.arguments() ?: throw IllegalArgumentException("The model sent an invalid action")
             if (opens && args.url() == null) return BrowserResult("Only http and https pages can be opened")
             // #25: a call runs only for its chat's sandbox, and only ever sees that sandbox's page.
-            val sandbox = currentCoroutineContext()[BrowserCall]?.sandbox ?: return BrowserResult(NO_SANDBOX)
+            val call = currentCoroutineContext()[BrowserCall] ?: return BrowserResult(NO_SANDBOX)
+            val sandbox = call.sandbox
+            // #26: the agent checked the sandbox already; this is the backstop.
+            if (call.network() == SandboxSwitch.OFF) return BrowserResult(NETWORK_OFF)
             if (session.ownerInControl.value) return BrowserResult(OWNER_DRIVING)
             val page = session.activeFor(sandbox.id) ?: if (opens) session.start(sandbox) else null
             if (page == null) return BrowserResult(if (opens) UNSUPPORTED else PageModel.NO_PAGE)
@@ -113,9 +119,22 @@ internal class BrowserActions(
             if (capability == BrowserCapability.INTERACT) {
                 PageModel.actionTarget(page.state.value?.elements.orEmpty(), args.element())
             }
-            page.navigationGate = { host -> browseTier(sandbox.id, host) }
+            page.navigationGate = { host -> gate(call, host) }
             return perform(page, args)
         }
+    }
+
+    /**
+     * The tier for the page going to [host] on its own (a link, a redirect, back or forward): the Browse tier and the
+     * sandbox's site exceptions, and (#26) the sandbox's Network, read now. Off never lets the page leave; "Ask each
+     * time" lets it onto a host only once the owner allowed it in this session or always allowed it in this sandbox.
+     */
+    internal suspend fun gate(call: BrowserCall, host: String): AiTier {
+        val network = call.network()
+        if (network == SandboxSwitch.OFF) return AiTier.NEVER
+        val tier = browseTier(call.sandbox.id, host)
+        if (tier != AiTier.ALLOW || network == SandboxSwitch.ON) return tier
+        return if (session.networkApproved(call.sandbox, host) || siteAllows(call.sandbox.id, host)) AiTier.ALLOW else AiTier.ASK
     }
 
     private fun PageState.result(): BrowserResult = BrowserResult(when {
@@ -151,6 +170,7 @@ internal class BrowserActions(
         const val OWNER_DRIVING = "The owner is using the browser."
         const val UNSUPPORTED = "Browser use needs a newer Android System WebView"
         const val NO_SANDBOX = "The browser runs only for a chat in a sandbox."
+        const val NETWORK_OFF = "Network access is off in this sandbox, so the browser can't be used."
         private const val ELEMENT = """{"element":{"type":"integer"}}"""
     }
 }

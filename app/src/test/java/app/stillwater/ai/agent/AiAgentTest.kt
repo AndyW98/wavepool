@@ -614,6 +614,134 @@ class AiAgentTest {
         )
     }
 
+    @Test fun `network off hides browser tools and refuses a forced call`() = runBlocking {
+        val browse = FakeBrowserAction(BrowserCapability.BROWSE)
+        val provider = ScriptedProvider(listOf(call.copy(name = browse.id)))
+        browserAgent(browse, action)
+            .run(provider, "model", emptyList(), true, fixed(SandboxSettings.ALL_ON.copy(network = SandboxSwitch.OFF)), browserSandbox = { box }) { _ ->
+                error("No prompt")
+            }.toList()
+        assertEquals(listOf(action.id), provider.requests.first().tools.map { it.name })
+        assertTrue(provider.requests.first().messages.none { it.text.contains(AiContext.BROWSER_NOTE) })
+        assertEquals(0, browse.runs)
+        assertEquals(
+            PageModel.untrusted("Not allowed in this chat's sandbox: network access is off in this sandbox"),
+            provider.requests.last().messages.last().text,
+        )
+    }
+
+    /** #26: an agent whose browser session remembers the hosts the owner allowed, like `BrowserSession`. */
+    private fun networkAgent(approved: MutableSet<Pair<String, String>>, vararg actions: AiAction, host: String = "News.Example") =
+        AiAgent(
+            AiActionRegistry(actions.toList()), AiApprovals(db.ai()), currentHost = { host },
+            networkApproved = { sandbox, h -> (sandbox.profile to h) in approved },
+            approveNetwork = { sandbox, h -> approved += sandbox.profile to h },
+        )
+
+    @Test fun `network ask asks once per new host in a browser session`() = runBlocking {
+        val browse = FakeBrowserAction(BrowserCapability.BROWSE)
+        val approved = mutableSetOf<Pair<String, String>>()
+        val asked = mutableListOf<PendingApproval>()
+        val ask = fixed(SandboxSettings.ALL_ON.copy(network = SandboxSwitch.ASK))
+        val agent = networkAgent(approved, browse)
+        val provider = ScriptedProvider(listOf(call.copy(name = browse.id), call.copy(name = browse.id)))
+        agent.run(provider, "model", emptyList(), true, ask, browserSandbox = { box }) { asked += it; Decision.ALLOW_ONCE }.toList()
+        assertEquals(listOf(browse.id), provider.requests.first().tools.map { it.name })
+        assertEquals("the second call on the same host doesn't ask", 1, asked.size)
+        assertEquals("news.example", asked.single().host)
+        assertEquals(AiAgent.BROWSER_NETWORK_ASK, asked.single().sandboxReason)
+        assertTrue("the card offers Always allow on this site", asked.single().canAlwaysAllow)
+        assertEquals(2, browse.runs)
+        assertEquals(setOf(box.profile to "news.example"), approved)
+        assertTrue("allow once saves no rule", db.ai().siteRules(D).isEmpty())
+
+        // A new session (nothing approved) asks again; Deny runs nothing and remembers nothing.
+        approved.clear()
+        agent.run(ScriptedProvider(listOf(call.copy(name = browse.id))), "model", emptyList(), true, ask, browserSandbox = { box }) {
+            asked += it
+            Decision.DENY
+        }.toList()
+        assertEquals(2, asked.size)
+        assertEquals(2, browse.runs)
+        assertTrue(approved.isEmpty())
+
+        // With Network on nothing asks.
+        agent.run(ScriptedProvider(listOf(call.copy(name = browse.id))), "model", emptyList(), true, allOn, browserSandbox = { box }) {
+            error("No prompt")
+        }.toList()
+        assertEquals(3, browse.runs)
+    }
+
+    @Test fun `always allow under network ask saves a site exception in the chat's sandbox`() = runBlocking {
+        val interact = FakeBrowserAction(BrowserCapability.INTERACT)
+        val browse = FakeBrowserAction(BrowserCapability.BROWSE)
+        val approved = mutableSetOf<Pair<String, String>>()
+        val ask = fixed(SandboxSettings.ALL_ON.copy(network = SandboxSwitch.ASK))
+        val agent = networkAgent(approved, interact, browse)
+        agent.run(ScriptedProvider(listOf(call.copy(name = interact.id))), "model", emptyList(), true, ask, browserSandbox = { box }) {
+            assertEquals(AiAgent.BROWSER_NETWORK_ASK, it.sandboxReason)
+            Decision.ALWAYS_ALLOW
+        }.toList()
+        assertEquals(1, interact.runs)
+        assertEquals(
+            setOf(
+                AiSiteRuleEntity("news.example", BrowserCapability.INTERACT.id, AiTier.ALLOW, D),
+                AiSiteRuleEntity("news.example", BrowserCapability.BROWSE.id, AiTier.ALLOW, D),
+            ),
+            db.ai().siteRules(D).toSet(),
+        )
+        assertTrue(AiApprovals(db.ai()).siteAllowsBrowse(D, "news.example"))
+        assertFalse(AiApprovals(db.ai()).siteAllowsBrowse("work", "news.example"))
+
+        // A later session doesn't ask for that site in this sandbox, but does in another one.
+        approved.clear()
+        agent.run(ScriptedProvider(listOf(call.copy(name = browse.id))), "model", emptyList(), true, ask, browserSandbox = { box }) {
+            error("No prompt")
+        }.toList()
+        assertEquals(1, browse.runs)
+        val work = BrowserSandbox("work", "Work", BrowserSandbox.profileName("work", 1))
+        val asked = mutableListOf<PendingApproval>()
+        agent.run(ScriptedProvider(listOf(call.copy(name = browse.id))), "model", emptyList(), true, ask, browserSandbox = { work }) {
+            asked += it
+            Decision.DENY
+        }.toList()
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun `network switched off while the card is open refuses the browser call`() = runBlocking {
+        val browse = FakeBrowserAction(BrowserCapability.BROWSE)
+        val approved = mutableSetOf<Pair<String, String>>()
+        var settings = SandboxSettings.ALL_ON.copy(network = SandboxSwitch.ASK)
+        val provider = ScriptedProvider(listOf(call.copy(name = browse.id)))
+        networkAgent(approved, browse).run(provider, "model", emptyList(), true, { settings }, browserSandbox = { box }) {
+            settings = settings.copy(network = SandboxSwitch.OFF)
+            Decision.ALLOW_ONCE
+        }.toList()
+        assertEquals(0, browse.runs)
+        assertTrue(approved.isEmpty())
+        assertEquals(
+            PageModel.untrusted("Not allowed in this chat's sandbox: network access is off in this sandbox"),
+            provider.requests.last().messages.last().text,
+        )
+    }
+
+    @Test fun `the browser call carries the sandbox's network, read when the page asks`() = runBlocking {
+        var network: (suspend () -> SandboxSwitch)? = null
+        val browse = object : BrowserAction by FakeBrowserAction(BrowserCapability.BROWSE) {
+            override suspend fun runBrowser(argumentsJson: String, approvedHost: String?): BrowserResult {
+                network = currentCoroutineContext()[BrowserCall]?.network
+                return BrowserResult("ok")
+            }
+        }
+        var settings = SandboxSettings.ALL_ON
+        browserAgent(browse).run(ScriptedProvider(listOf(call.copy(name = browse.id))), "model", emptyList(), true, { settings }, browserSandbox = { box }) {
+            error("No prompt")
+        }.toList()
+        assertEquals(SandboxSwitch.ON, network!!())
+        settings = settings.copy(network = SandboxSwitch.OFF)
+        assertEquals(SandboxSwitch.OFF, network!!())
+    }
+
     @Test fun `a provider's tool filter and the sandbox both apply`() = runBlocking {
         val queue = Code("queue_download")
         val local = object : AiProvider {
