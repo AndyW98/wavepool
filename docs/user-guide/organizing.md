@@ -78,8 +78,8 @@ Files you own can leave Wave Pool only when you ask. Select them and open **⋮*
 - **Save a copy…** (one file) opens Android's "save as" picker so you can put a copy in Files, Drive or any
   storage app. The name is the file's title plus its extension (a score is saved as `.musicxml`).
 
-**Recordings are never included silently.** If a selected score has recordings, Wave Pool asks:
-**Share the score only**, or **Score and its 2 recordings**. Pick the second to send the audio too.
+**Recordings are never included silently.** If a selected file has [recordings](record-audio.md), Wave Pool asks:
+**Share the file only**, or **File and its 2 recordings**. Pick the second to send the audio too.
 
 These menu items appear for your own files only. Another device's files are streamed, never copied: download
 one to this device first, then share it. Tapping a file in the library still opens it inside Wave Pool, never

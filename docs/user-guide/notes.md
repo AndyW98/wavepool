@@ -10,7 +10,7 @@ Tap the pencil to edit a note on this device. Wave Pool shows the Markdown text.
 done, tap **Save version** and give the version a name if you like ("Shopping", "Draft 2").
 
 Saving never changes the file you added. Each save is a new **version** of the note, made on top of
-the one you were looking at, like the [versions of a score](sheet-music.md). The original stays as
+the one you were looking at, like the [versions of a PDF](draw-on-pdfs.md). The original stays as
 it was added, and several versions can grow from the same one.
 
 **Cancel** (or Back) leaves the editor. If you've made changes, Wave Pool asks before discarding
