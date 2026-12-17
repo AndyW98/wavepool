@@ -1,4 +1,4 @@
-# Stillwater CI: unit tests + coverage, lint, debug APK, and the documentation site on GitLab Pages.
+# Wave Pool CI: unit tests + coverage, lint, debug APK, and the documentation site on GitLab Pages.
 # See docs/developer/ci-and-pages.md.
 
 stages:
@@ -78,7 +78,7 @@ assemble-apk:
   script:
     - ./gradlew :app:assembleDebug
   artifacts:
-    name: "stillwater-debug-$CI_COMMIT_SHORT_SHA"
+    name: "wave-pool-debug-$CI_COMMIT_SHORT_SHA"
     expire_in: 30 days
     paths:
       - app/build/outputs/apk/debug/*.apk

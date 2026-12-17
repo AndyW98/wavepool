@@ -131,7 +131,7 @@ class PeerManagerTest {
     }
 
     @Test fun `a peer on an older protocol version is ignored`() {
-        repeat(10) { server.enqueue(infoResponse("tablet", protocol = 1)) }
+        repeat(10) { server.enqueue(infoResponse("tablet", protocol = PeerProtocol.VERSION - 1)) }
         dao.rows.value = listOf(PeerEntity("tablet", "Tablet", 0))
         discovery.devices.value = mapOf("tablet" to device("tablet", "Tablet"))
         runBlocking { withTimeout(5_000) { while (server.requestCount == 0) kotlinx.coroutines.delay(20) } }

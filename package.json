@@ -1,5 +1,5 @@
 {
-  "name": "stillwater-release-tooling",
+  "name": "wave-pool-release-tooling",
   "private": true,
   "description": "Release automation only (semantic-release). The app itself is built with Gradle.",
   "scripts": {

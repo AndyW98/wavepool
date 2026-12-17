@@ -2,7 +2,7 @@
 
 ## Why back up
 
-Files (videos, PDFs and others) copied or downloaded into Stillwater live in the app's own storage, which **Android deletes
+Files (videos, PDFs and others) copied or downloaded into Wave Pool live in the app's own storage, which **Android deletes
 when the app is uninstalled**. A backup lets you move to a new phone or reinstall without losing
 your library.
 
@@ -13,13 +13,13 @@ your library.
 1. Choose whether to **Include files** (the size is shown). Without them, the backup is
    small: folders, titles, links, tags, favourites, watch progress and last-read pages, subscriptions and your device list. Files that came from a link can then be downloaded again on restore.
 2. **Choose where to save**: the system file picker opens with the name
-   `stillwater-backup-<date>.zip`. Save it anywhere you can pick: an SD card, a USB drive, or a
+   `wave-pool-backup-<date>.zip`. Save it anywhere you can pick: an SD card, a USB drive, or a
    folder your cloud app syncs. The backup is **one `.zip` file**, so it is easy to copy, move or share.
 
 Inside the zip:
 
 ```
-stillwater-backup-2026-11-28.zip
+wave-pool-backup-2026-11-28.zip
   stillwater-backup.json          everything except the files (compressed)
   videos/Trips/Beach day.mp4      (if included) readable names, by folder
   files/Trips/Bach prelude.pdf    PDFs and other files go under files/
@@ -35,8 +35,8 @@ Progress shows in Settings and in a notification. The last backup's date and fil
 
 ## Restore
 
-**Settings → Backup → Restore…**, then pick a backup `.zip`. Backups made by earlier versions
-were folders: choose **Old backup folder** and pick the `Stillwater backup …` folder to restore those. Before anything
+**Settings → Backup → Restore…**, then pick a backup `.zip`. Older backups
+were folders: choose **Old backup folder** and pick the backup folder to restore those. Before anything
 happens you see what will be done:
 
 - **copied from the backup**: files that are in the backup;

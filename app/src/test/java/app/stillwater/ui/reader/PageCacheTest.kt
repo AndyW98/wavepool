@@ -47,12 +47,15 @@ class PageCacheTest {
         assertTrue(shown.isRecycled)
     }
 
-    @Test fun `clear recycles everything`() {
+    @Test fun `closing recycles unused pages and leaves displayed ones to their leases`() {
         val cache = PageCache()
         val a = bmp(); val b = bmp()
         cache.put(key(0), a); cache.put(key(1), b); cache.pin(key(1))
-        cache.clear()
-        assertTrue(a.isRecycled && b.isRecycled)
-        assertNull(cache[key(0)])
+        cache.close()
+        assertTrue(a.isRecycled)
+        assertFalse(b.isRecycled)
+        assertNull(cache[key(1)])
+        cache.unpin(key(1))
+        assertTrue(b.isRecycled)
     }
 }

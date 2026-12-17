@@ -6,12 +6,16 @@ import app.stillwater.data.local.FileLinkTo
 import app.stillwater.data.local.LocalLibrary
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.storage.LibraryStorage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 /** Wraps a raw AAC stream in an M4A so the library and player treat it like any other recording. */
 fun interface AudioFinalizer {
@@ -47,14 +51,29 @@ class TakeIngest(
     private val finalizer: AudioFinalizer,
     private val store: TakeStore,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    private val trimAudio: (File) -> AdtsScan = Adts::trimToWholeFrames,
 ) {
     suspend fun ingest(take: PendingTake, recovered: Boolean): TakeOutcome {
-        val scan = withContext(Dispatchers.IO) { runCatching { Adts.trimToWholeFrames(take.audio) }.getOrNull() }
-        if (scan == null || scan.frames == 0) {
+        // A crash after the row commits but before the take is removed must find the same library ID.
+        val id = UUID.nameUUIDFromBytes("stillwater-recording:${take.id}".encodeToByteArray()).toString()
+        if (library.get(id) != null) {
+            store.discard(take)
+            return TakeOutcome.Added(id)
+        }
+        val scan = try {
+            withContext(Dispatchers.IO) { trimAudio(take.audio) }
+        } catch (_: IOException) {
+            return TakeOutcome.KeptForRetry
+        }
+        if (scan.frames == 0) {
             store.discard(take)
             return TakeOutcome.Empty
         }
-        val staged = storage.newRecordingInput()
+        val staged = try {
+            storage.newRecordingInput()
+        } catch (_: IOException) {
+            return TakeOutcome.KeptForRetry
+        }
         if (!finalizer.toM4a(take.audio, staged)) {
             staged.delete()
             return TakeOutcome.KeptForRetry
@@ -63,19 +82,22 @@ class TakeIngest(
         val score = take.scoreId.takeIf { it.isNotEmpty() }?.let { library.get(it) }
         val timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone).format(Instant.ofEpochMilli(take.startedAt))
         val title = "${take.scoreTitle} — recording $timestamp" + if (recovered) " (recovered)" else ""
-        val id = try {
-            library.ingest(
+        try {
+            val added = library.ingestTake(
+                id,
                 IngestRequest.File(
                     staged.toURI().toString(), keepInPlace = false, folderId = score?.folderId,
                     title = title, expectedKind = FileKind.VIDEO, // audio counts as video
                 ),
                 score?.let { FileLinkTo(it.id, "recording_of") },
             )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            staged.delete()
+            if (!added) staged.delete()
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { if (library.get(id) == null) staged.delete() }
             throw e
         } catch (_: Exception) {
-            staged.delete()
+            // The scheduler may have failed after committing the row. Keep its input for startup recovery.
+            if (library.get(id) == null) staged.delete()
             return TakeOutcome.KeptForRetry
         }
         store.discard(take)

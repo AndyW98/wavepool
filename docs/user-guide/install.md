@@ -1,6 +1,6 @@
 # Install
 
-Stillwater isn't in an app store. You install the APK file directly ("sideloading").
+Wave Pool isn't in an app store. You install the APK file directly ("sideloading").
 
 **Requirements:** Android 8.0 or newer. For streaming between devices, all of them need to be on
 the same Wi-Fi network.
@@ -10,7 +10,7 @@ the same Wi-Fi network.
 === "From GitHub Releases (recommended)"
 
     1. Open the project's **Releases** page on GitHub and pick the latest release.
-    2. Under **Assets**, download `stillwater-<version>-arm64-v8a.apk` (see *Which APK?* below).
+    2. Under **Assets**, download `wave-pool-<version>-arm64-v8a.apk` (see *Which APK?* below).
     3. Optional: compare its checksum with `SHA256SUMS.txt`.
 
     Release APKs are signed with the project's release key, so each new release installs over the
@@ -64,7 +64,7 @@ Installing the wrong one fails with *"App not installed"*, which is harmless; ju
     other. When switching, back up first (Settings → Backup & restore), uninstall, install, restore.
 
 !!! warning "Uninstalling deletes the library"
-    Videos copied or downloaded into Stillwater live in the app's own storage
+    Videos copied or downloaded into Wave Pool live in the app's own storage
     (`Android/data/app.stillwater/files`). Android **deletes that folder when the app is
     uninstalled**, and the app doesn't use cloud backup. Videos you added with
     **Keep files where they are** stay where they were.
@@ -73,10 +73,24 @@ Installing the wrong one fails with *"App not installed"*, which is harmless; ju
 
 The first launch takes a few extra seconds in the background while the link downloader unpacks.
 
-- **Android 17 and newer** ask to let Stillwater find and connect to **devices on your local
+- **Android 17 and newer** ask to let Wave Pool find and connect to **devices on your local
   network**. Allow it, or your other devices won't be able to find each other.
 - **Android 13 and newer** ask for **notifications** the first time you add a video. They show
   progress while a video is downloading or copying, and let long downloads keep running in the
   background.
 
 Next: [Tour of the app](tour.md).
+
+## Check for updates in Wave Pool
+
+Open **Settings → About → Check for updates** to see a newer compatible release, its notes, and its
+download size. Production releases are selected by default. Turn on **Include prereleases** if you
+want to see preview builds.
+
+Tap **Download update** to fetch the APK from GitHub. Tap the progress button to cancel. Wave Pool
+checks the downloaded file before making **Install update** available. Android shows its own
+installation confirmation. If Android asks you to allow installs from Wave Pool, change the setting,
+return to About, and tap **Install update** again.
+
+If you installed Wave Pool from a store or on a managed device, use that installation source for
+updates. Checking is manual, so offline use and startup work without a GitHub connection.

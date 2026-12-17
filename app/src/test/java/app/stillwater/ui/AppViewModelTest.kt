@@ -416,10 +416,10 @@ class AppViewModelTest {
         assertEquals(listOf("Winter", "Spring", "Someday", "Autumn"), await { vm.concertChoices.first { it.size == 4 } }.map { it.name })
     }
 
-    @Test fun `tapping a file Stillwater can't show never hands it to another app`() {
+    @Test fun `tapping a file Wave Pool can't show never hands it to another app`() {
         insertOther("o1", "txt", "text/plain")
         vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, id = "o1"))
-        assertEquals("Stillwater can't show this kind of file. Select it and choose Open with.", await { vm.messages.first() })
+        assertEquals("Wave Pool can't show this kind of file. Select it and choose Open with.", await { vm.messages.first() })
         assertEquals(Screen.Library, vm.screen.value)
     }
 

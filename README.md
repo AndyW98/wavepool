@@ -1,13 +1,16 @@
-# Stillwater
+# Wave Pool
 
-A private, single-user file library for Android: videos, PDFs and other files. Add videos by
+A private, single-user AI file manager for Android: a library of videos, PDFs, notes and other
+files, with an optional AI assistant that has its own in-app browser, on-device models and a
+sandboxed Python workspace. Add videos by
 pasting a link, or pick files of any kind,
 organize them into folders, and browse/search them from a local index. Other installs of the app
 on the same home network (an allowlist you configure) show up as sources you can stream from.
 
 Android only. No accounts, no cloud, no server component yet (see [Design decisions](docs/developer/decisions.md)).
 
-The optional [AI assistant](docs/user-guide/ai-assistant.md) chats with an OpenAI-compatible server you configure.
+The optional [AI assistant](docs/user-guide/ai-assistant.md) talks to a cloud provider or an OpenAI-compatible server
+you connect, or to a model on the phone. It stays off until you turn it on.
 
 ## Documentation
 
@@ -29,11 +32,11 @@ published alongside it.
    the `assemble-apk` CI job's artifacts, or build it with `./gradlew :app:assembleDebug`.
 2. Tap **Add files**, then paste a link (YouTube, Vimeo, most sites, playlists: a preview and
    quality picker appear, like MeTube) or choose files.
-3. To stream between your devices: open Stillwater on both (same Wi-Fi), go to
+3. To stream between your devices: open Wave Pool on both (same Wi-Fi), go to
    **Settings → Add a device**, and tap **Add**. The device appears in the left rail; tap it to browse
    and stream (videos) or read (PDFs). Use **Download to this device** to keep a copy.
 
-4. Or skip the copy-paste: **Share → Add to Stillwater** from YouTube or your browser.
+4. Or skip the copy-paste: **Share → Add to Wave Pool** from YouTube or your browser.
 
 Also: an in-app PDF reader that remembers your page, other files that open in the app of your
 choice, resume and *Continue watching*, a Downloads queue (pause/resume, Wi-Fi only), playlist

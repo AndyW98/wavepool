@@ -29,15 +29,20 @@ class TakeStore(private val dir: File) {
         return take
     }
 
-    /** Takes found on disk. Marker files that can't be read are removed with their audio left for [orphanAudio]. */
+    /** Takes found on disk. A corrupt marker still lets its audio be recovered without a score link. */
     fun list(): List<PendingTake> {
         val markers = dir.listFiles { f -> f.isFile && f.extension == "take" }.orEmpty().sortedBy { it.name }
-        return markers.mapNotNull { read(it) }
+        return markers.map { read(it) ?: unlabelled(File(dir, "${it.nameWithoutExtension}.aac")) }
     }
 
     /** `.aac` files with no marker (the marker was lost or unreadable); worth keeping rather than deleting. */
     fun orphanAudio(): List<File> =
         dir.listFiles { f -> f.isFile && f.extension == "aac" && !File(dir, f.nameWithoutExtension + ".take").exists() }.orEmpty().toList()
+
+    internal fun unlabelled(audio: File): PendingTake {
+        val id = audio.nameWithoutExtension
+        return PendingTake(id, audio, File(dir, "$id.take"), "", "Recording", null, audio.lastModified())
+    }
 
     /** Removes the take's files once its audio is safely in the library (or was empty). */
     fun discard(take: PendingTake) {

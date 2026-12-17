@@ -1,7 +1,9 @@
 package app.stillwater.recording
 
 import app.stillwater.core.model.IngestStatus
+import app.stillwater.data.local.IngestScheduler
 import app.stillwater.data.local.LocalFile
+import app.stillwater.data.local.LocalLibrary
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.testing.TestLibrary
 import kotlinx.coroutines.runBlocking
@@ -16,6 +18,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.io.IOException
+import java.net.URI
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
@@ -109,6 +113,75 @@ class RecordingRecoveryTest {
         assertTrue(notices.single().contains("Recovered an unfinished recording"))
         assertFalse(orphan.exists())
         assertEquals(2, lib.db.localFiles().allIds().size)
+    }
+
+    @Test fun `playable audio with a corrupted marker is still recovered`() = runBlocking {
+        val take = stage(frames = 10)
+        take.marker.writeText("startedAt=0")
+
+        val recovered = recovery().recover().single()
+
+        assertTrue(recovered.contains("Recovered an unfinished recording"))
+        assertFalse(take.audio.exists())
+        assertFalse(take.marker.exists())
+        assertEquals(2, lib.db.localFiles().allIds().size)
+        assertTrue(lib.db.versions().linkedFrom(score.id, "recording_of").isEmpty())
+    }
+
+    @Test fun `an audio read failure preserves the take for another launch`() = runBlocking {
+        val take = stage(frames = 10)
+        val failing = TakeIngest(lib.library, lib.storage, finalizer, store, ZoneOffset.UTC) {
+            throw IOException("Read interrupted")
+        }
+
+        val notices = RecordingRecovery(store, failing).recover()
+
+        assertTrue(notices.single().contains("try again"))
+        assertTrue(take.audio.exists())
+        assertTrue(take.marker.exists())
+        assertEquals(1, lib.db.localFiles().allIds().size)
+        assertTrue(recovery().recover().single().contains("Recovered"))
+    }
+
+    @Test fun `restart after library admission does not add a second recording`() = runBlocking {
+        val take = stage(frames = 10)
+        val audio = take.audio.readBytes()
+        val marker = take.marker.readBytes()
+        assertTrue(recovery().recover().single().contains("Recovered"))
+        val id = lib.db.versions().linkedFrom(score.id, "recording_of").single()
+
+        // Restore the files a process could leave behind after submitting the library row.
+        take.audio.writeBytes(audio)
+        take.marker.writeBytes(marker)
+        recovery().recover()
+
+        assertEquals(listOf(id), lib.db.versions().linkedFrom(score.id, "recording_of"))
+        assertEquals(2, lib.db.localFiles().allIds().size)
+        assertFalse(take.audio.exists())
+        assertFalse(take.marker.exists())
+        lib.pipeline.process(id)
+        assertEquals(IngestStatus.READY, lib.library.get(id)?.status)
+    }
+
+    @Test fun `a scheduling failure after admission preserves the staged audio and the score link`() = runBlocking {
+        val take = stage(frames = 10)
+        val interruptedLibrary = LocalLibrary(lib.db, lib.storage, lib.pipeline, object : IngestScheduler {
+            override fun enqueue(videoId: String, needsNetwork: Boolean) { throw IllegalStateException("Scheduler unavailable") }
+            override fun cancel(videoId: String) = Unit
+        }, lib.probers)
+        val interrupted = RecordingRecovery(store, TakeIngest(interruptedLibrary, lib.storage, finalizer, store, ZoneOffset.UTC))
+
+        assertTrue(interrupted.recover().single().contains("try again"))
+        assertTrue(take.audio.exists())
+        val id = lib.db.versions().linkedFrom(score.id, "recording_of").single()
+        val input = checkNotNull(lib.db.localFiles().get(id)).file.input
+        assertTrue(File(URI(input)).isFile)
+
+        recovery().recover()
+        assertEquals(listOf(id), lib.db.versions().linkedFrom(score.id, "recording_of"))
+        assertEquals(2, lib.db.localFiles().allIds().size)
+        lib.pipeline.process(id)
+        assertEquals(IngestStatus.READY, lib.library.get(id)?.status)
     }
 
     @Test fun `the take in progress now is left alone`() = runBlocking {

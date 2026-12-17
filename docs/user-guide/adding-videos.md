@@ -1,49 +1,49 @@
 # Adding files
 
-Stillwater keeps **files**, and four kinds are treated differently:
+Wave Pool keeps **files**, and four kinds are treated differently:
 
 | Kind | Examples | In the library |
 |---|---|---|
-| **Videos** | `.mp4`, `.mkv`, `.webm`, `.mov`, … | Thumbnail, duration and size. Plays in Stillwater's [player](watching.md). |
-| **PDFs** | scores, manuals, papers | First page as the thumbnail, the page count and size. Reads in Stillwater's [PDF reader](reading-pdfs.md). |
-| **Notes** | Markdown files (`.md`, `.markdown`) | An **MD** badge and the size. Opens rendered in Stillwater's [notes viewer](notes.md), where you can edit it into new versions. |
+| **Videos** | `.mp4`, `.mkv`, `.webm`, `.mov`, … | Thumbnail, duration and size. Plays in Wave Pool's [player](watching.md). |
+| **PDFs** | scores, manuals, papers | First page as the thumbnail, the page count and size. Reads in Wave Pool's [PDF reader](reading-pdfs.md). |
+| **Notes** | Markdown files (`.md`, `.markdown`) | An **MD** badge and the size. Opens rendered in Wave Pool's [notes viewer](notes.md), where you can edit it into new versions. |
 | **Other files** | anything else (`.epub`, `.zip`, `.docx`, …) | No thumbnail; a badge with the extension and the size. Select it and tap **Open with** to use another app. |
 
 You can add them all the same ways: by link, by picking files, from watched folders (videos and
-PDFs only) or from another device. Stillwater tells the kind from the file's type, then its name.
+PDFs only) or from another device. Wave Pool tells the kind from the file's type, then its name.
 
 Tap **Add files** while *This device* is selected. One sheet covers both ways of adding.
 
 !!! tip "Fastest way: Share"
-    In YouTube, your browser or any app, tap **Share → Add to Stillwater**. Stillwater opens with the
+    In YouTube, your browser or any app, tap **Share → Add to Wave Pool**. Wave Pool opens with the
     link already pasted and the preview loading.
 
 !!! tip "Receive files from other apps"
     Files can come in from other apps as well. Share a PDF, a MusicXML score, a recording, an image or a note
-    from Files, your mail app, a chat or a notation app and choose **Add to Stillwater**, or open a PDF or
-    MusicXML file and choose **Stillwater**. See [Receiving files from other apps](#receiving-files-from-other-apps).
+    from Files, your mail app, a chat or a notation app and choose **Add to Wave Pool**, or open a PDF or
+    MusicXML file and choose **Wave Pool**. See [Receiving files from other apps](#receiving-files-from-other-apps).
 
 At the top, **Folder** chooses where the new files go. It defaults to the folder you're
 currently viewing, or *Unsorted*.
 
 ## Receiving files from other apps
 
-Other apps can hand files to Stillwater:
+Other apps can hand files to Wave Pool:
 
-- **Share → Add to Stillwater** for one or several files: PDFs, MusicXML (`.musicxml`, `.mxl`), recordings and other
+- **Share → Add to Wave Pool** for one or several files: PDFs, MusicXML (`.musicxml`, `.mxl`), recordings and other
   audio, videos, images and Markdown notes. Links still work as before (the link is pasted and previewed).
-- **Open with → Stillwater** for a PDF or MusicXML file in a file manager, mail app or chat.
+- **Open with → Wave Pool** for a PDF or MusicXML file in a file manager, mail app or chat.
 
-Stillwater **adds a copy** to *This device* (Unsorted) and shows **Adding 2 files…** while it does. The other app
-only lets Stillwater read the file for a short time, so it can't be linked in place. A PDF then asks what type
-of file it is (sheet music, book, programme or other), like a PDF you pick yourself. Stillwater never opens a
+Wave Pool **adds a copy** to *This device* (Unsorted) and shows **Adding 2 files…** while it does. The other app
+only lets Wave Pool read the file for a short time, so it can't be linked in place. A PDF then asks what type
+of file it is (sheet music, book, programme or other), like a PDF you pick yourself. Wave Pool never opens a
 shared file in another app on its own, and it skips files that are already in your library.
 
-Tap an imported `.musicxml` or `.mxl` file to open the score offline in Stillwater.
+Tap an imported `.musicxml` or `.mxl` file to open the score offline in Wave Pool.
 
 ## From a link
 
-Stillwater reads links the way [MeTube](https://github.com/alexta69/metube) does, using
+Wave Pool reads links the way [MeTube](https://github.com/alexta69/metube) does, using
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), so it works with YouTube, Vimeo and
 [most video sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), plus direct
 links to video files. On other pages, it looks for the videos the page itself contains.
@@ -68,7 +68,7 @@ even from a different link, e.g. `youtu.be/…` vs `youtube.com/watch?v=…`) an
 **Add again**. For playlists, videos you already have are skipped. Picked files with the same name
 and size as a video in your library are skipped too.
 
-**Other video sites and pages.** When yt-dlp doesn't know a site, Stillwater scans the page for
+**Other video sites and pages.** When yt-dlp doesn't know a site, Wave Pool scans the page for
 videos: video tags, streaming playlists (HLS/DASH), video links inside the page's player, and
 embedded players from video hosts. One video shows a normal preview labelled **Found on page**.
 Several show as **Found N videos on this page**, and **Add N videos** adds each one. Streamed
@@ -94,9 +94,9 @@ shows the reason if that fails too.
 ## From files on the device
 
 1. Choose whether to turn on **Keep files where they are**:
-    - **Off (default): copy.** The video is copied into Stillwater's library. The original stays
+    - **Off (default): copy.** The video is copied into Wave Pool's library. The original stays
       untouched, and you can delete it later if you like.
-    - **On: link.** Nothing is copied. Stillwater indexes the file where it is and plays it from
+    - **On: link.** Nothing is copied. Wave Pool indexes the file where it is and plays it from
       there. This saves space, but if you move or delete the original, the video stops playing.
 2. Tap **Choose files** and pick one or more files in the system file picker. Videos, PDFs and
    any other file type can be added. A PDF gets its first page as the thumbnail and shows its

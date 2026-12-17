@@ -122,9 +122,35 @@ class IncomingShareTest {
         assertEquals("%PDF-fake", copy.readText())
         assertEquals("pdf", copy.extension)
         assertEquals("Etude.pdf", staged.single().displayName)
-        assertEquals("the failed copy leaves nothing behind", 1, copy.parentFile!!.listFiles()!!.size)
+        // #119: the copy keeps the real name, so the import is titled "Etude", not after a temporary file.
+        assertEquals("Etude.pdf", copy.name)
+        val staging = copy.parentFile!!.parentFile!!
+        assertEquals("the failed copy leaves nothing behind", 1, staging.listFiles()!!.size)
+        assertEquals(1, copy.parentFile!!.listFiles()!!.size)
         storage.deleteRecordingInput(staged.single().uri)
         assertEquals(false, copy.exists())
-        assertEquals("odd names get no extension", "", storage.newSharedInput("weird.name with space").extension)
+        assertEquals("its folder goes too", false, copy.parentFile!!.exists())
+        assertEquals("odd names are kept as they are", "weird.name with space", storage.newSharedInput("weird.name with space").name)
+    }
+
+    @Test fun `two shared files with the same name don't collide`() {
+        val dir = java.nio.file.Files.createTempDirectory("share").toFile()
+        val storage = app.stillwater.storage.LibraryStorage(java.io.File(dir, "lib"))
+        val a = storage.newSharedInput("Etude.pdf")
+        val b = storage.newSharedInput("Etude.pdf")
+        assertEquals("Etude.pdf", a.name)
+        assertEquals("Etude.pdf", b.name)
+        assertEquals(false, a.absolutePath == b.absolutePath)
+    }
+
+    @Test fun `shared file names are made safe`() {
+        assertEquals("Etude No. 3.pdf", app.stillwater.storage.sharedFileName("Etude No. 3.pdf"))
+        assertEquals("secret.pdf", app.stillwater.storage.sharedFileName("../../secret.pdf"))
+        assertEquals("ab.pdf", app.stillwater.storage.sharedFileName("a:b*?.pdf"))
+        assertEquals("Song.musicxml", app.stillwater.storage.sharedFileName("Song.MUSICXML"))
+        assertEquals("shared", app.stillwater.storage.sharedFileName(null))
+        assertEquals("shared", app.stillwater.storage.sharedFileName("   "))
+        assertEquals(100, app.stillwater.storage.sharedFileName("x".repeat(300)).length)
+        assertEquals("shared.pdf", app.stillwater.storage.sharedFileName(".pdf"))
     }
 }

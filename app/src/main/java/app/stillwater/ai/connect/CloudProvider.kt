@@ -26,7 +26,7 @@ enum class CloudProvider(
         steps = listOf(
             "Sign in to OpenRouter, or create a free account.",
             "Add credit under Credits if you haven't yet: most models are paid.",
-            "Approve Stillwater, then come back to this app.",
+            "Approve Wave Pool, then come back to this app.",
         ),
         needsCredit = true,
         preferences = listOf(

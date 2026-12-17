@@ -25,7 +25,7 @@ echo "version=$version" > app/version.properties
 rm -rf dist && mkdir -p dist
 for apk in app/build/outputs/apk/release/app-*-release.apk; do
   abi=$(basename "$apk" | sed -E 's/^app-(.*)-release\.apk$/\1/')
-  cp "$apk" "dist/stillwater-$version-$abi.apk"
+  cp "$apk" "dist/wave-pool-$version-$abi.apk"
 done
 (cd dist && sha256sum ./*.apk | sed 's# \./# #' > SHA256SUMS.txt)
 ls -l dist

@@ -16,6 +16,16 @@ class RecordingPrefs(context: Context) {
     )
     val value: StateFlow<RecordingChoice> = state.asStateFlow()
 
+    private val keep = MutableStateFlow(prefs.getBoolean("keepRunning", false))
+
+    /** Settings › Recording: keep a take going with the screen off or the app in the background. Off by default. */
+    val keepRunning: StateFlow<Boolean> = keep.asStateFlow()
+
+    fun setKeepRunning(on: Boolean) {
+        prefs.edit().putBoolean("keepRunning", on).apply()
+        keep.value = on
+    }
+
     fun update(change: (RecordingChoice) -> RecordingChoice) {
         val n = change(state.value)
         prefs.edit().putString("quality", n.quality.name).putString("input", n.inputKey).apply()

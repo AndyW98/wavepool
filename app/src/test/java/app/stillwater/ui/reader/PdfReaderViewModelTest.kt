@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -413,8 +414,43 @@ class PdfReaderViewModelTest {
         advanceUntilIdle()
         assertEquals(ReaderState.Ready(5, 4), vm.state.value)
         assertEquals(2, pages.opened)
-        assertEquals(300, vm.acquirePage(0, 300).width)
-        vm.releasePage(0, 300)
+        vm.acquirePage(0, 300).use { assertEquals(300, it.bitmap.width) }
+    }
+
+    @Test fun `reopening during a render discards the old document's bitmap`() = runTest(dispatcher) {
+        val pages = FakePages(5)
+        val t = target()
+        val vm = vm(pages, t)
+        advanceUntilIdle()
+        pages.onRender = {
+            pages.onRender = {}
+            vm.close()
+            vm.reopen(t)
+        }
+        try {
+            vm.acquirePage(0, 300)
+            fail("expected the old visit's render to be abandoned")
+        } catch (_: CancellationException) {
+        }
+        advanceUntilIdle()
+        assertEquals(2, pages.opened)
+        assertEquals(1, pages.closes)
+        assertTrue(pages.bitmaps.all { it.isRecycled })
+        vm.acquirePage(0, 300).use { assertEquals(300, it.bitmap.width) }
+    }
+
+    @Test fun `simultaneous halves of the same page share the rendered bitmap`() = runTest(dispatcher) {
+        val pages = FakePages(5)
+        val vm = PdfReaderViewModel<String>(
+            target(), pages, onPage = {}, io = StandardTestDispatcher(testScheduler), saveScope = CoroutineScope(dispatcher),
+        )
+        advanceUntilIdle()
+        val top = async { vm.acquirePage(0, 300) }
+        val bottom = async { vm.acquirePage(0, 300) }
+
+        top.await().use { a ->
+            bottom.await().use { b -> assertSame(a.bitmap, b.bitmap) }
+        }
     }
 
     @Test fun `reopening a reader that is still open changes nothing`() = runTest(dispatcher) {
@@ -433,13 +469,44 @@ class PdfReaderViewModelTest {
         val pages = FakePages(5)
         val vm = vm(pages)
         advanceUntilIdle()
-        val first = vm.acquirePage(0, 300)
-        assertEquals(300, first.width) // re-rendered once its proportions were known
-        val renders = pages.rendered.size
-        assertSame(first, vm.acquirePage(0, 300))
-        assertEquals(300, vm.acquirePage(1, 300).width)
-        assertEquals(renders + 1, pages.rendered.size) // later pages use the known proportions
-        vm.releasePage(0, 300); vm.releasePage(0, 300); vm.releasePage(1, 300)
+        vm.acquirePage(0, 300).use { first ->
+            assertEquals(300, first.bitmap.width) // re-rendered once its proportions were known
+            val renders = pages.rendered.size
+            vm.acquirePage(0, 300).use { assertSame(first.bitmap, it.bitmap) }
+            vm.acquirePage(1, 300).use { assertEquals(300, it.bitmap.width) }
+            assertEquals(renders + 1, pages.rendered.size) // later pages use the known proportions
+        }
+    }
+
+    @Test fun `a previous visit only recycles displayed pages when the old UI releases them`() = runTest(dispatcher) {
+        val pages = FakePages(5)
+        val t = target()
+        val vm = vm(pages, t)
+        advanceUntilIdle()
+        val old = vm.acquirePage(0, 300)
+        vm.close()
+        vm.reopen(t)
+        advanceUntilIdle()
+        vm.acquirePage(0, 300).use { fresh ->
+            assertTrue(!old.bitmap.isRecycled)
+            old.close()
+            assertTrue(old.bitmap.isRecycled)
+            assertTrue(!fresh.bitmap.isRecycled)
+        }
+    }
+
+    @Test fun `closing a lease twice does not release another view's bitmap`() = runTest(dispatcher) {
+        val vm = vm(FakePages(5))
+        advanceUntilIdle()
+        val top = vm.acquirePage(0, 300)
+        val bottom = vm.acquirePage(0, 300)
+        vm.close()
+
+        top.close()
+        top.close()
+        assertTrue(!bottom.bitmap.isRecycled)
+        bottom.close()
+        assertTrue(bottom.bitmap.isRecycled)
     }
 
     @Test fun `renders a JPEG attachment through the open PDF port once`() = runTest(dispatcher) {
@@ -677,9 +744,9 @@ class PdfReaderViewModelTest {
         )
         advanceUntilIdle()
         val selected = vm.selected.value
-        vm.acquirePage(0, 300, selected)
+        val lease = vm.acquirePage(0, 300, selected)
         assertEquals(listOf("root.ink", "child.ink"), drawn.distinct())
-        vm.releasePage(0, 300, selected)
+        lease.close()
         vm.close()
     }
 
@@ -700,10 +767,10 @@ class PdfReaderViewModelTest {
             fileId = "score", versions = versions, renderer = InkPageRenderer(SavedInk(emptyMap())) { _, strokes -> drawn += strokes },
         )
         advanceUntilIdle()
-        vm.acquirePage(0, 300, vm.selected.value)
+        val lease = vm.acquirePage(0, 300, vm.selected.value)
         assertEquals(listOf("base", "child"), loads)
         assertEquals(listOf("keep", "new"), drawn.distinct())
-        vm.releasePage(0, 300, vm.selected.value)
+        lease.close()
         vm.close()
     }
 
@@ -762,9 +829,9 @@ class PdfReaderViewModelTest {
         advanceUntilIdle()
         vm.erase(0) { it == "s0" }
         val erased = vm.draft.value.erased[0].orEmpty()
-        vm.acquirePage(0, 300, vm.selected.value, erased)
+        val lease = vm.acquirePage(0, 300, vm.selected.value, erased)
         assertEquals(listOf("s1"), drawn.distinct())
-        vm.releasePage(0, 300, vm.selected.value, erased)
+        lease.close()
         vm.close()
     }
 

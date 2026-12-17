@@ -76,7 +76,7 @@ sealed interface IncomingShare {
                 val input = resolver.openInputStream(android.net.Uri.parse(f.uri)) ?: error("unreadable")
                 input.use { i -> target.outputStream().use { i.copyTo(it) } }
                 app.stillwater.ui.PickedFile(target.toURI().toString(), f.displayName, target.length())
-            }.getOrElse { target.delete(); null }
+            }.getOrElse { target.delete(); target.parentFile?.delete(); null } // the folder only goes if empty
         }
     }
 }
