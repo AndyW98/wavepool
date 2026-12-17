@@ -186,7 +186,11 @@ usual approvals. Turn off **Can use tools** on the connection to chat without th
 whose chat template has no tool support chats without actions. The phone's model has a small
 context, so with many actions allowed Wave Pool sends it a shorter description of each; a sandbox
 with fewer actions leaves more room for the conversation. Small models call actions less reliably
-than server models: check the approval card before you allow one.
+than server models: Wave Pool checks each of the model's action requests, and when one names an
+action that isn't available or leaves out or garbles what the action needs, it tells the model
+what was wrong and lets it try again (up to twice), which can make that reply take longer. A
+request that is still wrong is not run, and the reply says so. Check the approval card before
+you allow an action.
 The model is loaded with the first message, which can take a while for the larger model, and
 stays loaded while the chat is open; Wave Pool frees its memory shortly after you close the chat
 or leave the app. Use **Stop** to cancel a reply. If the phone doesn't have enough free memory,
