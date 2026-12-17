@@ -191,8 +191,25 @@ The model is loaded with the first message, which can take a while for the large
 stays loaded while the chat is open; Wave Pool frees its memory shortly after you close the chat
 or leave the app. Use **Stop** to cancel a reply. If the phone doesn't have enough free memory,
 the chat says how much the model needs: close other apps or choose a smaller model under
-**Customise models**. Replies are limited in length, and a long conversation can fill the
-model's context: start a new chat when it does.
+**Customise models**. Replies are limited in length.
+
+The phone's model can only read a few pages of text at once, so Wave Pool fits each message to it:
+
+- Long file contents, action results (such as a page of a website or Python's output) and pasted
+  text are shortened. The start and the end stay, with a note in the middle saying how many
+  characters were cut.
+- When the conversation gets long, the model writes a short summary of the older messages and
+  reads that instead of them. Your latest message and the actions after it always go in full or
+  shortened, never summarised. If no summary can be written, the older messages are left out and
+  the model is told so.
+
+A line above the message box says when this happened, for example *To fit the on-device model,
+6 earlier messages were summarised.* Your chat history itself isn't changed: the full messages stay
+in the chat, in exports, and are sent in full if you switch the chat to a server connection.
+Writing a summary takes a little extra time on the reply that needs it; the next few replies reuse
+it. Summaries are kept in memory only and are cleared when you turn AI off. A sandbox with fewer
+actions leaves more room for the conversation. For long documents or chats, a server model with a
+bigger context gives better answers.
 
 ### Custom models from Hugging Face
 
