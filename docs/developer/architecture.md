@@ -324,13 +324,13 @@ It is not a view onto the library: library access is one of its settings
 - **Table** `ai_sandboxes` (`SandboxEntity`, `SandboxDao`, schema v20): `id`, `name`, `folder`,
   `createdAt`, `updatedAt`, and the settings `network` and `codeExecution` (`SandboxSwitch`:
   `OFF`/`ASK`/`ON`), `libraryAccess` (`SandboxLibraryAccess`: `NONE`/`READ_ONLY`/`READ_WRITE`) and
-  `browser` (boolean). Every setting defaults to off or none, in the entity and as SQL column defaults.
+  `browser` (boolean), and `onDeviceOnly` (boolean, schema v23, #24). Every setting defaults to off or none, in the entity and as SQL column defaults.
   `SandboxPolicy` enforces them on every tool call (see **Policy check** below), and Python's folder and
-  network requests follow the chat's sandbox (see **Workspace and Python** below). `SandboxSettings` is the four settings as one value
-  (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser`
+  network requests follow the chat's sandbox (see **Workspace and Python** below). `SandboxSettings` is the settings as one value
+  (`SandboxEntity.settings`, `withSettings`). `Sandboxes.setNetwork/setLibraryAccess/setCodeExecution/setBrowser/setOnDeviceOnly`
   update one column and `updatedAt`; `Sandboxes.observe(id)` follows one sandbox.
 - **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
-  is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its four controls,
+  is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its controls,
   **Rename** and (not for Default) **Delete sandbox**, which confirms with the chat count
   (`AiDao.countChatsInSandbox`) and says the chats and folder go too. **New sandbox** creates one.
 - **Switcher** `ui/ai/ChatSandboxBar.kt`: the chat's sandbox name and `sandboxSummary` under the chat
@@ -437,6 +437,22 @@ It is not a view onto the library: library access is one of its settings
     cancelled only when the AI master switch goes off; turning a sandbox's Network off applies at the next
     request. The registry (`assistantActionRegistry`) always lists the workspace tools and every enabled
     plugin; there is no global gate, so `SandboxPolicy` (`CODE`) alone decides per chat.
+- **On-device model only** (`OnDeviceOnly`, #24). A separate setting from `network` (which stays about
+  code), enforced on model requests, not tool calls. No fallback to the cloud anywhere:
+  - `ChatSession` chooses the chat's connection with `OnDeviceOnly.connectionFor`: the chat's own (or the
+    default) one if it is `ON_DEVICE`, else the default on-device one, else the oldest; none gives
+    `OnDeviceOnly.NO_LOCAL_MODEL`. `ChatSession.connection()` is the same choice for `ChatViewModel.send`
+    (image support) and the chat panel, which shows that connection and disables cloud ones in its picker.
+    After building the provider it refuses one whose `AiProvider.onDevice` is false (only
+    `LocalModelProvider` says true, so a new provider fails closed).
+  - `AiAgent.run` reads the sandbox again before every round's `provider.chat` and ends with
+    `OnDeviceOnly.CLOUD_REFUSED` if the setting is on and the provider isn't on-device.
+  - Chat speech: `ChatSpeechControls` reads `ChatSession.onDeviceOnly()` right before every
+    `AiSpeech.listen/speak/speakStream`, which refuse (`OnDeviceOnly.speechRefusal`) every backend except
+    `OFF` and `ON_DEVICE` before recording or sending anything (`ANDROID` too: Android's recogniser may
+    use its provider's servers). Context summaries (#23) are written by the on-device provider itself.
+  - UI: a switch in `SandboxesSection`, "· On-device model only" at the end of `sandboxSummary`, and
+    `OnDeviceOnlyBadge` under `ChatSandboxBar`.
 - **Policy check** (`SandboxPolicy`, #12). One pure function decides every tool call from the chat's
   `SandboxSettings`: `Allowed`, `NeedsAsk(reason)` or `Denied(reason)`. Each tool maps to a set of
   `SandboxCapability` values (`SandboxPolicy.capabilitiesOf`; one for most tools, two for the copy tools of #19);

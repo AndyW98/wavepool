@@ -46,6 +46,9 @@ interface SandboxDao {
     @Query("UPDATE ai_sandboxes SET browser = :browser, updatedAt = :at WHERE id = :id")
     suspend fun setBrowser(id: String, browser: Boolean, at: Long)
 
+    @Query("UPDATE ai_sandboxes SET onDeviceOnly = :onDeviceOnly, updatedAt = :at WHERE id = :id")
+    suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean, at: Long)
+
     /** Deletes the row; its chats go with it (foreign key cascade). */
     @Query("DELETE FROM ai_sandboxes WHERE id = :id")
     suspend fun delete(id: String)

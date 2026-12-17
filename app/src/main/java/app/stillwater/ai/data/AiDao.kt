@@ -15,6 +15,9 @@ interface AiDao {
     @Query("SELECT * FROM ai_connections ORDER BY createdAt")
     fun observeConnections(): Flow<List<AiConnectionEntity>>
 
+    @Query("SELECT * FROM ai_connections ORDER BY createdAt")
+    suspend fun connections(): List<AiConnectionEntity>
+
     @Query("SELECT * FROM ai_connections WHERE id = :id")
     suspend fun getConnection(id: String): AiConnectionEntity?
 

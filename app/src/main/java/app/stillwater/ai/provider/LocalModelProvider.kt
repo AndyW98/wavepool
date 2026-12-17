@@ -141,6 +141,8 @@ internal class LocalModelProvider(
     private val budget: LocalContextBudget = LocalContextBudget(),
     private val attempts: ToolCallAttempts = ToolCallAttempts(),
 ) : AiProvider {
+    override val onDevice: Boolean get() = true
+
     override suspend fun listModels(): List<String> = listOf(modelName())
 
     override fun chat(request: AiRequest) = channelFlow {

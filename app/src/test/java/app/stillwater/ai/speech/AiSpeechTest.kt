@@ -57,6 +57,25 @@ class AiSpeechTest {
         }
     }
 
+    @Test fun `an on-device-only chat never reaches the audio server`() {
+        MockWebServer().use { server ->
+            server.start()
+            val settings = SpeechSettings(input = SpeechBackend.SERVER, output = SpeechBackend.SERVER)
+            val speaking = assertThrows(AiProviderException::class.java) {
+                runBlocking { service().speak("Hello", settings, endpoint(server), onDeviceOnly = true) }
+            }
+            assertTrue(speaking.message!!.contains("On this device"))
+            assertThrows(AiProviderException::class.java) {
+                runBlocking { service().listen(settings, endpoint(server), onDeviceOnly = true) }
+            }
+            val android = SpeechSettings(input = SpeechBackend.ANDROID, output = SpeechBackend.ANDROID)
+            assertThrows(AiProviderException::class.java) {
+                runBlocking { service().speak("Hello", android, null, onDeviceOnly = true) }
+            }
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     @Test fun `server errors never surface the response body`() {
         MockWebServer().use { server ->
             server.start()

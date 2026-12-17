@@ -48,6 +48,25 @@ class ChatSandboxBarTest {
         compose.onNodeWithText("Network off · Library read and write · Code off · Browser on").assertExists()
     }
 
+    @Test fun `a chat in an on-device-only sandbox says so`() {
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                ChatSandboxBar(
+                    AiChatEntity("c", "C", null, 1, 1, sandboxId = "p"), listOf(default, work, work.copy(id = "p", name = "Private", onDeviceOnly = true)),
+                    true, onPick = {}, onNew = {}, onOpenSettings = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Sandbox: Private").assertExists()
+        compose.onNodeWithText(ON_DEVICE_CHAT_NOTE).assertExists()
+        compose.onNodeWithText("Network ask each time · Library no access · Code off · Browser off · On-device model only").assertExists()
+    }
+
+    @Test fun `other chats show no on-device note`() {
+        show(AiChatEntity("c", "C", null, 1, 1))
+        compose.onNodeWithText(ON_DEVICE_CHAT_NOTE).assertDoesNotExist()
+    }
+
     @Test fun `picks another sandbox, a new one, or the settings`() {
         show(AiChatEntity("c", "C", null, 1, 1))
         compose.onNodeWithText("Sandbox: Default").performClick()

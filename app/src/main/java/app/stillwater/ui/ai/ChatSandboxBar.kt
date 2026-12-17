@@ -2,12 +2,14 @@ package app.stillwater.ui.ai
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -20,7 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.stillwater.ai.data.AiChatEntity
@@ -84,5 +88,23 @@ internal fun ChatSandboxBar(
             sandboxSummary(current), Modifier.padding(start = 12.dp, bottom = 4.dp),
             style = MaterialTheme.typography.bodySmall, color = Sw.TextDim, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
+        if (current.onDeviceOnly) OnDeviceOnlyBadge()
     }
 }
+
+/** Shown in a chat whose sandbox allows only the on-device model (#24). */
+@Composable
+internal fun OnDeviceOnlyBadge() {
+    Row(
+        Modifier.padding(start = 12.dp, bottom = 4.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(16.dp), tint = Sw.Accent)
+        Text(
+            ON_DEVICE_CHAT_NOTE, Modifier.padding(start = 6.dp),
+            style = MaterialTheme.typography.bodySmall, color = Sw.Accent,
+        )
+    }
+}
+
+internal const val ON_DEVICE_CHAT_NOTE = "On-device model only: nothing in this chat is sent to a cloud model"

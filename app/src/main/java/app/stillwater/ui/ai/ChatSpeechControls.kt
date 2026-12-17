@@ -94,7 +94,7 @@ internal fun ChatSpeechControls(
 
     fun conversation() = VoiceConversation(
         listen = { onTranscribing ->
-            withTimeoutOrNull(listenTimeoutMs(speech)) { c.aiSpeech.listen(speech, inputConnection, onTranscribing) }.orEmpty()
+            withTimeoutOrNull(listenTimeoutMs(speech)) { c.aiSpeech.listen(speech, inputConnection, session.onDeviceOnly(), onTranscribing) }.orEmpty()
         },
         finishListening = c.aiSpeech::finishListening,
         ask = { words ->
@@ -105,7 +105,7 @@ internal fun ChatSpeechControls(
                 session.error.first()?.let { throw AiProviderException(it) }
             }
         },
-        speak = { text, onPlaying -> c.aiSpeech.speakStream(text, speech, outputConnection, onPlaying) },
+        speak = { text, onPlaying -> c.aiSpeech.speakStream(text, speech, outputConnection, session.onDeviceOnly(), onPlaying) },
         stopReply = { stop() },
         aiEnabled = c.aiSettings.enabled,
         approvalPending = session.pendingApproval.map { it != null },
@@ -129,13 +129,13 @@ internal fun ChatSpeechControls(
                             // Follow the reply that is streaming in now, reading each sentence as it arrives.
                             val prompt = session.messages.first().lastOrNull { it.role == AiRole.USER }?.id
                             val live = liveReplyText(session.messages, prompt) { session.busy.first { !it } }
-                            c.aiSpeech.speakStream(live, speech, outputConnection) { status = "Speaking…" }
+                            c.aiSpeech.speakStream(live, speech, outputConnection, onDeviceOnly = session.onDeviceOnly()) { status = "Speaking…" }
                         } else if (reply != null) {
-                            c.aiSpeech.speak(reply, speech, outputConnection) { status = "Speaking…" }
+                            c.aiSpeech.speak(reply, speech, outputConnection, onDeviceOnly = session.onDeviceOnly()) { status = "Speaking…" }
                         }
                         SpeechAction.DICTATE -> {
                             val words = withTimeoutOrNull(listenTimeoutMs(speech)) {
-                                c.aiSpeech.listen(speech, inputConnection) { status = "Transcribing…" }
+                                c.aiSpeech.listen(speech, inputConnection, session.onDeviceOnly()) { status = "Transcribing…" }
                             }.orEmpty().trim()
                             if (words.isEmpty()) error = "No speech detected." else dictated(words)
                         }
