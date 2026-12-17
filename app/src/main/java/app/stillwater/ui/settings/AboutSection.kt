@@ -16,7 +16,7 @@ fun ColumnScope.AboutSection() {
     val c = appContainer()
     SectionLabel("About", Modifier.padding(top = 12.dp))
     SettingsCard {
-        Text("Stillwater ${c.appVersion}", style = MaterialTheme.typography.titleSmall)
+        Text("Wave Pool ${c.appVersion}", style = MaterialTheme.typography.titleSmall)
         Text(
             "Release notes and downloads are on the project's GitHub Releases page.",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,

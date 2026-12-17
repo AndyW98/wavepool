@@ -172,7 +172,7 @@ class AppViewModel(
                         isViewableImage(target.mimeType) && card.sourceId == SourceId.ThisDevice -> {
                             open(Screen.Image(card.id)); null
                         }
-                        else -> "Stillwater can't show this kind of file. Select it and choose Open with."
+                        else -> "Wave Pool can't show this kind of file. Select it and choose Open with."
                     }
                     OpenTarget.DownloadOnly -> {
                         val peer = card.sourceId as? SourceId.Peer

@@ -206,7 +206,7 @@ private fun HuggingFacePicker(store: ModelStore, useCase: UseCase, hf: HuggingFa
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Enter a public repo, like owner/name. Stillwater lists its ${format.label} files. Nothing is sent until you tap Look up. No account is used, so gated models can't be downloaded.",
+                    "Enter a public repo, like owner/name. Wave Pool lists its ${format.label} files. Nothing is sent until you tap Look up. No account is used, so gated models can't be downloaded.",
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                 )
                 OutlinedTextField(

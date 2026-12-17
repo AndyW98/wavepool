@@ -78,7 +78,7 @@ class ZipBackupTarget(override val displayName: String, private val out: OutputS
     }
 
     companion object {
-        fun backupFileName(date: String) = "stillwater-backup-$date.zip"
+        fun backupFileName(date: String) = "wave-pool-backup-$date.zip"
     }
 }
 

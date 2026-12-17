@@ -90,7 +90,7 @@ fun ColumnScope.BackupSection() {
                 restoreIsZip = zip
                 restoreUri = uri
             } catch (e: Exception) {
-                error = (if (zip) "That file isn't a Stillwater backup" else "That folder isn't a Stillwater backup") +
+                error = (if (zip) "That file isn't a Wave Pool backup" else "That folder isn't a Wave Pool backup") +
                     " (${e.message ?: "no stillwater-backup.json"})."
             }
         }
@@ -107,7 +107,7 @@ fun ColumnScope.BackupSection() {
         )
         Text(
             "Saves your folders, titles, links, watch progress and devices, and optionally the files, " +
-                "as one .zip file you can keep on an SD card, in cloud storage or send anywhere. Uninstalling Stillwater deletes " +
+                "as one .zip file you can keep on an SD card, in cloud storage or send anywhere. Uninstalling Wave Pool deletes " +
                 "its library, so back up first.",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
         )
@@ -139,7 +139,7 @@ fun ColumnScope.BackupSection() {
             title = { Text("Back up library") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Next you choose where to save one .zip file (stillwater-backup-<date>.zip).")
+                    Text("Next you choose where to save one .zip file (wave-pool-backup-<date>.zip).")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Include files", style = MaterialTheme.typography.bodyLarge)

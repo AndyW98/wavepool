@@ -50,7 +50,7 @@ class HuggingFaceModels(
             http.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).execute().use { r ->
                 when {
                     r.code == 401 || r.code == 403 ->
-                        throw HfException("That repo needs a Hugging Face account. Stillwater only downloads public models.")
+                        throw HfException("That repo needs a Hugging Face account. Wave Pool only downloads public models.")
                     r.code == 404 -> throw HfException("No public repo called $id")
                     !r.isSuccessful -> throw HfException("Hugging Face answered HTTP ${r.code}")
                     else -> r.body.string()
@@ -103,13 +103,13 @@ class HuggingFaceModels(
             val dto = try {
                 json.decodeFromString<RepoDto>(body)
             } catch (e: Exception) {
-                throw HfException("Hugging Face sent something Stillwater doesn't understand", e)
+                throw HfException("Hugging Face sent something Wave Pool doesn't understand", e)
             }
-            val id = dto.id ?: dto.modelId ?: throw HfException("Hugging Face sent something Stillwater doesn't understand")
+            val id = dto.id ?: dto.modelId ?: throw HfException("Hugging Face sent something Wave Pool doesn't understand")
             if (isGated(dto.gated)) {
-                throw HfException("$id is gated: it needs a Hugging Face account and accepting its terms. Stillwater only downloads public models.")
+                throw HfException("$id is gated: it needs a Hugging Face account and accepting its terms. Wave Pool only downloads public models.")
             }
-            if (dto.isPrivate == true) throw HfException("$id is private. Stillwater only downloads public models.")
+            if (dto.isPrivate == true) throw HfException("$id is private. Wave Pool only downloads public models.")
             val sha = dto.sha?.takeIf { commitSha.matches(it) }
                 ?: throw HfException("Hugging Face didn't give a version of $id to pin the download to")
             val licence = dto.cardData?.licenseText() ?: dto.tags.firstOrNull { it.startsWith("license:") }?.removePrefix("license:")

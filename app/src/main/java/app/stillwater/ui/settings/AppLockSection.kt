@@ -34,7 +34,7 @@ fun ColumnScope.AppLockSection() {
     SettingsCard {
         ToggleRow(
             "App lock",
-            if (available) "Ask for your fingerprint, face or screen lock to open Stillwater."
+            if (available) "Ask for your fingerprint, face or screen lock to open Wave Pool."
             else "Set up a screen lock (PIN, pattern or password) in Android settings to use this.",
             p.enabled,
         ) { on ->
@@ -56,7 +56,7 @@ fun ColumnScope.AppLockSection() {
         }
         ToggleRow(
             "Hide in recent apps",
-            "Blank Stillwater in the app switcher. Also blocks screenshots.",
+            "Blank Wave Pool in the app switcher. Also blocks screenshots.",
             p.hideInRecents,
         ) { on -> lock.update { it.copy(hideInRecents = on) } }
         if (!available && !p.enabled) Text("App lock unavailable on this device right now.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)

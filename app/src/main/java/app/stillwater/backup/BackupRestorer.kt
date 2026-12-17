@@ -195,7 +195,7 @@ class BackupRestorer(
         fun readManifest(target: BackupTarget): BackupManifest {
             val text = target.openInput(BackupManifest.FILE_NAME).use { it.readBytes().decodeToString() }
             val m = BackupManifest.json.decodeFromString(BackupManifest.serializer(), text)
-            require(m.format <= BackupManifest.FORMAT) { "This backup was made by a newer version of Stillwater" }
+            require(m.format <= BackupManifest.FORMAT) { "This backup was made by a newer version of Wave Pool" }
             return m
         }
     }

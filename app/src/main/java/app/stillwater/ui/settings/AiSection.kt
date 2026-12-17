@@ -142,7 +142,7 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
                     "• Gemini: free to start with a Google account; you copy a key from Google's page.\n" +
                     "• ChatGPT or Claude: copy a key from their site; both need prepaid credit.\n" +
                     "• On this device: no account; a smaller model that runs on this phone.\n" +
-                    "Stillwater shows each step and opens the right page for you.",
+                    "Wave Pool shows each step and opens the right page for you.",
                 style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
             )
         }

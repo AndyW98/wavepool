@@ -87,10 +87,10 @@ internal class OpenRouterSignIn(
                     val value = call.request.queryParameters["code"]
                     // OpenRouter returns our state unchanged; anything else isn't the reply to this sign-in.
                     if (value.isNullOrBlank() || call.request.queryParameters["state"] != state) {
-                        call.respondText(page("Sign-in didn't finish", "Go back to Stillwater and try again."), ContentType.Text.Html, HttpStatusCode.BadRequest)
+                        call.respondText(page("Sign-in didn't finish", "Go back to Wave Pool and try again."), ContentType.Text.Html, HttpStatusCode.BadRequest)
                     } else {
                         code.complete(value)
-                        call.respondText(page("Connected", "You can go back to Stillwater now."), ContentType.Text.Html)
+                        call.respondText(page("Connected", "You can go back to Wave Pool now."), ContentType.Text.Html)
                     }
                 }
             }
@@ -114,7 +114,7 @@ internal class OpenRouterSignIn(
                     .addQueryParameter("code_challenge", pkce.challenge)
                     .addQueryParameter("code_challenge_method", "S256")
                     .addQueryParameter("state", state)
-                    .addQueryParameter("key_label", "Stillwater")
+                    .addQueryParameter("key_label", "Wave Pool")
                     .build().toString()
                 Attempt(url, pkce, code, stop)
             }
