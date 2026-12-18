@@ -152,7 +152,7 @@ class AiSettingsViewModelTest {
         vm.save(draft)
         settings.setCustomInstructions("Be brief")
         val speech = SpeechSettings(input = SpeechBackend.ANDROID, output = SpeechBackend.SERVER,
-            outputConnectionId = "audio", speechModel = "speech-model")
+            outputConnectionId = "audio", speechModel = "speech-model", androidVoice = "en-gb-x-rjs-local", speechRate = 1.25f)
         vm.setSpeech(speech)
         val reloaded = AiSettings(ApplicationProvider.getApplicationContext())
         assertEquals(speech, reloaded.speech.value)

@@ -37,7 +37,8 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * Audio uses the selected connection's endpoint and encrypted credentials, Android's speech services, or
- * ([SpeechBackend.ON_DEVICE]) Whisper for recognition and Kokoro for speech output.
+ * ([SpeechBackend.ON_DEVICE]) Whisper for recognition and Kokoro for speech output. Speech output goes through
+ * a [TtsProvider] chosen by [SpeechSettings.output].
  */
 class AiSpeech internal constructor(
     private val context: Context,
@@ -47,8 +48,25 @@ class AiSpeech internal constructor(
     private val readOnDevice: OnDeviceReadAloud? = null,
     /** Microphone and playback levels for the waveform. On this device, Kokoro's player reports into it too. */
     val levels: SpeechLevels = SpeechLevels(),
+    /** More text-to-speech providers (a cloud voice service, or fakes in tests). */
+    extraTts: List<TtsProvider> = emptyList(),
 ) {
     private val http = baseHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
+    /** The text-to-speech providers replies can be read aloud through, independent of the chat model (#73). */
+    internal val tts = TtsProviders(
+        listOfNotNull(
+            AndroidTtsProvider(context, levels),
+            ServerTtsProvider(
+                synthesize = { connection, model, voice, speed, text -> synthesize(connection, model, voice, text, speed) },
+                play = { audio ->
+                    val onLevel: ((Float) -> Unit)? = if (context.hasMicrophonePermission()) levels::output else null
+                    playSpeech(audio, onLevel)
+                },
+            ),
+            readOnDevice?.let(::KokoroTtsProvider),
+        ) + extraTts,
+    )
 
     private val finishSignal = AtomicReference<(() -> Unit)?>(null)
 
@@ -129,29 +147,16 @@ class AiSpeech internal constructor(
         onPlaying: () -> Unit = {},
     ) {
         OnDeviceOnly.speechRefusal(onDeviceOnly, settings.output, listening = false)?.let { throw AiProviderException(it) }
-        val chunks = text.speakableChunks().flowOn(Dispatchers.Default)
-        when (settings.output) {
-            SpeechBackend.OFF -> text.collect {}
-            SpeechBackend.ANDROID -> withAndroidSpeech(context, levels::output) { say ->
-                speakPipelined(chunks, synthesize = { it }, play = say, onPlaying = onPlaying)
-            }
-            SpeechBackend.SERVER -> {
-                val target = connection?.takeIf { it.providerType == AiProviderType.OPENAI_COMPATIBLE }
-                    ?: throw AiProviderException("Choose an OpenAI-compatible connection for audio in Settings.")
-                val model = settings.speechModel.trim()
-                val voice = settings.voice.trim()
-                if (model.isBlank() || voice.isBlank()) throw AiProviderException("Enter a speech model and voice in Settings.")
-                speakPipelined(chunks, synthesize = { synthesize(target, model, voice, it) }, play = { audio ->
-                    val onLevel: ((Float) -> Unit)? = if (context.hasMicrophonePermission()) levels::output else null
-                    playSpeech(audio, onLevel)
-                }, onPlaying = onPlaying)
-            }
-            SpeechBackend.ON_DEVICE -> {
-                val read = readOnDevice ?: throw AiProviderException("Reading aloud on this device isn't available.")
-                read.speakStream(chunks, settings.onDeviceVoice, onPlaying = onPlaying)
-            }
-        }
+        if (settings.output == SpeechBackend.OFF) return text.collect {}
+        val provider = tts[settings.output] ?: throw AiProviderException("Reading aloud with ${settings.output.label} isn't available.")
+        // Fail closed for any provider that can't promise on-device speech, including ones added later.
+        if (onDeviceOnly && !provider.onDevice) throw AiProviderException(OnDeviceOnly.SPEECH_OUT_REFUSED)
+        provider.speak(text.speakableChunks().flowOn(Dispatchers.Default), settings, connection, onPlaying)
     }
+
+    /** The voices Settings offers for [backend]; empty for a provider whose voice is typed in. */
+    internal suspend fun voices(backend: SpeechBackend, settings: SpeechSettings, connection: AiConnectionEntity?): List<TtsVoice> =
+        tts[backend]?.voices(settings, connection).orEmpty()
 
     internal suspend fun transcribe(connection: AiConnectionEntity, model: String, wav: ByteArray): String {
         if (model.isBlank()) throw AiProviderException("Enter a transcription model in Settings.")
@@ -165,12 +170,16 @@ class AiSpeech internal constructor(
             ?: throw AiProviderException("The audio server returned an invalid transcription.")
     }
 
-    internal suspend fun synthesize(connection: AiConnectionEntity, model: String, voice: String, text: String): ByteArray {
+    internal suspend fun synthesize(
+        connection: AiConnectionEntity, model: String, voice: String, text: String, speed: Float = 1f,
+    ): ByteArray {
         if (model.isBlank() || voice.isBlank()) throw AiProviderException("Enter a speech model and voice in Settings.")
         val body = buildJsonObject {
             put("model", model)
             put("input", text)
             put("voice", voice)
+            // Only sent when changed: not every OpenAI-compatible server accepts it.
+            if (speed != 1f) put("speed", speed)
         }.toString().toRequestBody("application/json".toMediaType())
         return post(connection, "audio/speech", body)
     }
