@@ -31,6 +31,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface Screen {
+    /**
+     * The assistant chat as the home screen (#89): the root of the stack while AI is on, so the app opens to it and
+     * back from it leaves the app. Never in the stack while AI is off: then the library is the root, as before.
+     */
+    data object Chat : Screen
     data object Library : Screen
     /** [queue]: ids of the list it was opened from, for "play next". */
     data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
@@ -127,9 +132,25 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         super.onCleared()
     }
 
-    private val _stack = MutableStateFlow<List<Screen>>(listOf(Screen.Library))
+    private val _stack = MutableStateFlow(homeStack(aiEnabled.value))
     val screen: StateFlow<Screen> = _stack.map { it.last() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Screen.Library)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, _stack.value.last())
+
+    /** False on the home screen (the chat with AI on, else the library): system back then leaves the app. */
+    val canGoBack: StateFlow<Boolean> = _stack.map { it.size > 1 }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, _stack.value.size > 1)
+
+    /** The stack's root: the chat while AI is on (#89), otherwise the library. */
+    private fun homeStack(aiOn: Boolean): List<Screen> = listOf(if (aiOn) Screen.Chat else Screen.Library)
+
+    /** The library on top of the home screen: where shares, opened files and source picks land. */
+    private fun libraryStack(): List<Screen> = if (aiEnabled.value) listOf(Screen.Chat, Screen.Library) else listOf(Screen.Library)
+
+    /** The file library, from the chat home (#89): back returns to the chat. */
+    fun openLibrary() { if (_stack.value.last() != Screen.Library) _stack.value = libraryStack() }
+
+    /** Back to the home screen, dropping everything above it. */
+    fun goHome() { _stack.value = listOf(_stack.value.first()) }
 
     fun open(screen: Screen) { _stack.value = _stack.value + screen }
 
@@ -149,15 +170,19 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
-        // Sandboxes are an AI entry point: turning AI off closes any sandbox screen.
+        // The chat home and sandboxes are AI entry points: turning AI off closes them and the library becomes the
+        // root again; turning it on puts the chat under whatever is open, so back ends there.
         viewModelScope.launch {
-            aiEnabled.collect { on ->
-                if (!on && _stack.value.any(::isSandboxScreen)) {
-                    _stack.value = _stack.value.filterNot(::isSandboxScreen).ifEmpty { listOf(Screen.Library) }
-                }
-            }
+            aiEnabled.collect { on -> _stack.value = followAiSwitch(_stack.value, on) }
         }
     }
+    private fun followAiSwitch(stack: List<Screen>, on: Boolean): List<Screen> = if (on) {
+        if (stack.first() == Screen.Chat) stack else listOf(Screen.Chat) + stack
+    } else {
+        val rest = stack.filterNot { it == Screen.Chat || isSandboxScreen(it) }
+        if (rest.firstOrNull() == Screen.Library) rest else listOf(Screen.Library) + rest
+    }
+
     private fun isSandboxScreen(screen: Screen) =
         screen is Screen.Sandbox || screen is Screen.SandboxFile || screen is Screen.SandboxActivity
 
@@ -521,7 +546,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             _filter.value = FolderFilter.All
             _query.value = ""
         }
-        if (screen.value != Screen.Library) _stack.value = listOf(Screen.Library)
+        openLibrary()
     }
 
     fun selectFolder(filter: FolderFilter) { clearSelection(); _filter.value = filter }
@@ -573,7 +598,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             return
         }
         selectSource(SourceId.ThisDevice)
-        _stack.value = listOf(Screen.Library)
+        _stack.value = libraryStack()
         _sharedLink.value = url
     }
 
@@ -646,7 +671,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun addSharedFiles(files: List<PickedFile>) {
         if (files.isEmpty()) return
         selectSource(SourceId.ThisDevice)
-        _stack.value = listOf(Screen.Library)
+        _stack.value = libraryStack()
         addFiles(files, keepInPlace = false, folderId = null)
     }
 

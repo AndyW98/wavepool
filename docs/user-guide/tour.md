@@ -3,6 +3,11 @@
 Wave Pool adapts to the screen. Tablets and landscape phones get a three-column layout; phones
 in portrait get a compact layout with a drawer.
 
+With the AI assistant on, the app opens to the chat instead, and the library is in the chat's
+**Tools** menu (or a device in the rail on a tablet); see
+[The chat is home](ai-assistant.md#the-chat-is-home). With it off, as it is by default, the app
+opens to the library shown here.
+
 ## Tablet and landscape
 
 ![Tablet layout](../assets/screens/tablet-library.png){ .screen }
@@ -21,6 +26,13 @@ in portrait get a compact layout with a drawer.
 4. **Add files** (bottom right) appears only for *This device*.
 
 On medium-width screens the sidebar is replaced by a row of folder chips above the grid.
+
+An unfolded foldable uses this layout with the rail; folded, it uses the phone layout below.
+Folding or unfolding keeps the screen you're on, the device you're looking at and any unsent
+message in the chat.
+
+With TalkBack, each device in the rail (and in the phone's drawer) is read by name, with whether
+it's the one showing and whether it's online.
 
 ## Phone (portrait)
 

@@ -39,6 +39,10 @@ chat, open the right page directly.
 | **AMOLED Black** | True black (saves power on OLED screens) with soft blue |
 | **Daylight** | Light theme with deep teal |
 
+Every theme keeps text readable: body and secondary text meet the WCAG AA contrast level on all
+surfaces. On/off settings switch when you tap anywhere on their row, and short choices (such as
+**Double-tap to skip** or **Simultaneous downloads**) are compact segmented controls.
+
 <div class="grid-2" markdown>
 ![Daylight](../assets/screens/tablet-daylight.png){ .screen }
 

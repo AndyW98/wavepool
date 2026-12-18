@@ -3,7 +3,7 @@ package app.stillwater.update
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-internal const val RELEASES_WEB = "https://github.com/AndyW98/wave-pool/releases"
+internal const val RELEASES_WEB = "https://github.com/AndyW98/wavepool/releases"
 
 @Serializable
 internal data class GitHubRelease(

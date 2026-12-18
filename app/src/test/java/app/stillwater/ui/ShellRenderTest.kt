@@ -223,6 +223,47 @@ class ShellRenderTest {
         compose.onNodeWithContentDescription("AI assistant").assertExists()
     }
 
+    /** With AI on before the app starts, it opens to the chat (#89). */
+    private fun renderChatHome(name: String, width: WindowWidthSizeClass, palette: SwPalette = Palettes.default) {
+        c.aiSettings.setEnabled(true)
+        runBlocking {
+            val dao = c.db.ai()
+            dao.upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
+                "local", "Local model", app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE,
+                "http://127.0.0.1/v1", "demo", null, isDefault = true, createdAt = 1, contextWindowTokens = 8192,
+            ))
+            dao.createChat(app.stillwater.ai.data.AiChatEntity("chat", "Trip planning", "local", 1, 1))
+            dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
+                "user", "chat", app.stillwater.ai.data.AiRole.USER, "What's in my trip folder?", null, 1,
+            ))
+            dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
+                "answer", "chat", app.stillwater.ai.data.AiRole.ASSISTANT,
+                "Your **Trip** folder has the itinerary PDF and two videos from the beach.", null, 2,
+            ))
+        }
+        c.aiSettings.setLastChatId("chat")
+        render(name, width, palette = palette, waitForText = "itinerary PDF")
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneChatHome() = renderChatHome("phone-chat-home", WindowWidthSizeClass.Compact)
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletChatHome() = renderChatHome("tablet-chat-home", WindowWidthSizeClass.Expanded)
+
+    // #94: the chat-first shell on an unfolded foldable (medium width) and in the light palette.
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test fun foldableChatHome() = renderChatHome("foldable-chat-home", WindowWidthSizeClass.Medium)
+
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test fun foldableLibrary() = render("foldable-library", WindowWidthSizeClass.Medium) { c.aiSettings.setEnabled(true) }
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneChatHomeDaylight() = renderChatHome("phone-chat-home-daylight", WindowWidthSizeClass.Compact, Palettes.Daylight)
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletChatHomeDaylight() = renderChatHome("tablet-chat-home-daylight", WindowWidthSizeClass.Expanded, Palettes.Daylight)
+
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletAssistantWorkspace() {
         render("tablet-assistant-workspace", WindowWidthSizeClass.Expanded) {
