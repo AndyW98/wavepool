@@ -84,6 +84,13 @@ class AiSettings(context: Context) {
         prefs.edit().apply { if (id == null) remove("last_sandbox") else putString("last_sandbox", id) }.apply()
     }
 
+    /** The chat last open in the assistant, reopened when the app starts again (#89). Null: none yet. */
+    val lastChatId: String? get() = prefs.getString("last_chat", null)
+
+    fun setLastChatId(id: String?) {
+        prefs.edit().apply { if (id == null) remove("last_chat") else putString("last_chat", id) }.apply()
+    }
+
     fun setCustomInstructions(text: String) {
         prefs.edit().putString("custom_instructions", text).apply()
         _customInstructions.value = text

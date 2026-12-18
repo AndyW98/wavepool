@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -146,6 +147,9 @@ fun StillwaterRoot(
     val request by browser.visibilityRequests.collectAsStateWithLifecycle()
     var handledRequest by rememberSaveable { mutableLongStateOf(request) }
     val chatScreen = screen == Screen.Library || screen is Screen.Player || screen is Screen.Reader || screen is Screen.Note
+    // The browser lives on the chat home (#89) and the screens with a companion chat.
+    val browserScreen = chatScreen || screen == Screen.Chat
+    val canGoBack by vm.canGoBack.collectAsStateWithLifecycle()
     val closeChat = {
         chatOpen = false
         chatFocused = false
@@ -153,10 +157,10 @@ fun StillwaterRoot(
         chatTarget = null
     }
     LaunchedEffect(aiEnabled, chatScreen) {
-        if (!aiEnabled || !chatScreen) {
-            closeChat()
-            browser.end()
-        }
+        if (!aiEnabled || !chatScreen) closeChat()
+    }
+    LaunchedEffect(aiEnabled, browserScreen) {
+        if (!aiEnabled || !browserScreen) browser.end()
     }
     LaunchedEffect(screen) { if (screen == Screen.Library) chatTarget = null }
     // The session ended (menu, AI off, the page died): go back to Files.
@@ -186,7 +190,8 @@ fun StillwaterRoot(
             }
         }
     }
-    BackHandler(enabled = screen != Screen.Library) { vm.back() }
+    // On the home screen (the chat with AI on, else the library) back leaves the app; elsewhere it goes back.
+    BackHandler(enabled = canGoBack) { vm.back() }
 
     val wide = widthClass != WindowWidthSizeClass.Compact
     var fullscreenRequested by remember { mutableStateOf(false) }
@@ -198,12 +203,14 @@ fun StillwaterRoot(
     val dockChat = showChat && widthClass == WindowWidthSizeClass.Expanded && !fullscreen && chatScreen
     val browserSupported = remember(aiEnabled) { aiEnabled && browser.supported() }
     // Files and Browser tabs stay up whenever the browser can run, chat open or not.
-    val showTabs = browserSupported && chatScreen && !fullscreen && !locked
+    val showTabs = browserSupported && browserScreen && !fullscreen && !locked
     val browsing = showTabs && page != null
     val showBrowser = browsing && browserSelected && !chatFocused
     val phoneSheet = showChat && !dockChat && !fullscreen && (!chatCollapsed || !browsing)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val fileState = rememberSaveableStateHolder()
+    // Keeps the chat home's state (scroll, open dialogs, draft) while another screen is open or the app is locked.
+    val homeState = rememberSaveableStateHolder()
     val homePage by appContainer().aiSettings.browserHomePage.collectAsStateWithLifecycle()
     val sandboxes = appContainer().sandboxes
     val lastSandbox = appContainer().aiSettings::lastSandboxId
@@ -274,7 +281,7 @@ fun StillwaterRoot(
                         .then(if (dockChat && !chatFocused) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        if (showTabs) CentreTabs(browserSelected && page != null) { selected ->
+                        if (showTabs) CentreTabs(browserSelected && page != null, if (screen == Screen.Chat) "Chat" else "Files") { selected ->
                             if (!selected) browser.hide()
                             if (selected && page == null) openBrowser(lastSandbox()) else browserSelected = selected
                         }
@@ -285,6 +292,12 @@ fun StillwaterRoot(
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 fileState.SaveableStateProvider("files") {
                                     when (val s = screen) {
+                                        // Not composed while locked: nothing of the conversation sits under the lock screen.
+                                        Screen.Chat -> if (!locked) homeState.SaveableStateProvider("chat") {
+                                            HomeChat(
+                                                vm, wide = wide, browserSupported = browserSupported, onOpenBrowser = openBrowser,
+                                            )
+                                        }
                                         Screen.Library -> if (wide) {
                                             WideLibrary(
                                                 vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded && foldersExpanded,
@@ -433,6 +446,27 @@ fun StillwaterRoot(
     DownloadPrompt(vm)
 }
 
+/**
+ * The chat home (#89): the assistant full screen, without a file in context. On phones its header leads to Files and
+ * Settings; on wider screens the rail does. Shares the companion chat's view model, so the open chat and its draft
+ * follow between them.
+ */
+@Composable
+private fun HomeChat(vm: AppViewModel, wide: Boolean, browserSupported: Boolean, onOpenBrowser: (String?) -> Unit) {
+    ChatPanel(
+        target = null, modifier = Modifier.fillMaxSize(), docked = false, focused = true,
+        onFocus = null, onDismiss = null,
+        browserSupported = browserSupported, onOpenBrowser = onOpenBrowser,
+        onOpenSettings = { vm.open(Screen.Settings(app.stillwater.ui.settings.SettingsPage.Ai)) },
+        actions = {
+            if (!wide) {
+                IconButton(onClick = vm::openLibrary) { Icon(Icons.Rounded.Folder, "Files", tint = Sw.TextDim) }
+                IconButton(onClick = { vm.open(Screen.Settings()) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Sw.TextDim) }
+            }
+        },
+    )
+}
+
 /** "Download ‹title› to this device?" for a peer's file that can't be opened from there. */
 @Composable
 private fun DownloadPrompt(vm: AppViewModel) {
@@ -459,13 +493,22 @@ private fun SourceRail(vm: AppViewModel) {
         Modifier.width(76.dp).fillMaxHeight().background(Sw.Rail).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val aiEnabled by vm.aiEnabled.collectAsStateWithLifecycle()
+        if (aiEnabled) {
+            RailButton(Icons.Rounded.AutoAwesome, "Chat", active = screen == Screen.Chat) {
+                if (screen != Screen.Chat) vm.goHome()
+            }
+            Spacer(Modifier.height(10.dp))
+        }
         LazyColumn(
             Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(sources, key = { it.id.toString() }) { entry ->
-                RailItem(entry, selected = entry.id == selected && screen !is Screen.Settings) { vm.selectSource(entry.id) }
+                RailItem(entry, selected = entry.id == selected && screen !is Screen.Settings && screen != Screen.Chat) {
+                    vm.selectSource(entry.id)
+                }
                 if (entry.id == SourceId.ThisDevice) {
                     HorizontalDivider(Modifier.width(32.dp).padding(top = 10.dp), color = Sw.Hairline, thickness = 2.dp)
                 }

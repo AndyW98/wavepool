@@ -42,6 +42,11 @@ internal class ChatViewModel(
     private val collectionTitle: suspend (String) -> String? = { null },
     /** Each sandbox's activity log (#20); null records nothing. */
     private val activityLog: app.stillwater.ai.sandbox.SandboxActivityLog? = null,
+    /**
+     * Unsent drafts by chat id (#89): shared by the chat home and the companion chat on a file, and kept across
+     * process death when this is the view model's own saved state.
+     */
+    private val drafts: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle(),
     private val describeTarget: suspend (ChatTarget?) -> String,
 ) : ViewModel() {
     val chats = dao.observeChats()
@@ -66,16 +71,35 @@ internal class ChatViewModel(
         }
     }
 
-    fun select(id: String) { _selected.value = sessionFor(id) }
+    /** Opens a chat and remembers it as the one to reopen next time (#89). */
+    fun select(id: String) {
+        _selected.value = sessionFor(id)
+        settings.setLastChatId(id)
+    }
 
+    /**
+     * Keeps the open chat if it still exists; otherwise reopens the chat last open (#89), else the most recent one.
+     */
     suspend fun selectRecent() {
         client.request {
             val rows = chats.first()
             sessions.keys.retainAll(rows.map { it.id }.toSet())
             val current = selected.value?.chatId
-            if (rows.none { it.id == current }) _selected.value = rows.firstOrNull()?.let { sessionFor(it.id) }
+            if (rows.none { it.id == current }) {
+                val last = settings.lastChatId
+                _selected.value = (rows.firstOrNull { it.id == last } ?: rows.firstOrNull())?.let { sessionFor(it.id) }
+            }
         }
     }
+
+    /** The unsent text of a chat's composer. */
+    fun draft(chatId: String): String = drafts.get<String>(draftKey(chatId)).orEmpty()
+
+    fun setDraft(chatId: String, text: String) {
+        if (text.isEmpty()) drafts.remove<String>(draftKey(chatId)) else drafts[draftKey(chatId)] = text
+    }
+
+    private fun draftKey(chatId: String) = "draft:$chatId"
 
     fun newChat() = viewModelScope.launch {
         client.request {
@@ -181,6 +205,7 @@ internal class ChatViewModel(
         session.stopAndWait()
         client.request { dao.deleteChat(session.chatId) }
         sessions.remove(session.chatId)
+        setDraft(session.chatId, "")
         if (_selected.value === session) selectRecent()
     }
 

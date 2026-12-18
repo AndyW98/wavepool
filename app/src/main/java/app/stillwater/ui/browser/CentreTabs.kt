@@ -12,7 +12,8 @@ import app.stillwater.ui.shell.PanelCorner
 import app.stillwater.ui.theme.Sw
 
 @Composable
-internal fun CentreTabs(browserSelected: Boolean, selectBrowser: (Boolean) -> Unit) {
+/** [first]: what the other tab shows, "Files" or, on the chat home (#89), "Chat". */
+internal fun CentreTabs(browserSelected: Boolean, first: String = "Files", selectBrowser: (Boolean) -> Unit) {
     PrimaryTabRow(
         selectedTabIndex = if (browserSelected) 1 else 0,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = PanelCorner, topEnd = PanelCorner)),
@@ -20,7 +21,7 @@ internal fun CentreTabs(browserSelected: Boolean, selectBrowser: (Boolean) -> Un
         contentColor = Sw.Accent,
     ) {
         Tab(
-            selected = !browserSelected, onClick = { selectBrowser(false) }, text = { Text("Files") },
+            selected = !browserSelected, onClick = { selectBrowser(false) }, text = { Text(first) },
             selectedContentColor = Sw.Accent, unselectedContentColor = Sw.TextMuted,
         )
         Tab(

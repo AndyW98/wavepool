@@ -51,6 +51,8 @@ class SandboxBrowserUiTest {
         File(folder, ".hidden").writeText("internal")
         container.aiSettings.setEnabled(aiOn)
         val vm = AppViewModel(container)
+        // With AI on the app opens to the chat (#89): the sandboxes are in the file library.
+        if (aiOn) vm.openLibrary()
         compose.setContent { StillwaterTheme(Palettes.default) { StillwaterRoot(vm, width) } }
         return folder
     }
