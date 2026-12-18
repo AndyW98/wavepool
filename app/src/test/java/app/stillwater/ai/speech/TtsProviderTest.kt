@@ -43,8 +43,16 @@ class TtsProviderTest {
     }
 
     @Test fun `every speaking backend has a provider and Off has none`() {
-        val speech = AiSpeech(context, OkHttpClient(), keys, readOnDevice = OnDeviceReadAloud(open = { FakeEngine(mutableListOf()) }, play = {}))
+        val elevenLabs = ElevenLabsTtsProvider(
+            OkHttpClient(), ElevenLabsKey(context.getSharedPreferences("test_elevenlabs", Context.MODE_PRIVATE), keys),
+            enabled = { true }, play = {},
+        )
+        val speech = AiSpeech(
+            context, OkHttpClient(), keys, readOnDevice = OnDeviceReadAloud(open = { FakeEngine(mutableListOf()) }, play = {}),
+            extraTts = listOf(elevenLabs),
+        )
         SpeechBackend.entries.filter { it.speaks && it != SpeechBackend.OFF }.forEach { assertNotNull(it.name, speech.tts[it]) }
+        assertFalse(speech.tts[SpeechBackend.ELEVENLABS]!!.onDevice)
         assertNull(speech.tts[SpeechBackend.OFF])
         assertTrue(speech.tts[SpeechBackend.ON_DEVICE]!!.onDevice)
         assertFalse(speech.tts[SpeechBackend.ANDROID]!!.onDevice)

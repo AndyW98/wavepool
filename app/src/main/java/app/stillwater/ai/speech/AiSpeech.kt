@@ -124,6 +124,7 @@ class AiSpeech internal constructor(
                 onTranscribing()
                 speech.transcribeWav(audio)
             }
+            SpeechBackend.ELEVENLABS -> throw AiProviderException("ElevenLabs only reads replies aloud. Choose another speech to text option in Settings.")
         }
     }
 
