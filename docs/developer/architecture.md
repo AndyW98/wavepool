@@ -326,6 +326,22 @@ results to the model, and limits each user turn to eight tool rounds. The first 
 the local library index. Chat context uses source metadata, with an optional JPEG from the
 reader's open `PdfPages` document. The stored image attachment is represented by its page number.
 
+### Chat execution targets
+
+A chat belongs to a sandbox. The sandbox can store separate execution-host and harness IDs,
+and the chat can override either one. Null values inherit from the sandbox and then the built-in
+Android host and Wave Pool harness. The model endpoint is selected separately. A chat whose
+execution target is unavailable fails before opening its model provider.
+
+The app owns chat sessions and their in-flight replies so reopening a screen reconnects to the
+same job and approval prompt. Room stores chat history and completed tool rounds. If the process
+dies, reopening a chat marks an unfinished draft as stopped and never automatically replays it.
+A saved model checkpoint can be continued explicitly, with prior tool results restored from
+history. A draft interrupted during an action cannot be continued automatically or from the
+task card. An approval is discarded if its sandbox or execution target changes while awaiting a decision.
+A transient model connection failure can retry the current request once when it has produced
+no text or tool calls. Completed tool rounds stay in the request history.
+
 ### Sandboxes (`ai/sandbox`)
 
 A sandbox is a named folder of the assistant's own plus the capability settings for chats in it.

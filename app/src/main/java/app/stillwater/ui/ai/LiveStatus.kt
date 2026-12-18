@@ -72,7 +72,7 @@ internal fun taskDensity(fullScreen: Boolean, inVoiceCall: Boolean): TaskDensity
 }
 
 /** Whether a chat shows its task card: while the reply runs, and after a failure until dismissed or the next message. */
-internal fun LiveTask.showsCard(): Boolean = active || phase == TaskPhase.FAILED
+internal fun LiveTask.showsCard(): Boolean = active || phase == TaskPhase.FAILED || recoverable
 
 /** Elapsed time as a clock reads: `0:07`, `12:03`, `1:02:03`. */
 internal fun formatElapsed(ms: Long): String {
@@ -84,7 +84,15 @@ internal fun formatElapsed(ms: Long): String {
 }
 
 /** What the assistant is doing, in a few words. */
-internal fun taskHeadline(task: LiveTask): String = when (task.phase) {
+internal fun taskHeadline(task: LiveTask): String {
+    if (task.active && task.phase != TaskPhase.WAITING_FOR_APPROVAL) {
+        if (task.paused) return "Paused"
+        if (task.pauseRequested) return "Pausing after this step"
+    }
+    return taskPhaseHeadline(task)
+}
+
+private fun taskPhaseHeadline(task: LiveTask): String = when (task.phase) {
     TaskPhase.THINKING -> "Thinking"
     TaskPhase.WRITING -> "Writing the reply"
     TaskPhase.RUNNING -> task.running?.let { "Running ${it.label}" } ?: "Running"
@@ -136,6 +144,7 @@ internal fun LiveTaskCard(
     density: TaskDensity,
     onRetry: (() -> Unit)?,
     onDismiss: () -> Unit,
+    onTogglePause: (() -> Unit)? = null,
 ) {
     var expanded by rememberSaveable(task.startedAt, density) { mutableStateOf(density.expandedByDefault) }
     val elapsed = rememberElapsed(task.startedAt, task.active)
@@ -175,11 +184,14 @@ internal fun LiveTaskCard(
                         if (expanded) "Hide steps" else "Show steps", Modifier.size(18.dp), tint = Sw.TextDim,
                     )
                 }
-                if (failed) {
+                if (failed || task.recoverable) {
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Rounded.Close, "Dismiss", Modifier.size(16.dp), tint = Sw.TextDim)
                     }
                 }
+            }
+            if (task.active && task.approval == null && onTogglePause != null) {
+                TextButton(onClick = onTogglePause) { Text(if (task.pauseRequested) "Resume" else "Pause") }
             }
             if (expanded && task.steps.isNotEmpty()) {
                 Column(
@@ -188,6 +200,10 @@ internal fun LiveTaskCard(
                 ) {
                     task.steps.forEach { TaskStepRow(it, density.showsResults) }
                 }
+            }
+            if (task.recoverable) {
+                Text("Wave Pool closed before this reply finished.")
+                if (onRetry != null) TextButton(onClick = onRetry) { Text("Continue") }
             }
             if (failed) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

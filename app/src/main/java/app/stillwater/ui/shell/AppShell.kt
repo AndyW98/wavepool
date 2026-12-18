@@ -308,11 +308,11 @@ fun StillwaterRoot(
     val assistantStatus = appContainer().assistantStatus
     val call by voiceCalls.active.collectAsStateWithLifecycle()
     val liveTasks by assistantStatus.tasks.collectAsStateWithLifecycle()
-    // No call goes on under the lock screen or in the background (background voice is a later iteration).
+    // The app lock ends voice even when the foreground service is active.
     LaunchedEffect(locked) { if (locked) voiceCalls.end() }
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) voiceCalls.end()
+            if (event == Lifecycle.Event.ON_STOP) voiceCalls.background()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }

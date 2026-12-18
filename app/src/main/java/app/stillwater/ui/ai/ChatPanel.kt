@@ -117,6 +117,8 @@ internal fun ChatPanel(
             activityLog = container.sandboxActivity,
             drafts = createSavedStateHandle(),
             status = container.assistantStatus,
+            sessions = container.chatSessions,
+            sessionScope = container.chatSessionScope,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -460,6 +462,7 @@ private fun ChatConversation(
                 it, taskDensity(fullScreen, inVoiceCall = call?.chatId == chat.id),
                 onRetry = if (session.canRetry && !busy) { { session.retry() } } else null,
                 onDismiss = session::dismissTask,
+                onTogglePause = session::togglePause,
             )
         }
         approval?.let { ApprovalCard(it, session::resolve) }

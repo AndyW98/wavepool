@@ -1,6 +1,8 @@
 package app.stillwater.ai.speech
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.emptyFlow
@@ -35,6 +37,28 @@ class VoiceCallsTest {
         // The call's own finally clears it.
         calls.finished(talk)
         assertNull(calls.active.value)
+    }
+
+    @Test fun `background ends the call with a distinct reason so the reply can continue`() = runBlocking {
+        val calls = VoiceCalls(CoroutineScope(Job()))
+        val reason = CompletableDeferred<Throwable?>()
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { awaitCancellation() }
+        job.invokeOnCompletion { reason.complete(it) }
+        calls.begin("chat", conversation(), job)
+        calls.background()
+        assertTrue(reason.await() is VoiceBackgrounded)
+    }
+
+    @Test fun `a foreground service allows the call to continue after the app backgrounds`() = runBlocking {
+        val calls = VoiceCalls(CoroutineScope(Job()))
+        val job = launch { awaitCancellation() }
+        val call = calls.begin("chat", conversation(), job)
+        call.foregroundService.value = true
+        calls.background()
+        assertTrue(job.isActive)
+        calls.end()
+        job.join()
+        assertTrue(job.isCancelled)
     }
 
     @Test fun `a new call ends the one before and an old finish doesn't clear it`() = runBlocking {

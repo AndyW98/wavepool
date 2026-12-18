@@ -129,10 +129,16 @@ interface AiDao {
 
     @Query(
         """UPDATE ai_messages SET content = CASE WHEN content = '' THEN '(Stopped)'
-           ELSE content || char(10) || char(10) || '(Stopped)' END, toolCallJson = 'stopped'
+           ELSE content || char(10) || char(10) || '(Stopped)' END, toolCallJson = :resultMarker
            WHERE chatId = :chatId AND role = 'ASSISTANT' AND toolCallJson = :marker""",
     )
-    suspend fun stopDrafts(chatId: String, marker: String)
+    suspend fun stopDrafts(chatId: String, marker: String, resultMarker: String = "stopped")
+
+    @Query(
+        """SELECT createdAt FROM ai_messages WHERE chatId = :chatId AND role = 'ASSISTANT'
+           AND toolCallJson = :marker ORDER BY createdAt DESC, rowid DESC LIMIT 1""",
+    )
+    suspend fun latestDraftTime(chatId: String, marker: String): Long?
 
     @Query("DELETE FROM ai_messages WHERE id = :id")
     suspend fun deleteMessage(id: String)
@@ -142,6 +148,12 @@ interface AiDao {
         updateMessage(assistant)
         insertMessages(results)
         insertMessage(next)
+    }
+
+    @Transaction
+    suspend fun replaceDraft(draftId: String, messages: List<AiMessageEntity>) {
+        deleteMessage(draftId)
+        insertMessages(messages)
     }
 
     // Approvals

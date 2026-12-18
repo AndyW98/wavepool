@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
 import app.stillwater.ai.AiSettings
+import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
@@ -15,6 +16,7 @@ import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.provider.AiToolCall
 import app.stillwater.ai.provider.ContextCut
 import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.data.db.StillwaterDatabase
@@ -198,11 +200,102 @@ class ChatSessionTest {
         assertEquals(TaskPhase.STOPPED, session.task.value?.phase)
     }
 
+    @Test fun `an unavailable inherited host refuses the request before opening a provider`() = runBlocking {
+        val client = AiClient(settings) { error("Unavailable hosts must not use a local provider") }
+        val session = ChatSession(
+            "chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this,
+            sandboxTargetFor = { ExecutionTarget("remote", "wavepool") },
+        )
+        session.send("hello")?.join()
+        assertEquals(TaskPhase.FAILED, session.task.value?.phase)
+        assertTrue(session.messages.first().isEmpty())
+    }
+
+    @Test fun `a thread overrides either part of the sandbox execution target independently`() = runBlocking {
+        val chat = checkNotNull(db.ai().getChat("chat"))
+        val target = ExecutionTarget("remote", "custom")
+        assertEquals(target, target.withThreadOverrides(chat))
+        assertEquals(ExecutionTarget("android", "custom"), target.withThreadOverrides(chat.copy(executionHostId = "android")))
+        assertEquals(ExecutionTarget("remote", "wavepool"), target.withThreadOverrides(chat.copy(harnessId = "wavepool")))
+    }
+
+    @Test fun `an approval cannot run a tool after the execution host changes`() = runBlocking {
+        val action = object : AiAction {
+            override val id = "search_library"
+            override val description = "Find a file"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = false
+            override suspend fun run(argumentsJson: String): String = error("Approval belonged to another host")
+        }
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = flow {
+                emit(AiEvent.ToolCalls(listOf(AiToolCall("search", action.id, "{}"))))
+                emit(AiEvent.Done)
+            }
+        }
+        var target = ExecutionTarget.BUILT_IN
+        val session = ChatSession(
+            "chat", db.ai(), AiAgent(AiActionRegistry(listOf(action)), AiApprovals(db.ai())),
+            { SandboxSettings.ALL_ON }, AiClient(settings) { provider }, this, sandboxTargetFor = { target },
+        )
+        val turn = checkNotNull(session.send("Find a file"))
+        withTimeout(5000) { session.pendingApproval.first { it != null } }
+        target = target.copy(hostId = "remote")
+        session.resolve(Decision.ALLOW_ONCE)
+        turn.join()
+        assertEquals(TaskPhase.FAILED, session.task.value?.phase)
+        assertEquals(StepState.DENIED, session.task.value?.steps?.single()?.state)
+    }
+
+    @Test fun `continue uses saved tool results and does not resend the prompt or action`() = runBlocking {
+        db.ai().insertMessages(listOf(
+            AiMessageEntity("user", "chat", AiRole.USER, "Look it up", null, 2),
+            AiMessageEntity("action", "chat", AiRole.ASSISTANT, "", MessageDetails(
+                toolCalls = listOf(AiToolCall("search", "search_library", "{}")),
+            ).encode(), 2),
+            AiMessageEntity("result", "chat", AiRole.TOOL, "One result", MessageDetails(toolCallId = "search").encode(), 2),
+            AiMessageEntity("draft", "chat", AiRole.ASSISTANT, "", ChatSession.STREAMING, 2),
+        ))
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = flow {
+                assertEquals(listOf(AiRole.USER, AiRole.ASSISTANT, AiRole.TOOL), request.messages.map { it.role })
+                assertEquals("One result", request.messages.last().text)
+                emit(AiEvent.Text("Found it"))
+                emit(AiEvent.Done)
+            }
+        }
+        val session = ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON }, AiClient(settings) { provider }, this)
+        session.restore()
+        assertTrue(session.task.value?.recoverable == true)
+        checkNotNull(session.retry()).join()
+        val rows = session.messages.first()
+        assertEquals(1, rows.count { it.role == AiRole.USER })
+        assertEquals(1, rows.count { it.role == AiRole.TOOL })
+        assertEquals("Found it", rows.last().content)
+    }
+
+    @Test fun `an interrupted action cannot be replayed`() = runBlocking {
+        db.ai().insertMessages(listOf(
+            AiMessageEntity("user", "chat", AiRole.USER, "Run it", null, 2),
+            AiMessageEntity("draft", "chat", AiRole.ASSISTANT, "", ChatSession.EXECUTING, 2),
+        ))
+        val session = ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON },
+            AiClient(settings) { error("No provider expected") }, this)
+        session.restore()
+        assertEquals(TaskPhase.STOPPED, session.task.value?.phase)
+        assertNull(session.retry())
+    }
+
     @Test fun `restoring a partial response marks it stopped and drops pending approvals`() = runBlocking {
         db.ai().insertMessage(AiMessageEntity("draft", "chat", AiRole.ASSISTANT, "Partial", ChatSession.STREAMING, 2))
         val client = AiClient(settings) { error("Restoring must not build a provider") }
         val session = ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this)
         session.restore()
+        session.restore()
+        assertEquals(TaskPhase.STOPPED, session.task.value?.phase)
+        assertEquals(2L, session.task.value?.startedAt)
         assertEquals("Partial\n\n(Stopped)", db.ai().observeMessages("chat").first().single().content)
         assertNull(session.pendingApproval.value)
     }

@@ -50,6 +50,9 @@ data class SandboxEntity(
     @ColumnInfo(defaultValue = "0") val browser: Boolean = false,
     /** See [SandboxSettings.onDeviceOnly]. */
     @ColumnInfo(defaultValue = "0") val onDeviceOnly: Boolean = false,
+    /** Null uses the built-in execution host or harness. */
+    val executionHostId: String? = null,
+    val harnessId: String? = null,
 )
 
 /** This sandbox's capability settings. */

@@ -96,12 +96,16 @@ class VoiceWaveformTest {
         compose.onNodeWithText("Stop speaking").performClick()
         assertEquals(1 to 0, silenced to stopped)
         compose.onNodeWithText("Stop task").performClick()
+        assertEquals(1 to 0, silenced to stopped)
+        compose.onNodeWithText("Keep running").performClick()
+        compose.onNodeWithText("Stop task").performClick()
+        compose.onNodeWithText("Stop").performClick()
         assertEquals(1 to 1, silenced to stopped)
 
         phase.value = VoicePhase.WAITING_FOR_APPROVAL
         compose.onNodeWithText("Waiting for your approval…").assertIsDisplayed()
         compose.onNodeWithText("Stop speaking").assertDoesNotExist()
-        compose.onNodeWithText("Stop task").assertDoesNotExist()
+        compose.onNodeWithText("Stop task").assertIsDisplayed()
         compose.onNodeWithText("End voice mode").performClick()
         assertEquals(1, ended)
     }

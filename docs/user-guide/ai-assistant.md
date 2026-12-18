@@ -240,13 +240,24 @@ sent as your next message as soon as the reply has finished.
 - **Listening…**: speak, then pause; Wave Pool notices the pause and sends. Tap **Done talking** to send
   straight away (push to talk).
 - **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written
-  (and actions run).
+  (and actions run). If an action starts before the reply is written, voice mode can announce it.
+  Say “Task status” while waiting to hear the current step.
 - **Speaking…**: the reply is read aloud. Tap **Stop speaking** to silence it while the assistant carries on,
-  or **Stop task** to cancel the work.
+  or **Stop task** to cancel the work. **Pause** on the task card lets the current step finish and waits
+  before the next model request or action. **Resume** continues from that point.
+  While an action is running, say “Redirect task” followed by your instruction to steer the next model step.
+  The active tool round finishes before the assistant receives the new instruction.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
   usual and the microphone stays off until you decide. Nothing you say can approve an action.
-- **End voice mode** stops everything. Leaving Wave Pool (the app goes to the background), locking it or
-  turning AI off also ends it.
+- **End voice mode** stops the call and its current task. Locking Wave Pool or turning AI off also ends the call.
+- When Wave Pool goes to the background, it closes voice input and playback. A reply already sent may
+  finish while Android keeps the process alive. Open the chat to see its progress or answer an approval.
+  If Android closes the process during a reply, the chat shows the partial response as stopped. Wave Pool
+  leaves completed actions in place. **Continue** appears for a saved text checkpoint outside an action.
+  It uses the saved tool results. If Wave Pool closed during an action, check what changed before starting again.
+- Tap **Keep voice on in background** during a call to keep listening and speaking with the screen off
+  or another app open. Wave Pool needs notifications enabled and starts the service from its open window.
+  Use **End call** in the notification to stop it. Android can still end the process to reclaim resources.
 
 How continuous it is depends on the speech to text choice:
 

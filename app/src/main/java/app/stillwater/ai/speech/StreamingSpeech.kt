@@ -2,12 +2,15 @@ package app.stillwater.ai.speech
 
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -196,15 +199,25 @@ internal fun replyTextAfter(messages: List<AiMessageEntity>, afterId: String?): 
 internal fun liveReplyText(
     messages: Flow<List<AiMessageEntity>>,
     afterId: String?,
+    progress: Flow<String> = flowOf(""),
     finished: suspend () -> Unit,
 ): Flow<String> = channelFlow {
-    val watcher = launch { messages.collect { send(replyTextAfter(it, afterId)) } }
+    val notices = linkedSetOf<String>()
+    var startedReply = false
+    val watcher = launch {
+        combine(messages, progress) { rows, status -> replyTextAfter(rows, afterId) to status }
+            .collect { (reply, status) ->
+                if (reply.isNotBlank()) startedReply = true
+                if (!startedReply && status.isNotBlank()) notices.add(status)
+                send(notices.joinToString("") { "$it\n" } + reply)
+            }
+    }
     try {
         finished()
     } finally {
-        watcher.cancel()
+        watcher.cancelAndJoin()
     }
-    send(replyTextAfter(messages.first(), afterId))
+    send(notices.joinToString("") { "$it\n" } + replyTextAfter(messages.first(), afterId))
 }
 
 private val IMAGE = Regex("""!\[[^\]]*]\([^)]*\)""")

@@ -84,6 +84,8 @@ class ChatSession(
     private val browserSandboxFor: suspend (String?) -> app.stillwater.ai.browser.BrowserSandbox? = { null },
     /** Where this chat's live task is published for the rest of the app (#93); null keeps it to the chat. */
     private val status: AssistantStatus? = null,
+    private val sandboxTargetFor: suspend (String?) -> ExecutionTarget? = { ExecutionTarget.BUILT_IN },
+    private val recoveryInstructions: (AiChatEntity) -> String = { it.systemPrompt.orEmpty() },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -107,6 +109,8 @@ class ChatSession(
      * the reply ends so a failure stays visible; replaced by the next reply, cleared by [dismissTask].
      */
     val task = _task.asStateFlow()
+    private val pauseRequested = MutableStateFlow(false)
+    private val steering = MutableStateFlow<List<String>>(emptyList())
     private val editing = Mutex()
     private var response: Job? = null
     private var retryTurn: Turn? = null
@@ -120,7 +124,29 @@ class ChatSession(
     private var decision: CompletableDeferred<Decision>? = null
 
     suspend fun restore() {
-        client.request { editing.withLock { dao.stopDrafts(chatId, STREAMING) } }
+        client.request {
+            editing.withLock {
+                val activeDraft = dao.latestDraftTime(chatId, STREAMING)
+                val uncertainDraft = dao.latestDraftTime(chatId, EXECUTING) ?: dao.latestDraftTime(chatId, LEGACY_STREAMING)
+                dao.stopDrafts(chatId, EXECUTING)
+                dao.stopDrafts(chatId, LEGACY_STREAMING)
+                dao.stopDrafts(chatId, STREAMING, INTERRUPTED)
+                if (_task.value != null) return@withLock
+
+                val stored = messages.first()
+                val interrupted = stored.lastOrNull()?.takeIf { it.toolCallJson == INTERRUPTED }
+                if (interrupted != null && uncertainDraft == null) {
+                    val user = stored.lastOrNull { it.role == AiRole.USER }
+                    val chat = dao.getChat(chatId)
+                    if (chat != null && user != null && user.toolCallJson == null && user.content.isNotBlank()) {
+                        retryTurn = Turn(user.content, emptyList(), null, recoveryInstructions(chat), emptyList())
+                            .also { it.userId = user.id }
+                    }
+                }
+                val stoppedAt = uncertainDraft ?: activeDraft ?: interrupted?.createdAt
+                if (stoppedAt != null) setTask(LiveTask(chatId, stoppedAt, recoverable = retryTurn != null).stopped())
+            }
+        }
     }
 
     fun send(
@@ -143,6 +169,8 @@ class ChatSession(
         if (!client.enabled || response?.isCompleted == false || (turn.text.isBlank() && turn.images.isEmpty())) return null
         _error.value = null
         retryTurn = turn
+        pauseRequested.value = false
+        steering.value = emptyList()
         setTask(LiveTask(chatId, System.currentTimeMillis()))
         val job = scope.launch(start = CoroutineStart.LAZY) {
             client.request { editing.withLock { reply(turn) } }
@@ -164,6 +192,26 @@ class ChatSession(
         response?.cancel()
     }
 
+    /** Redirect at the next model step, after results from the current tool round have been saved. */
+    internal fun steer(text: String): Boolean {
+        if (_task.value?.phase != TaskPhase.RUNNING || text.isBlank()) return false
+        steering.value = steering.value + text
+        return true
+    }
+
+    fun togglePause() {
+        if (_task.value?.active != true) return
+        val requested = !pauseRequested.value
+        updateTask { it.copy(pauseRequested = requested, paused = requested && it.paused) }
+        pauseRequested.value = requested
+    }
+
+    private suspend fun awaitResume() {
+        if (!pauseRequested.value) return
+        updateTask { it.copy(paused = true) }
+        pauseRequested.first { !it }
+    }
+
     internal suspend fun stopAndWait() {
         stop()
         response?.join()
@@ -171,13 +219,15 @@ class ChatSession(
 
     fun resolve(value: Decision) {
         val pending = decision ?: return
-        if (pending.isActive) updateTask { it.decided(value) }
         pending.complete(value)
     }
 
     /** Hides a finished reply's task card (a failure stays until dismissed or the next message). */
     fun dismissTask() {
-        if (_task.value?.active != true) setTask(null)
+        val current = _task.value ?: return
+        if (current.active) return
+        if (current.recoverable) retryTurn = null
+        setTask(null)
     }
 
     private fun setTask(task: LiveTask?) {
@@ -200,6 +250,11 @@ class ChatSession(
         var completed = false
         try {
             val chat = dao.getChat(chatId) ?: return
+            val target = sandboxTargetFor(chat.sandboxId)?.withThreadOverrides(chat)
+            if (target != ExecutionTarget.BUILT_IN) {
+                _error.value = "This chat’s execution host or harness is unavailable."
+                return
+            }
             val onDeviceOnly = sandboxFor(chat.sandboxId).onDeviceOnly
             val connection = connectionFor(chat, onDeviceOnly)
             if (connection == null) {
@@ -227,8 +282,9 @@ class ChatSession(
             val initialDraft = message(AiRole.ASSISTANT, "", STREAMING, at)
             draft = initialDraft
             if (retrying) {
-                stored.lastOrNull()?.takeIf { it.toolCallJson == STOPPED }?.let { dao.deleteMessage(it.id) }
-                dao.insertMessage(initialDraft)
+                val previous = stored.lastOrNull()?.takeIf { it.toolCallJson in STOPPED_MARKERS }
+                if (previous == null) dao.insertMessage(initialDraft)
+                else dao.replaceDraft(previous.id, listOf(initialDraft))
             } else {
                 val details = if (page != null || turn.videoPositions.isNotEmpty()) {
                     MessageDetails(attachedPage = page, attachedVideoPositions = turn.videoPositions).encode()
@@ -240,14 +296,30 @@ class ChatSession(
             dao.renameChat(chatId, title, at)
             val history = buildList {
                 if (system.isNotBlank()) add(AiMessage(AiRole.SYSTEM, system))
-                stored.filter { it.toolCallJson != STOPPED }.forEach {
+                stored.filterNot { it.toolCallJson in STOPPED_MARKERS }.forEach {
                     add(if (it.id == turn.userId) AiMessage(AiRole.USER, text, images) else it.toProviderMessage())
                 }
                 if (!retrying) add(AiMessage(AiRole.USER, text, images))
             }
             agent.run(
                 provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
-                sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox, decide = ::ask,
+                sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox,
+                beforeStep = {
+                    awaitResume()
+                    val latest = dao.getChat(chatId)
+                    val latestTarget = latest?.let { sandboxTargetFor(it.sandboxId)?.withThreadOverrides(it) }
+                    if (latestTarget != target) throw AiProviderException("The chat’s execution target changed.")
+                },
+                takeSteering = {
+                    val instructions = steering.value
+                    if (instructions.isNotEmpty()) {
+                        steering.value = emptyList()
+                        val current = checkNotNull(draft)
+                        dao.replaceDraft(current.id, instructions.map { message(AiRole.USER, it, null, at) } + current)
+                    }
+                    instructions
+                },
+                decide = ::ask,
             ).collect { event ->
                 val current = checkNotNull(draft)
                 updateTask { it.on(event) }
@@ -274,7 +346,16 @@ class ChatSession(
                     }
                     is AgentEvent.ContextFitted -> _contextCut.value = event.cut
                     AgentEvent.Done -> completed = true
-                    is AgentEvent.ActionStarted, is AgentEvent.ActionResult, is AgentEvent.NeedsApproval -> Unit
+                    // An action can change state before its tool round is recorded. Never offer a replay of that turn.
+                    is AgentEvent.ActionStarted -> {
+                        retryTurn = null
+                        if (current.toolCallJson != EXECUTING) {
+                            val marked = current.copy(toolCallJson = EXECUTING)
+                            dao.updateMessage(marked)
+                            draft = marked
+                        }
+                    }
+                    is AgentEvent.ActionResult, is AgentEvent.NeedsApproval -> Unit
                 }
             }
         } catch (e: CancellationException) {
@@ -291,7 +372,7 @@ class ChatSession(
             draft?.let { last ->
                 withContext(NonCancellable) {
                     when {
-                        !completed -> dao.stopDrafts(chatId, STREAMING)
+                        !completed -> dao.stopDrafts(chatId, last.toolCallJson ?: STREAMING)
                         last.content.isBlank() -> dao.deleteMessage(last.id)
                         else -> dao.updateMessage(last.copy(toolCallJson = null))
                     }
@@ -343,11 +424,20 @@ class ChatSession(
     }
 
     private suspend fun ask(approval: PendingApproval): Decision {
+        val original = dao.getChat(chatId) ?: return Decision.DENY
+        val originalTarget = sandboxTargetFor(original.sandboxId)?.withThreadOverrides(original) ?: return Decision.DENY
+        if (originalTarget != ExecutionTarget.BUILT_IN) return Decision.DENY
         val reply = CompletableDeferred<Decision>()
         decision = reply
         _pendingApproval.value = approval
         return try {
-            reply.await()
+            val selected = reply.await()
+            val latest = dao.getChat(chatId)
+            val latestTarget = latest?.let { sandboxTargetFor(it.sandboxId)?.withThreadOverrides(it) }
+            val effective = if (latest?.sandboxId == original.sandboxId && latestTarget == originalTarget) selected
+                else Decision.DENY
+            updateTask { it.decided(effective) }
+            effective
         } finally {
             _pendingApproval.value = null
             decision = null
@@ -365,7 +455,11 @@ class ChatSession(
     }
 
     companion object {
-        internal const val STREAMING = "streaming"
+        internal const val STREAMING = "streaming_checkpoint"
+        private const val LEGACY_STREAMING = "streaming"
+        internal const val EXECUTING = "executing"
         private const val STOPPED = "stopped"
+        private const val INTERRUPTED = "interrupted"
+        internal val STOPPED_MARKERS = setOf(STOPPED, INTERRUPTED)
     }
 }

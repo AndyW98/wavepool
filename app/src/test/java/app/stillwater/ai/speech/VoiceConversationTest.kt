@@ -43,6 +43,8 @@ class VoiceConversationTest {
         val enabled = MutableStateFlow(true)
         val approval = MutableStateFlow(false)
         var stopped = 0
+        var statusRequests = 0
+        var steer: (String) -> Boolean = { false }
         var speak: suspend (Flow<String>, () -> Unit) -> Unit = { reply, onPlaying ->
             onPlaying()
             events += "speak ${reply.toList().last()}"
@@ -57,6 +59,8 @@ class VoiceConversationTest {
             aiEnabled = enabled,
             approvalPending = approval,
             clock = clock,
+            steerReply = { steer(it) },
+            requestTaskStatus = { statusRequests++ },
         )
     }
 
@@ -191,6 +195,26 @@ class VoiceConversationTest {
             fakes.events,
         )
         assertEquals(emptyList<String>(), talk.queued.value)
+        call.cancelAndJoin()
+    }
+
+    @Test fun `spoken direction and status reach the active turn without queueing new prompts`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val direction = mutableListOf<String>()
+        fakes.steer = { direction.add(it) }
+        fakes.speak = { _, _ -> awaitCancellation() }
+        val talk = fakes.conversation()
+        val call = launch { talk.run() }
+        ears.inputs.send(VoiceInput.Utterance("Find reports"))
+        runCurrent()
+        ears.inputs.send(VoiceInput.Utterance("Redirect task only show PDFs"))
+        ears.inputs.send(VoiceInput.Utterance("Task status?"))
+        runCurrent()
+        assertEquals(listOf("only show PDFs"), direction)
+        assertEquals(1, fakes.statusRequests)
+        assertEquals(emptyList<String>(), talk.queued.value)
+        assertEquals(0, fakes.stopped)
         call.cancelAndJoin()
     }
 

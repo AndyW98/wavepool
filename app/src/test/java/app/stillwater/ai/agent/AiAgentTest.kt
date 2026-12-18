@@ -452,6 +452,35 @@ class AiAgentTest {
         assertTrue(noVision.requests.all { it.tools.isEmpty() && it.messages.all { message -> message.images.isEmpty() } })
     }
 
+    @Test fun `the step gate runs before each model request and tool action`() = runBlocking {
+        val provider = ScriptedProvider(listOf(call))
+        val boundaries = mutableListOf<Pair<Int, Int>>()
+        agent.run(provider, "model", emptyList(), true, allOn, beforeStep = {
+            boundaries += provider.requests.size to runs
+        }) { error("No prompt expected") }.toList()
+        assertEquals(listOf(0 to 0, 1 to 0, 1 to 1), boundaries)
+    }
+
+    @Test fun `a dropped model connection after a tool round retries without repeating the action`() = runBlocking {
+        val requests = mutableListOf<AiRequest>()
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = when (requests.size.also { requests += request }) {
+                0 -> flowOf(AiEvent.ToolCalls(listOf(call)), AiEvent.Done)
+                1 -> flowOf(AiEvent.Failed("Disconnected", retryable = true))
+                else -> flowOf(AiEvent.Text("Answer"), AiEvent.Done)
+            }
+        }
+        val events = agent.run(provider, "model", emptyList(), true, allOn, takeSteering = {
+            if (requests.size == 1) listOf("Only show PDFs") else emptyList()
+        }) { error("No prompt expected") }.toList()
+        assertEquals(1, runs)
+        assertEquals(requests[1].messages, requests[2].messages)
+        assertEquals("Found an item", requests[2].messages[1].text)
+        assertEquals("Only show PDFs", requests[2].messages.last().text)
+        assertEquals(AgentEvent.Done, events.last())
+    }
+
     // ---- sandbox policy ----
 
     private fun fixed(settings: SandboxSettings): suspend () -> SandboxSettings = { settings }
