@@ -68,7 +68,7 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
 
     private suspend fun runLocked(c: AppContainer, recordingId: String, instrument: String): Result {
         val workName = PartIsolationScheduler.workName(recordingId, instrument)
-        when (gate(c.aiSettings.enabled.value, c.recordingInProgress().first())) {
+        when (gate(c.aiSettings.enabled.value, c.backgroundJobsMustWait().first())) {
             JobGate.STOP -> {
                 deleteWorkFolders(root(applicationContext), workName)
                 return Result.failure()
@@ -110,14 +110,14 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
             val (file, uri) = c.localLibrary.mediaFileOrUri(recording)
             val source = file?.let { Uri.fromFile(it).toString() } ?: uri
                 ?: return gone(dir, instrument, "The recording's file is missing")
-            val output = runUnlessRecording(c.recordingInProgress()) {
+            val output = runUnlessRecording(c.backgroundJobsMustWait()) {
                 withContext(Dispatchers.IO) {
                     PartIsolator(c.audioCodec, separator, dir).run(source, PartQuery.Instrument(instrument), recording.video?.durationMs) { p ->
                         setProgressAsync(workDataOf(KEY_PROGRESS to p))
                         showProgress(instrument, p)
                     }
                 }
-            } ?: return Result.retry() // a recording started: keep the work folder and resume afterwards
+            } ?: return Result.retry() // a recording or voice started: keep the work folder and resume afterwards
             val label = if (separator.isPlaceholder) "$instrument (test copy)" else instrument
             withContext(NonCancellable) {
                 val partId = c.localLibrary.addPart(recordingId, output, label)

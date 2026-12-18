@@ -720,8 +720,20 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   `ModelSetupWorker` runs `ModelSetup` (resumable `Range` downloads, free-space check, SHA-256, preparation)
   as unique work per use case. `setUpFirstMessage(useCase)` is the error a feature shows without its model.
 - **Jobs.** `OnDeviceJobs` holds the rules every model job follows: one at a time in the process
-  (`oneAtATime`), `gate()` (stop with AI off, wait while recording), `runUnlessRecording` and the
-  work-folder rule (only the app's own cancel deletes it; a system stop resumes).
+  (`oneAtATime`), `gate()` (stop with AI off, wait while recording or more urgent model work runs),
+  `runUnlessRecording` and the work-folder rule (only the app's own cancel deletes it; a system stop resumes).
+- **Priorities (#95).** `OnDeviceScheduler` (`AppContainer.onDeviceScheduler`) ranks model work by `JobPriority`:
+  `VOICE` (sherpa-onnx live recognition, whisper.cpp questions in the chat, Kokoro read-aloud sessions), then
+  `CHAT` (`LocalChatModel.use`), then `BACKGROUND` (transcription and part isolation workers). Interactive work
+  never waits: it holds a lease (`hold`) while it runs. Background workers watch
+  `AppContainer.backgroundJobsMustWait()` (recording, or any voice or chat lease) in `gate()` and
+  `runUnlessRecording`, so they retry with their work folder kept instead of loading a second large model next
+  to a conversation. Voice work runs on `voiceDispatcher`: a small pool whose threads call
+  `Process.setThreadPriority(-4)` (`THREAD_PRIORITY_DISPLAY`) on start, ahead of the chat model's ordinary
+  threads but behind rendering and audio playback; whisper.cpp, Kokoro and sherpa-onnx start their worker
+  threads from the calling thread, which passes the nice value on. The chat model isn't paused while voice
+  runs (in voice mode they work together); it just gets less CPU. Measure the effect with the on-device model
+  benchmark ([Testing](testing.md#on-device-model-benchmark-95)).
 - **UI.** `ui/settings/AiModelsSection` ("What do you want to use it for?", "Customise models ›") and
   Settings → About → **Open-source licences** (`ui/settings/LicencesSection`, engines plus every model in
   the registry).

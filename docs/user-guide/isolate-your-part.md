@@ -35,7 +35,8 @@ the model is ready.
 While it works, a line under the player shows the percentage (with **Cancel**), and a notification
 with a progress bar (and **Cancel**) keeps the job alive in the background. Parts are isolated one at a
 time: a second request waits ("Waiting to isolate …") until the first is done. If you start recording,
-the job pauses and picks up where it was once the recording ends; it also carries on from where it was
+or on-device speech or the on-device chat model is in use (for example in
+[voice mode](ai-assistant.md#voice-mode)), the job pauses and picks up where it was afterwards; it also carries on from where it was
 if Android stops it. If it fails, the line under the player says why (for example, not enough free
 space) until you dismiss it. A long recording needs working space while it runs: about 3.5 times the
 size of the recording decoded to plain audio (a two-hour recording needs about 2 GB free). When it finishes, the part appears in your library, in the same

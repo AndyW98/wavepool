@@ -1,9 +1,12 @@
 package app.stillwater.ai.speech
 
+import app.stillwater.ai.models.JobPriority
 import app.stillwater.ai.models.ModelNotReadyException
+import app.stillwater.ai.models.OnDeviceScheduler
 import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.provider.AiProviderException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -33,15 +36,23 @@ internal suspend fun <T> SpeechEngines.withEngine(useCase: UseCase, block: suspe
 /**
  * Speech to text in the chat without a server ([SpeechBackend.ON_DEVICE]): the recorded WAV goes to whisper.cpp
  * with the [UseCase.SPEAK_TO_ASSISTANT] model. Nothing leaves the phone. The engine is loaded for each question
- * and freed afterwards, so the model only takes memory while it listens.
+ * and freed afterwards, so the model only takes memory while it listens. It is voice work for [scheduler] (#95):
+ * background model jobs step aside meanwhile, and recognition runs on its raised-priority threads.
  */
-class OnDeviceSpeech(private val engines: SpeechEngines) {
+class OnDeviceSpeech(
+    private val scheduler: OnDeviceScheduler = OnDeviceScheduler(),
+    private val engines: SpeechEngines,
+) {
 
     /** The words in [wav] (16 kHz mono 16-bit, as `recordSpeech` writes it), or "" when nothing was recognised. */
     suspend fun transcribeWav(wav: ByteArray): String {
         val pcm = wavToFloats(wav)
         return try {
-            engines.withEngine(UseCase.SPEAK_TO_ASSISTANT) { engine -> joinSegments(transcribeCancellable(engine, pcm)) }
+            scheduler.hold(JobPriority.VOICE) {
+                engines.withEngine(UseCase.SPEAK_TO_ASSISTANT) { engine ->
+                    joinSegments(transcribeCancellable(engine, pcm, dispatcher = scheduler.voiceDispatcher))
+                }
+            }
         } catch (e: ModelNotReadyException) {
             throw AiProviderException(e.message ?: "Set up ${UseCase.SPEAK_TO_ASSISTANT.title} in Settings → AI first")
         } catch (e: IOException) {
@@ -59,8 +70,9 @@ suspend fun transcribeCancellable(
     pcm16kMono: FloatArray,
     language: String? = null,
     prompt: String? = null,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ): List<TranscriptSegment> = coroutineScope {
-    val work = async(Dispatchers.Default) {
+    val work = async(dispatcher) {
         try {
             engine.transcribe(pcm16kMono, language, prompt)
         } catch (e: TranscriptionCancelledException) {

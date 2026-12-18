@@ -248,6 +248,13 @@ How continuous it is depends on the speech to text choice:
   actions, but turns the microphone off while the reply is read aloud, so it never hears itself. Your words
   appear once you have finished speaking.
 
+Speech comes first on the phone. While on-device speech recognition or read aloud is working (in voice mode,
+dictation or **Read aloud**), or the on-device chat model is writing, a background
+[transcription](transcribe-recordings.md) or [part isolation](isolate-your-part.md) pauses and carries on
+from where it was afterwards, so it can't slow down the conversation or compete for memory. On-device
+recognition and read aloud also get a larger share of the processor than the chat model when they run at
+the same time.
+
 A small waveform shows who is talking. While Wave Pool listens (in voice mode or when you **Dictate**), the
 bars move with your voice, in the accent colour, so you can see that the microphone hears you. While the
 assistant speaks, they move with its voice. While your words are transcribed or the reply is being written,

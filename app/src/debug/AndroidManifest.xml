@@ -15,5 +15,11 @@
             android:exported="true"
             android:label="Speech recognition benchmark"
             tools:ignore="ExportedActivity" />
+        <!-- On-device model benchmark: voice, chat and background work together (#95); see docs/developer/testing.md. -->
+        <activity
+            android:name="app.stillwater.debug.DeviceBenchmarkActivity"
+            android:exported="true"
+            android:label="On-device model benchmark"
+            tools:ignore="ExportedActivity" />
     </application>
 </manifest>

@@ -1,6 +1,8 @@
 package app.stillwater.ai.speech
 
 import app.stillwater.ai.provider.AiProviderException
+import app.stillwater.ai.models.JobPriority
+import app.stillwater.ai.models.OnDeviceScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -31,10 +33,15 @@ internal fun interface SpeakerSource {
 internal const val DEFAULT_KOKORO_VOICE = "af_heart"
 internal const val KOKORO_SAMPLE_RATE = 24_000
 
-/** The engine belongs to one read session and is always closed, even if cancelled during load. */
+/**
+ * The engine belongs to one read session and is always closed, even if cancelled during load. A session is voice
+ * work for [scheduler] (#95): background model jobs step aside while it reads, and synthesis runs on its
+ * raised-priority threads so it keeps ahead of playback while the chat model writes.
+ */
 internal class OnDeviceReadAloud(
     private val open: () -> TextToSpeechEngine,
     private val play: suspend (FloatArray) -> Unit = ::playKokoroPcm,
+    private val scheduler: OnDeviceScheduler = OnDeviceScheduler(),
 ) {
     private val session = Mutex()
 
@@ -95,7 +102,7 @@ internal class OnDeviceReadAloud(
 
     private suspend fun synthesizeCancellable(engine: TextToSpeechEngine, chunk: String, voice: String, speed: Float) =
         coroutineScope {
-            val work = async(Dispatchers.Default) { engine.synthesize(chunk, voice, speed) }
+            val work = async(scheduler.voiceDispatcher) { engine.synthesize(chunk, voice, speed) }
             try {
                 work.await()
             } catch (e: CancellationException) {
@@ -104,7 +111,10 @@ internal class OnDeviceReadAloud(
             }
         }
 
-    private suspend fun <T> useEngine(block: suspend (TextToSpeechEngine) -> T): T {
+    private suspend fun <T> useEngine(block: suspend (TextToSpeechEngine) -> T): T =
+        scheduler.hold(JobPriority.VOICE) { useEngineNow(block) }
+
+    private suspend fun <T> useEngineNow(block: suspend (TextToSpeechEngine) -> T): T {
         session.lock()
         var opened: TextToSpeechEngine? = null
         try {
