@@ -27,6 +27,13 @@ opens to the library shown here.
 
 On medium-width screens the sidebar is replaced by a row of folder chips above the grid.
 
+An unfolded foldable uses this layout with the rail; folded, it uses the phone layout below.
+Folding or unfolding keeps the screen you're on, the device you're looking at and any unsent
+message in the chat.
+
+With TalkBack, each device in the rail (and in the phone's drawer) is read by name, with whether
+it's the one showing and whether it's online.
+
 ## Phone (portrait)
 
 <div class="grid-2" markdown>

@@ -224,7 +224,7 @@ class ShellRenderTest {
     }
 
     /** With AI on before the app starts, it opens to the chat (#89). */
-    private fun renderChatHome(name: String, width: WindowWidthSizeClass) {
+    private fun renderChatHome(name: String, width: WindowWidthSizeClass, palette: SwPalette = Palettes.default) {
         c.aiSettings.setEnabled(true)
         runBlocking {
             val dao = c.db.ai()
@@ -242,7 +242,7 @@ class ShellRenderTest {
             ))
         }
         c.aiSettings.setLastChatId("chat")
-        render(name, width, waitForText = "itinerary PDF")
+        render(name, width, palette = palette, waitForText = "itinerary PDF")
     }
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
@@ -250,6 +250,19 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletChatHome() = renderChatHome("tablet-chat-home", WindowWidthSizeClass.Expanded)
+
+    // #94: the chat-first shell on an unfolded foldable (medium width) and in the light palette.
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test fun foldableChatHome() = renderChatHome("foldable-chat-home", WindowWidthSizeClass.Medium)
+
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test fun foldableLibrary() = render("foldable-library", WindowWidthSizeClass.Medium) { c.aiSettings.setEnabled(true) }
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneChatHomeDaylight() = renderChatHome("phone-chat-home-daylight", WindowWidthSizeClass.Compact, Palettes.Daylight)
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletChatHomeDaylight() = renderChatHome("tablet-chat-home-daylight", WindowWidthSizeClass.Expanded, Palettes.Daylight)
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletAssistantWorkspace() {
