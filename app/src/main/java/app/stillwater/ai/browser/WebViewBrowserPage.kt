@@ -416,6 +416,7 @@ class WebViewBrowserPage(context: Context, private val profileName: String) : Br
         stopped = true
         scope.cancel()
         tracker.stop()
+        view.settings.blockNetworkLoads = true
         view.stopLoading()
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()

@@ -407,6 +407,21 @@ It is not a view onto the library: library access is one of its settings
   library read and write, code off, browser on. An existing Default row is never re-seeded. Every other new
   sandbox starts all off. The global switches themselves were removed in #14 (no setters, no UI): only
   these stored values are read, and only for this seed.
+- **Network boundary** (#126). The trusted model client sends chat requests to the configured
+  connection endpoint regardless of the sandbox tool-network switch. It does not follow redirects.
+  The Python worker can request HTTP through a separate, uncredentialed client. Kotlin checks and
+  audits the attempt before the client can resolve the hostname or open a connection. The worker
+  origin only serves bundled assets and applies a same-origin content security policy. The HTTP
+  client returns redirects to code instead of following them, so the next destination needs a new
+  request. The download tool also needs both Network and library write access. Browser calls follow
+  the sandbox Network switch, and revoking access closes its WebView and discards the session profile.
+  A request already sent cannot be recalled. Downloads approved and transferred to the library
+  queue are managed by that queue.
+- **Process isolation limits.** Android grants network access to the app UID. These controls cover
+  the app's supported tool and browser paths. There is no shell or external harness in this scope.
+  A future native or remote runtime must enforce sandbox egress at its process or host boundary
+  before Wave Pool hands it operations. It must grant model access through a dedicated provider
+  channel and preserve approval and audit boundaries.
 - **Workspace and Python** (#14). `AiAgent` runs every non-plugin tool inside `withContext(SandboxCall(...))`
   (`ai/sandbox/SandboxCall.kt`): a coroutine context element with the chat's sandbox `folder` and `settings`
   lambdas and an `ask` hook onto the chat's approval card. `ChatSession` resolves the folder from the chat's
