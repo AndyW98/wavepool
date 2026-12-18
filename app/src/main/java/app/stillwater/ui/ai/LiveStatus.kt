@@ -72,7 +72,7 @@ internal fun taskDensity(fullScreen: Boolean, inVoiceCall: Boolean): TaskDensity
 }
 
 /** Whether a chat shows its task card: while the reply runs, and after a failure until dismissed or the next message. */
-internal fun LiveTask.showsCard(): Boolean = active || phase == TaskPhase.FAILED
+internal fun LiveTask.showsCard(): Boolean = active || phase == TaskPhase.FAILED || recoverable
 
 /** Elapsed time as a clock reads: `0:07`, `12:03`, `1:02:03`. */
 internal fun formatElapsed(ms: Long): String {
@@ -184,7 +184,7 @@ internal fun LiveTaskCard(
                         if (expanded) "Hide steps" else "Show steps", Modifier.size(18.dp), tint = Sw.TextDim,
                     )
                 }
-                if (failed) {
+                if (failed || task.recoverable) {
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Rounded.Close, "Dismiss", Modifier.size(16.dp), tint = Sw.TextDim)
                     }
@@ -200,6 +200,10 @@ internal fun LiveTaskCard(
                 ) {
                     task.steps.forEach { TaskStepRow(it, density.showsResults) }
                 }
+            }
+            if (task.recoverable) {
+                Text("Wave Pool closed before this reply finished.")
+                if (onRetry != null) TextButton(onClick = onRetry) { Text("Continue") }
             }
             if (failed) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -202,14 +202,14 @@ internal fun liveReplyText(
     progress: Flow<String> = flowOf(""),
     finished: suspend () -> Unit,
 ): Flow<String> = channelFlow {
-    var prefix = ""
+    val notices = linkedSetOf<String>()
     var startedReply = false
     val watcher = launch {
         combine(messages, progress) { rows, status -> replyTextAfter(rows, afterId) to status }
             .collect { (reply, status) ->
                 if (reply.isNotBlank()) startedReply = true
-                if (!startedReply && prefix.isEmpty() && status.isNotBlank()) prefix = "$status\n"
-                send(prefix + reply)
+                if (!startedReply && status.isNotBlank()) notices.add(status)
+                send(notices.joinToString("") { "$it\n" } + reply)
             }
     }
     try {
@@ -217,7 +217,7 @@ internal fun liveReplyText(
     } finally {
         watcher.cancelAndJoin()
     }
-    send(prefix + replyTextAfter(messages.first(), afterId))
+    send(notices.joinToString("") { "$it\n" } + replyTextAfter(messages.first(), afterId))
 }
 
 private val IMAGE = Regex("""!\[[^\]]*]\([^)]*\)""")

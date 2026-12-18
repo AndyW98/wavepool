@@ -61,6 +61,8 @@ import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -103,28 +105,36 @@ internal fun ChatSpeechControls(
     // #93: a voice call runs in the app's scope, not this screen's, so it carries on while another screen is open.
     val call by c.voiceCalls.active.collectAsStateWithLifecycle()
 
-    fun conversation(ears: VoiceEars) = VoiceConversation(
-        ears = ears,
-        ask = { words ->
-            val previous = session.messages.first().lastOrNull()?.id
-            val previousTask = session.task.value?.startedAt
-            val turn = send(words)
-            val progress = session.task.map { task ->
-                if (task != null && task.startedAt != previousTask && task.phase == TaskPhase.RUNNING) {
-                    "I’m working on an action."
-                } else ""
-            }
-            liveReplyText(session.messages, previous, progress) {
-                turn.join()
-                session.error.first()?.let { throw AiProviderException(it) }
-            }
-        },
-        speak = { text, onPlaying -> c.aiSpeech.speakStream(text, speech, outputConnection, session.onDeviceOnly(), onPlaying) },
-        stopReply = { stop() },
-        steerReply = session::steer,
-        aiEnabled = c.aiSettings.enabled,
-        approvalPending = session.pendingApproval.map { it != null },
-    )
+    fun conversation(ears: VoiceEars): VoiceConversation {
+        val requestedStatus = MutableStateFlow("")
+        return VoiceConversation(
+            ears = ears,
+            ask = { words ->
+                requestedStatus.value = ""
+                val previous = session.messages.first().lastOrNull()?.id
+                val previousTask = session.task.value?.startedAt
+                val turn = send(words)
+                val progress = combine(session.task, requestedStatus) { task, status ->
+                    if (status.isNotBlank()) status
+                    else if (task != null && task.startedAt != previousTask && task.phase == TaskPhase.RUNNING) {
+                        "I’m working on an action."
+                    } else ""
+                }
+                liveReplyText(session.messages, previous, progress) {
+                    turn.join()
+                    session.error.first()?.let { throw AiProviderException(it) }
+                }
+            },
+            speak = { text, onPlaying -> c.aiSpeech.speakStream(text, speech, outputConnection, session.onDeviceOnly(), onPlaying) },
+            stopReply = { stop() },
+            steerReply = session::steer,
+            requestTaskStatus = {
+                session.task.value?.takeIf { it.active }?.let { requestedStatus.value = "${taskHeadline(it)}." }
+            },
+            aiEnabled = c.aiSettings.enabled,
+            approvalPending = session.pendingApproval.map { it != null },
+        )
+    }
 
     /** Live (streaming) ears when speech to text is on this device and its model is set up, else one utterance at a time. */
     @android.annotation.SuppressLint("MissingPermission") // Voice mode starts only after microphone access is granted.

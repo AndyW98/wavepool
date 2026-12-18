@@ -10,7 +10,7 @@ internal fun estimateContextTokens(
     chatInstructions: String?,
 ): Long {
     fun estimate(text: String) = (text.length.toLong() + 3) / 4 + 4
-    val transcript = messages.filterNot { it.toolCallJson == "stopped" }.sumOf {
+    val transcript = messages.filterNot { it.toolCallJson in ChatSession.STOPPED_MARKERS }.sumOf {
         estimate(it.content) + (it.toolCallJson?.takeIf { details -> details.startsWith('{') }?.let(::estimate) ?: 0)
     }
     return transcript + listOfNotNull(draft, customInstructions, chatInstructions)

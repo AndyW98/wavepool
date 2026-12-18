@@ -188,7 +188,7 @@ class StreamingSpeechTest {
         runCurrent()
         progress.value = "Working."
         runCurrent()
-        progress.value = ""
+        progress.value = "Searching."
         runCurrent()
         messages.value = reply("Hello.")
         runCurrent()
@@ -196,6 +196,9 @@ class StreamingSpeechTest {
         runCurrent()
         done.complete(Unit)
         job.join()
-        assertEquals(listOf("", "Working.\n", "Working.\nHello.", "Working.\nHello. Bye."), seen.distinct())
+        assertEquals(
+            listOf("", "Working.\n", "Working.\nSearching.\n", "Working.\nSearching.\nHello.", "Working.\nSearching.\nHello. Bye."),
+            seen.distinct(),
+        )
     }
 }

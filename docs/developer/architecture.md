@@ -336,7 +336,9 @@ execution target is unavailable fails before opening its model provider.
 The app owns chat sessions and their in-flight replies so reopening a screen reconnects to the
 same job and approval prompt. Room stores chat history and completed tool rounds. If the process
 dies, reopening a chat marks an unfinished draft as stopped and never automatically replays it.
-Tool actions may have already taken effect even when the process stopped before saving their result.
+A saved model checkpoint can be continued explicitly, with prior tool results restored from
+history. A draft interrupted during an action cannot be continued automatically or from the
+task card. An approval is discarded if its sandbox or execution target changes while awaiting a decision.
 A transient model connection failure can retry the current request once when it has produced
 no text or tool calls. Completed tool rounds stay in the request history.
 

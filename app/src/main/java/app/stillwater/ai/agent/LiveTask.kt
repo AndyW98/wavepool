@@ -18,6 +18,7 @@ data class LiveTask(
     val error: String? = null,
     val pauseRequested: Boolean = false,
     val paused: Boolean = false,
+    val recoverable: Boolean = false,
 ) {
     /** Still replying: thinking, writing, running an action or waiting for an approval. */
     val active: Boolean get() = phase in ACTIVE
