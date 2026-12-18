@@ -36,8 +36,11 @@ class AppViewModelTest {
     private lateinit var vm: AppViewModel
     private val viewModels = ViewModelStore()
 
+    @get:org.junit.Rule val name = org.junit.rules.TestName()
+    private lateinit var probe: MainProbe
     @Before fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        probe = MainProbe(UnconfinedTestDispatcher(), "AppViewModelTest." + name.methodName)
+        Dispatchers.setMain(probe)
         // FileProvider caches its roots statically, per authority; each Robolectric test has a new files dir.
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
             .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
@@ -48,8 +51,11 @@ class AppViewModelTest {
     // Room's executor threads resume them on Dispatchers.Main while a later test calls setMain, setMain fails
     // with "Dispatchers.Main is used concurrently with setting it".
     @After fun tearDown() {
+        probe.phase = "after-test"
         viewModels.clear()
+        probe.phase = "after-clear"
         Dispatchers.resetMain()
+        probe.phase = "after-reset"
     }
 
     private fun <T> await(block: suspend () -> T) = runBlocking { withTimeout(5_000) { block() } }
