@@ -250,6 +250,15 @@ internal class SandboxFiles(
         }
     }
 
+    /** One approved change. Missing parents and existing targets cause no write. */
+    fun createOneFolder(rawPath: String): String {
+        val path = SandboxPath.normalize(rawPath)
+        val target = resolve(path)
+        if (!target.parentFile.isDirectory || target.exists()) return "Couldn't create one folder at $path."
+        Files.createDirectory(target.toPath())
+        return "Created sandbox folder $path."
+    }
+
     fun makeFolder(rawPath: String): String {
         val path = SandboxPath.normalize(rawPath)
         val file = resolve(path)

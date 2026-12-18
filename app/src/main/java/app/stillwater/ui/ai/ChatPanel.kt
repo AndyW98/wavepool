@@ -52,7 +52,6 @@ import app.stillwater.ai.agent.MessageDetails
 import app.stillwater.ai.agent.PendingApproval
 import app.stillwater.ai.sandbox.settings
 import app.stillwater.ai.agent.estimateContextTokens
-import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
@@ -80,9 +79,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 
@@ -277,6 +273,7 @@ private fun ChatConversation(
     val streaming by session.busy.collectAsStateWithLifecycle()
     val preparing by vm.preparing.collectAsStateWithLifecycle()
     val approval by session.pendingApproval.collectAsStateWithLifecycle()
+    val approvalReceipt by session.approvalReceipt.collectAsStateWithLifecycle()
     val error by session.error.collectAsStateWithLifecycle()
     val requestContext by session.requestContext.collectAsStateWithLifecycle()
     val contextCut by session.contextCut.collectAsStateWithLifecycle()
@@ -465,7 +462,12 @@ private fun ChatConversation(
                 onTogglePause = session::togglePause,
             )
         }
-        approval?.let { ApprovalCard(it, session::resolve) }
+        val pendingApproval = approval
+        if (pendingApproval != null) {
+            ApprovalCard(pendingApproval) { session.resolve(pendingApproval, it) }
+        } else {
+            approvalReceipt?.let { ApprovalReceiptCard(it) }
+        }
         // A failed reply's error is on its task card (#93); other errors (preparing a message, branching) show here.
         error?.takeUnless { liveTask?.phase == app.stillwater.ai.agent.TaskPhase.FAILED && liveTask.error == it }?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -734,39 +736,6 @@ internal fun groupChatActions(messages: List<AiMessageEntity>): ChatActionHistor
         }
     }
     return ChatActionHistory(history, grouped)
-}
-
-@Composable
-internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> Unit) {
-    Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Text(approval.action.description, style = MaterialTheme.typography.titleSmall)
-            approval.host?.let { Text("On $it", color = Sw.TextDim) }
-            approval.sandboxReason?.let { Text(it.replaceFirstChar(Char::uppercase), color = Sw.TextDim) }
-            val args = remember(approval.argumentsJson) {
-                runCatching { Json.parseToJsonElement(approval.argumentsJson) as JsonObject }.getOrNull()
-            }
-            Column(Modifier.heightIn(max = 128.dp).verticalScroll(rememberScrollState())) {
-                args?.forEach { (name, value) ->
-                    val content = (value as? JsonPrimitive)?.content ?: value.toString()
-                    val label = approval.elementLabel?.takeIf { name == "element" }
-                    Text(
-                        if (label == null) "${name.replace('_', ' ')} · $content" else "#$content · $label",
-                        color = Sw.TextDim,
-                    )
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = { onDecision(Decision.ALLOW_ONCE) }) { Text("Allow once") }
-                if (approval.canAlwaysAllow && (approval.action !is BrowserAction || approval.host != null)) {
-                    TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) {
-                        Text(if (approval.action is BrowserAction) "Always allow on this site" else "Always allow")
-                    }
-                }
-                TextButton(onClick = { onDecision(Decision.DENY) }) { Text("Deny") }
-            }
-        }
-    }
 }
 
 @Composable

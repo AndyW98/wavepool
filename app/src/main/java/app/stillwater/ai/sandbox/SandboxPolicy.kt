@@ -86,6 +86,7 @@ object SandboxPolicy {
         // #19: reads the library and writes the sandbox's files.
         "copy_library_file_to_sandbox" to setOf(SandboxCapability.LIBRARY_READ, SandboxCapability.CODE),
         "create_plugin" to setOf(SandboxCapability.NONE),
+        "request_sandbox_folder" to setOf(SandboxCapability.NONE),
     )
 
     /** Tools that used to exist; a plugin step naming one is refused with this text. */

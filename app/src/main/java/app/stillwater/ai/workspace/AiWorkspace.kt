@@ -1,6 +1,7 @@
 package app.stillwater.ai.workspace
 
 import app.stillwater.ai.actions.AiAction
+import app.stillwater.ai.actions.SandboxEnvironmentAction
 import app.stillwater.ai.sandbox.ActivityOutcome
 import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxCall
@@ -144,7 +145,29 @@ internal class AiWorkspace(
     @Serializable private data class MoveArgs(val from: String, val to: String)
     @Serializable private data class Script(val path: String? = null, val name: String? = null, val code: String? = null)
 
+    @Serializable private data class FolderChange(val path: String, val reason: String)
+
+    private val folderChange = object : SandboxEnvironmentAction {
+        override val id = "request_sandbox_folder"
+        override val description = "Request an environment change to create one empty folder in this sandbox"
+        override val parametersJsonSchema = """{"type":"object","properties":{"path":{"type":"string"},"reason":{"type":"string","maxLength":240}},"required":["path","reason"],"additionalProperties":false}"""
+        override val readOnly = false
+
+        override fun approvalScope(argumentsJson: String): String? {
+            val request = runCatching { json.decodeFromString<FolderChange>(argumentsJson) }.getOrNull() ?: return null
+            if (!SandboxPath.isValid(request.path) || request.reason.isBlank() || request.reason.length > 240 ||
+                request.reason.any(Char::isISOControl)) return null
+            return "One-time grant to create one empty folder. The folder stays until you remove it."
+        }
+
+        override suspend fun run(argumentsJson: String): String {
+            val request = json.decodeFromString<FolderChange>(argumentsJson)
+            return inSandbox { _, files -> io { files.createOneFolder(request.path) } }
+        }
+    }
+
     val actions: List<AiAction> = listOf(
+        folderChange,
         action("list_sandbox_files",
             "List the files and folders in this chat's sandbox folder, recursively, with sizes. " +
                 "Pass a folder path to list only that folder.",

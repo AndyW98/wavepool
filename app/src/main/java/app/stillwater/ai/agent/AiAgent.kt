@@ -4,6 +4,7 @@ import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.actions.toolSpec
+import app.stillwater.ai.actions.SandboxEnvironmentAction
 import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.browser.BrowserCall
@@ -244,7 +245,10 @@ class AiAgent(
         // The sandbox comes first; the action's own approval tier applies on top of it.
         val verdict = verdict(action, sandbox())
         if (verdict is SandboxVerdict.Denied) return Ran(SandboxPolicy.refusal(verdict), ActivityOutcome.REFUSED)
-        val sandboxAsk = (verdict as? SandboxVerdict.NeedsAsk)?.reason
+        val environmentScope = if (action is SandboxEnvironmentAction) {
+            action.approvalScope(arguments) ?: return Ran(INVALID, ActivityOutcome.FAILED)
+        } else null
+        val sandboxAsk = environmentScope ?: (verdict as? SandboxVerdict.NeedsAsk)?.reason
         val tier = approvals.tierFor(action, arguments).let { if (sandboxAsk != null && it == AiTier.ALLOW) AiTier.ASK else it }
         when (tier) {
             AiTier.NEVER -> return Ran(DENIED, ActivityOutcome.DENIED)
@@ -256,7 +260,10 @@ class AiAgent(
                     Decision.DENY -> return Ran(DENIED, ActivityOutcome.DENIED)
                     Decision.ALLOW_ONCE -> Unit
                     // A sandbox's "Ask each time" asks every time: don't turn it into a standing approval.
-                    Decision.ALWAYS_ALLOW -> if (sandboxAsk == null) approvals.alwaysAllow(action.id)
+                    Decision.ALWAYS_ALLOW -> {
+                        if (environmentScope != null) return Ran(DENIED, ActivityOutcome.DENIED)
+                        if (sandboxAsk == null) approvals.alwaysAllow(action.id)
+                    }
                 }
                 // The sandbox may have been changed while the card was open.
                 (verdict(action, sandbox()) as? SandboxVerdict.Denied)?.let {
