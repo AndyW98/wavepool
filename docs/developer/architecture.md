@@ -344,6 +344,15 @@ task card. An approval is discarded if its sandbox or execution target changes w
 A transient model connection failure can retry the current request once when it has produced
 no text or tool calls. Completed tool rounds stay in the request history.
 
+#### OpenCode host transport
+
+The transport targets the [OpenCode v2.6.4 API](https://github.com/anomalyco/opencode/blob/v2.6.4/packages/protocol/openapi.json).
+It requires an authenticated host and HTTPS outside loopback. It scopes requests to the chosen
+session and sends only one-time approval decisions. Stable session and prompt IDs allow the
+caller to reconnect without resending an action. This transport is internal. Selecting an
+OpenCode host in the app still requires event translation, host credential storage, and a way
+to enforce the chat's sandbox permissions and record native actions on the remote host.
+
 ### Sandboxes (`ai/sandbox`)
 
 A sandbox is a named folder of the assistant's own plus the capability settings for chats in it.
