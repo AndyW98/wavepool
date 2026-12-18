@@ -523,7 +523,8 @@ the **Browser** setting of each sandbox says so until Android System WebView is 
 ## Sandboxes
 
 Every chat belongs to a sandbox: a folder of the assistant's own on this phone, plus settings
-for what the assistant may do in that chat. Find them in **Settings → AI → Sandboxes** (shown while
+for what the assistant may do in that chat. Open **Sandbox settings** from the chat’s sandbox menu,
+or manage all sandboxes in **Settings → AI → Sandboxes** (shown while
 the AI assistant is on). Tap a sandbox to open its settings.
 
 | Setting | Choices | What it does |
@@ -541,6 +542,11 @@ with what the assistant could already do: **Your library** set to read and write
 the browser keeps working and asks before each new site). A Default sandbox you already had keeps its
 settings: if its **Network** is **Off**, its browser doesn't open until you change it. Those two switches are gone: each sandbox's **Run code** and
 **Network** now decide on their own.
+A sandbox can pick a default model connection or follow the app default. New chats inherit that
+choice. Use the chat's connection menu for a thread override, or choose **Use sandbox default**
+to remove it. An on-device-only sandbox skips server connections at every level. When adding or
+editing a server connection, open the model list and search by the display name or model ID.
+
 The settings apply to every action the assistant can take in that chat, including on-device models
 and each step of a plugin. An action the sandbox doesn't allow isn't offered to the assistant at all,
 and if it asks for one anyway it's told the sandbox doesn't allow it. Changes apply straight away, even
