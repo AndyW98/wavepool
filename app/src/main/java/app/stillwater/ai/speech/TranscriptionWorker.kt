@@ -68,7 +68,7 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
 
     private suspend fun runLocked(c: AppContainer, recordingId: String): Result {
         val root = root(applicationContext)
-        when (gate(c.aiSettings.enabled.value, c.recordingInProgress().first())) {
+        when (gate(c.aiSettings.enabled.value, c.backgroundJobsMustWait().first())) {
             JobGate.STOP -> {
                 deleteWorkFolders(root, recordingId)
                 return Result.failure()
@@ -97,7 +97,7 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
         return try {
             val (file, uri) = c.localLibrary.mediaFileOrUri(recording)
             val source = file?.let { Uri.fromFile(it).toString() } ?: uri ?: return gone(dir, "The recording's file is missing")
-            val segments = runUnlessRecording(c.recordingInProgress()) {
+            val segments = runUnlessRecording(c.backgroundJobsMustWait()) {
                 c.speechEngines.withEngine(UseCase.TRANSCRIBE_RECORDINGS) { engine ->
                     withContext(Dispatchers.IO) {
                         RecordingTranscriber(c.audioCodec, engine, dir).run(source, recording.video?.durationMs) { p ->
@@ -106,7 +106,7 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
                         }
                     }
                 }
-            } ?: return Result.retry() // a recording started: keep the work folder and resume afterwards
+            } ?: return Result.retry() // a recording or voice started: keep the work folder and resume afterwards
             val markdown = TranscriptNote.markdown(recording.title, segments)
             withContext(NonCancellable) {
                 val noteId = c.localLibrary.addTranscript(recordingId, markdown, TranscriptNote.title(recording.title))

@@ -214,7 +214,7 @@ part of it), and each next sentence is prepared while the current one plays, so 
 whole answer. This works with every chat connection (on this device or a server) and every **Text to
 speech** choice. Tap **Read aloud** while a reply is still being written to follow it as it streams.
 Formatting, code blocks and web addresses are skipped; a link is read as its text. **Stop speech**,
-sending a new message, or interrupting in voice mode stops the speech at once.
+sending a new message, or **Stop speaking** in voice mode stops the speech at once.
 
 ### Voice mode
 
@@ -225,18 +225,53 @@ you said, reads the reply aloud as it streams in, and keeps listening. It works 
 
 You can keep talking while the assistant works. What you say while a reply is being written, while an action
 runs or while the reply is read aloud doesn't stop it: it shows under **Sends when the reply is done** and is
-sent as your next message as soon as the reply has finished. To stop the reply instead, tap **Interrupt**.
+sent as your next message as soon as the reply has finished.
+
+**Stop speaking** and **Stop task** are different:
+
+- **Stop speaking** (or just say "stop", "stop talking" or "be quiet") silences the reply at once. The
+  assistant keeps working: actions keep running, the full reply still appears in the chat, and the bar shows
+  **Speech stopped. The task keeps running**. The next reply is read aloud as usual. With live speech
+  recognition you can also simply talk over the reply: it goes quiet as soon as you say a couple of words,
+  and what you say is sent next. Saying "stop" never cancels anything and isn't sent as a message.
+- **Stop task** cancels the work itself (the writing and any action that's running), like **Stop** in the
+  chat. Anything you said meanwhile is sent next. Stopping work is a button only; no voice command does it.
 
 - **Listening…**: speak, then pause; Wave Pool notices the pause and sends. Tap **Done talking** to send
   straight away (push to talk).
 - **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written
   (and actions run).
-- **Speaking…**: the reply is read aloud. Tap **Interrupt** to stop it (both the speech and the writing);
-  anything you said meanwhile is sent next.
+- **Speaking…**: the reply is read aloud. Tap **Stop speaking** to silence it while the assistant carries on,
+  or **Stop task** to cancel the work.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
   usual and the microphone stays off until you decide. Nothing you say can approve an action.
 - **End voice mode** stops everything. Leaving Wave Pool (the app goes to the background), locking it or
   turning AI off also ends it.
+
+How continuous it is depends on the speech to text choice:
+
+- **On this device** with [Live speech recognition](#live-speech-recognition-preview) set up: a continuous
+  conversation. Your words appear in quotes as you say them, the microphone stays on while the assistant
+  speaks, and you can talk over it to make it stop speaking. The microphone uses the phone's echo cancellation, and words that sound
+  like the reply coming back through the speaker are ignored. Headphones work best. Live recognition is
+  English only for now.
+- Any other choice (or before the live model is set up): Wave Pool listens while the assistant thinks and runs
+  actions, but turns the microphone off while the reply is read aloud, so it never hears itself. Your words
+  appear once you have finished speaking.
+
+Speech comes first on the phone. While on-device speech recognition or read aloud is working (in voice mode,
+dictation or **Read aloud**), or the on-device chat model is writing, a background
+[transcription](transcribe-recordings.md) or [part isolation](isolate-your-part.md) pauses and carries on
+from where it was afterwards, so it can't slow down the conversation or compete for memory. On-device
+recognition and read aloud also get a larger share of the processor than the chat model when they run at
+the same time.
+
+A small waveform shows who is talking. While Wave Pool listens (in voice mode or when you **Dictate**), the
+bars move with your voice, in the accent colour, so you can see that the microphone hears you. While the
+assistant speaks, they move with its voice. While your words are transcribed or the reply is being written,
+they breathe slowly. With animations turned off in Android's settings, the waiting bars stay still. Screen
+readers announce "Listening", "Speaking" or "Thinking". With a server voice, the speaking bars follow the
+sound only where Android allows it; otherwise they move gently.
 
 #### The call strip
 
@@ -245,24 +280,6 @@ and for how long. In the chat it sits above the conversation. The call keeps goi
 the browser, a file or **Settings**; the strip then shows at the top of the screen with **Open chat** (back
 to the call's chat) and **End**. If you open another chat during a call, the strip there offers the same two
 buttons, and **Voice mode** waits until the call has ended (one call at a time).
-
-How continuous it is depends on the speech to text choice:
-
-- **On this device** with [Live speech recognition](#live-speech-recognition-preview) set up: a continuous
-  conversation. Your words appear in quotes as you say them, the microphone stays on while the assistant
-  speaks, and you can talk over it. The microphone uses the phone's echo cancellation, and words that sound
-  like the reply coming back through the speaker are ignored. Headphones work best. Live recognition is
-  English only for now.
-- Any other choice (or before the live model is set up): Wave Pool listens while the assistant thinks and runs
-  actions, but turns the microphone off while the reply is read aloud, so it never hears itself. Your words
-  appear once you have finished speaking.
-
-A small waveform shows who is talking. While Wave Pool listens (in voice mode or when you **Dictate**), the
-bars move with your voice, in the accent colour, so you can see that the microphone hears you. While the
-assistant speaks, they move with its voice. While your words are transcribed or the reply is being written,
-they breathe slowly. With animations turned off in Android's settings, the waiting bars stay still. Screen
-readers announce "Listening", "Speaking" or "Thinking". With a server voice, the speaking bars follow the
-sound only where Android allows it; otherwise they move gently.
 
 ## Chat on this device
 

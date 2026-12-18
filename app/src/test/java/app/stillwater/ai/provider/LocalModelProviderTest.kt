@@ -1,5 +1,7 @@
 package app.stillwater.ai.provider
 
+import app.stillwater.ai.models.OnDeviceScheduler
+import app.stillwater.ai.models.JobPriority
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -124,6 +126,24 @@ class LocalModelProviderTest {
 
         provider.chat(AiRequest("local", emptyList())).toList()
         assertEquals(2, engines.size)
+    }
+
+    @Test fun `background model jobs step aside while the chat model writes`() = runTest {
+        val scheduler = OnDeviceScheduler()
+        var yieldingDuringReply = false
+        val file = modelFile()
+        val model = LocalChatModel(
+            create = {
+                FakeEngine { _, emit ->
+                    yieldingDuringReply = runBlocking { scheduler.mustYield(JobPriority.BACKGROUND).first() }
+                    emit(AiEvent.Text("Hi"))
+                }
+            },
+            checkMemory = {}, scope = backgroundScope, io = StandardTestDispatcher(testScheduler), scheduler = scheduler,
+        )
+        LocalModelProvider({ "Local" }, { file }, model).chat(AiRequest("local", emptyList())).toList()
+        assertTrue(yieldingDuringReply)
+        assertFalse(scheduler.mustYield(JobPriority.BACKGROUND).first())
     }
 
     @Test fun `turning AI off frees the model`() = runTest {

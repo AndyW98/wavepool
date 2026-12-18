@@ -1,5 +1,8 @@
 package app.stillwater.ai.speech
 
+import org.junit.Assert.assertTrue
+import app.stillwater.ai.models.OnDeviceScheduler
+import app.stillwater.ai.models.JobPriority
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -9,6 +12,29 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class OnDeviceReadAloudTest {
+    @Test fun `reading holds a voice lease and synthesizes on the voice threads`() = runTest {
+        val scheduler = OnDeviceScheduler(OnDeviceScheduler.voiceThreads({}, threads = 1))
+        val seen = mutableListOf<String>()
+        val reader = OnDeviceReadAloud(
+            open = {
+                object : TextToSpeechEngine {
+                    override fun stop() = Unit
+                    override fun voices() = listOf("af_heart")
+                    override fun synthesize(text: String, voice: String, speed: Float): FloatArray {
+                        seen += "${Thread.currentThread().name.substringBefore('-')} ${scheduler.active.value[JobPriority.VOICE]}"
+                        return floatArrayOf(0.5f)
+                    }
+                    override fun close() = Unit
+                }
+            },
+            play = { seen += "play ${scheduler.active.value[JobPriority.VOICE]}" },
+            scheduler = scheduler,
+        )
+        reader.speak("Hello there.", "af_heart")
+        assertEquals(listOf("voice 1", "play 1"), seen)
+        assertTrue(scheduler.active.value.isEmpty())
+    }
+
     @Test fun `local speech plays each sentence before synthesizing the next one`() = runTest {
         val activity = mutableListOf<String>()
         val reader = OnDeviceReadAloud(

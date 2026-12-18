@@ -731,8 +731,20 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   `ModelSetupWorker` runs `ModelSetup` (resumable `Range` downloads, free-space check, SHA-256, preparation)
   as unique work per use case. `setUpFirstMessage(useCase)` is the error a feature shows without its model.
 - **Jobs.** `OnDeviceJobs` holds the rules every model job follows: one at a time in the process
-  (`oneAtATime`), `gate()` (stop with AI off, wait while recording), `runUnlessRecording` and the
-  work-folder rule (only the app's own cancel deletes it; a system stop resumes).
+  (`oneAtATime`), `gate()` (stop with AI off, wait while recording or more urgent model work runs),
+  `runUnlessRecording` and the work-folder rule (only the app's own cancel deletes it; a system stop resumes).
+- **Priorities (#95).** `OnDeviceScheduler` (`AppContainer.onDeviceScheduler`) ranks model work by `JobPriority`:
+  `VOICE` (sherpa-onnx live recognition, whisper.cpp questions in the chat, Kokoro read-aloud sessions), then
+  `CHAT` (`LocalChatModel.use`), then `BACKGROUND` (transcription and part isolation workers). Interactive work
+  never waits: it holds a lease (`hold`) while it runs. Background workers watch
+  `AppContainer.backgroundJobsMustWait()` (recording, or any voice or chat lease) in `gate()` and
+  `runUnlessRecording`, so they retry with their work folder kept instead of loading a second large model next
+  to a conversation. Voice work runs on `voiceDispatcher`: a small pool whose threads call
+  `Process.setThreadPriority(-4)` (`THREAD_PRIORITY_DISPLAY`) on start, ahead of the chat model's ordinary
+  threads but behind rendering and audio playback; whisper.cpp, Kokoro and sherpa-onnx start their worker
+  threads from the calling thread, which passes the nice value on. The chat model isn't paused while voice
+  runs (in voice mode they work together); it just gets less CPU. Measure the effect with the on-device model
+  benchmark ([Testing](testing.md#on-device-model-benchmark-95)).
 - **UI.** `ui/settings/AiModelsSection` ("What do you want to use it for?", "Customise models ›") and
   Settings → About → **Open-source licences** (`ui/settings/LicencesSection`, engines plus every model in
   the registry).
@@ -1084,14 +1096,22 @@ coroutines side by side, so the user can keep talking while the agent thinks, ru
   approval), sends everything queued joined by spaces through `ask`, and speaks the streamed reply with
   `speakStream`. Utterances that arrive meanwhile never cancel the turn (`ChatSession.send` refuses while busy
   anyway); they are sent together as the next turn once the reply, its tools and its speech are done.
-  `interrupt()` cancels the reply's coroutine and calls `stopReply` (the chat's Stop); the queue is kept.
+- **Stop speaking vs stop work (#68):** the reply's `speak` runs in its own child job (`voice`) of the turn.
+  `stopSpeaking()` sets `speechStopped` and cancels only that job; the turn then collects the rest of the reply
+  text quietly (`ask`'s flow is re-collected; it ends when the chat's turn finishes), so the agent, its tools
+  and approvals carry on and the queue is sent when it is done. `speechStopped` resets at the next turn.
+  `stopTask()` cancels the turn's coroutine and calls `stopReply` (the chat's Stop); the queue is kept.
+- **Barge-in:** with full duplex ears, while the reply plays a non-echo partial that is a stop phrase or has
+  `BARGE_IN_WORDS` (2) words, or any non-echo utterance, calls `stopSpeaking()`. While a turn runs, an utterance
+  that `isStopSpeakingCommand` ("stop", "be quiet", "that's enough", with fillers like "okay"/"please") only
+  silences and is not queued. No voice phrase calls `stopTask()`.
 - It ends with an `AiProviderException` when `aiEnabled` turns false (the request is also cancelled by
   `AiClient`), and with the ears' error if the microphone or recognizer fails.
 
 All ports are plain lambdas or interfaces, so `VoiceConversationTest` and `VoiceEarsTest` drive it with fakes.
 The chat panel's `ChatSpeechControls` builds it from the chat's connection and the speech settings and shows
-`VoiceModeBar` (phase, live transcript, what waits to be sent). Silencing speech when the user starts talking
-over it (barge-in without cancelling the task) is #68; scheduling ASR, TTS and the LLM on the device is #95.
+`VoiceModeBar` (phase, live transcript, what waits to be sent, **Stop speaking** while speaking, **Stop task**
+while a turn runs). Scheduling ASR, TTS and the LLM on the device is #95.
 
 ### Voice waveform
 
