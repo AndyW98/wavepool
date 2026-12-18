@@ -42,7 +42,6 @@ self.onmessage = async ({ data }) => {
         try {
             python.registerJsModule("_stillwater_http", {
                 send: async (request) => {
-                    if (!data.networkEnabled) return JSON.stringify({ error: "Sandbox network access is off." });
                     if (pendingHttp) return JSON.stringify({ error: "Wait for the previous HTTP request to finish." });
                     return new Promise(resolve => {
                         pendingHttp = resolve;

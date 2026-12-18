@@ -151,7 +151,12 @@ class SandboxMatrixTest {
         }
         id == "search_library" || id == "open_library_file" ->
             if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else Expect.ALLOW
-        id == "queue_download" || id in LIBRARY_WRITE_TOOLS -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
+        id == "queue_download" -> when {
+            s.libraryAccess != SandboxLibraryAccess.READ_WRITE || s.network == SandboxSwitch.OFF -> Expect.DENY
+            s.network == SandboxSwitch.ASK -> Expect.ASK
+            else -> Expect.ALLOW
+        }
+        id in LIBRARY_WRITE_TOOLS -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
         id in CODE_TOOLS -> code(s)
         // #19: library write (or read) and Run code, both; a denial on either side wins over an ask.
         id == "copy_sandbox_file_to_library" ->
@@ -168,13 +173,14 @@ class SandboxMatrixTest {
         SandboxSwitch.ON -> Expect.ALLOW
     }
 
-    /** Why the pure policy asks: Run code's question, or (#26) Network's for the browser. */
+    /** Why the pure policy asks: Run code's question or Network's. */
     private fun askReason(action: AiAction) =
-        if (action is BrowserAction) "this sandbox asks before using the network" else "this sandbox asks before running code"
+        if (action is BrowserAction || action.id == "queue_download") "this sandbox asks before using the network"
+        else "this sandbox asks before running code"
 
     /** What the approval card says: for the browser, that it asks before each new site. */
     private fun promptReason(action: AiAction) =
-        if (action is BrowserAction) AiAgent.BROWSER_NETWORK_ASK else "this sandbox asks before running code"
+        if (action is BrowserAction) AiAgent.BROWSER_NETWORK_ASK else askReason(action)
 
     private fun SandboxVerdict.expect() = when (this) {
         SandboxVerdict.Allowed -> Expect.ALLOW

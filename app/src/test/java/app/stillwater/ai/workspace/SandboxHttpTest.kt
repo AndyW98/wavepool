@@ -46,6 +46,24 @@ class SandboxHttpTest {
         }
     }
 
+    @Test fun `a redirect reaches no second destination and proxy headers are rejected`() = runBlocking {
+        MockWebServer().use { first ->
+            MockWebServer().use { second ->
+                first.start()
+                second.start()
+                first.enqueue(MockResponse.Builder().code(307).addHeader("Location", second.url("/elsewhere")).build())
+                val http = SandboxHttp()
+                val url = first.url("/start").toString()
+
+                assertEquals(307, http.request(SandboxHttpRequest(url)).status)
+                assertEquals(0, second.requestCount)
+                val proxy = SandboxHttpRequest(url, headers = mapOf("Proxy-Authorization" to "Basic test"))
+                assertNotNull(http.request(proxy).error)
+                assertEquals(1, first.requestCount)
+            }
+        }
+    }
+
     @Test fun `oversize responses are rejected without delivering a partial body`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

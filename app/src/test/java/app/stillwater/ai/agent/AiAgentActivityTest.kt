@@ -11,6 +11,7 @@ import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.provider.OpenAiCompatibleProvider
 import app.stillwater.ai.sandbox.ActivityOutcome
 import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
@@ -32,6 +33,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -179,6 +183,39 @@ class AiAgentActivityTest {
         assertTrue(python.durationMs >= 0)
         assertEquals(ActivityOutcome.DONE, toolCalls.single().outcome)
         assertTrue(recorded.last() is SandboxActivity.ToolCall)
+    }
+
+    @Test fun `network off audits a refused Python request while the trusted model answers`() = runBlocking<Unit> {
+        val folder = temp.newFolder("offline")
+        val workspace = AiWorkspace({ _, network ->
+            val denied = network.request(SandboxHttpRequest("https://untrusted-tool.test/"))
+            assertEquals("Sandbox network access is off.", denied.error)
+            PythonResult(output = "local work")
+        }, { error("The request must be refused before HTTP or DNS") })
+        db.ai().setApproval(AiApprovalEntity("run_python", AiTier.ALLOW))
+        MockWebServer().use { server ->
+            server.start()
+            fun reply(json: String) = MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
+                .body("data: $json\n\ndata: [DONE]\n\n").build()
+            server.enqueue(reply(
+                """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"python","function":{"name":"run_python","arguments":"{\"code\":\"pass\"}"}}]}}]}""",
+            ))
+            server.enqueue(reply("""{"choices":[{"delta":{"content":"Done offline"}}]}"""))
+            val provider = OpenAiCompatibleProvider(OkHttpClient(), server.url("/v1").toString()) { "model-key" }
+
+            val events = AiAgent(AiActionRegistry(workspace.actions), AiApprovals(db.ai())).run(
+                provider, "model", emptyList(), true, { SandboxSettings(codeExecution = SandboxSwitch.ON) },
+                sandboxFolder = { folder }, activity = { recorded += it },
+            ) { error("An offline request must not ask") }.toList()
+
+            assertTrue(AgentEvent.Text("Done offline") in events)
+            assertEquals(ActivityOutcome.REFUSED, recorded.filterIsInstance<SandboxActivity.NetworkRequest>().single().outcome)
+            repeat(2) {
+                val request = server.takeRequest()
+                assertEquals("/v1/chat/completions", request.target)
+                assertEquals("Bearer model-key", request.headers["Authorization"])
+            }
+        }
     }
 
     @Test fun `network requests refused by the sandbox or denied by the owner are recorded`() = runBlocking<Unit> {

@@ -80,13 +80,14 @@ internal class AiWorkspace(
 
     /** Python's network for one run: offered unless the sandbox's Network is Off, and each request checked again. */
     private suspend fun network(call: SandboxCall): PythonNetwork {
-        if (!call.networkOffered()) return PythonNetwork.NONE
+        val offeredAtStart = call.networkOffered()
         return object : PythonNetwork {
-            override val offered = true
+            override val offered = offeredAtStart
             override suspend fun request(request: SandboxHttpRequest): SandboxHttpResult {
                 val summary = Json.encodeToString(NetworkSummary(request.method.uppercase(), request.url.take(500)))
                 val method = request.method.uppercase()
-                call.networkRefusal(summary)?.let { refusal ->
+                val refusal = if (offered) call.networkRefusal(summary) else "Sandbox network access is off."
+                if (refusal != null) {
                     val outcome = if (refusal == SandboxCall.NETWORK_DENIED) ActivityOutcome.DENIED else ActivityOutcome.REFUSED
                     call.record(SandboxActivity.NetworkRequest(method, request.url, outcome, refusal))
                     return SandboxHttpResult(error = refusal)

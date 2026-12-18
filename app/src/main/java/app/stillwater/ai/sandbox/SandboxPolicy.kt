@@ -29,9 +29,9 @@ enum class SandboxCapability {
     BROWSER,
 
     /**
-     * The network: a request from code (Python's `stillwater_http`, enforced in Python by #14) and every browser tool
-     * (#26). Network not Off. "Ask each time" asks for each request from code, but for the browser only once per new
-     * host in a browser session (see `AiAgent` and [app.stillwater.ai.agent.AiApprovals.browseTier]).
+     * A request from Python's HTTP bridge, a web link submitted to the download queue or a browser tool.
+     * Network must be enabled. "Ask each time" asks per code request or queue submission, and per new
+     * browser host in a browser session (see `AiAgent` and [app.stillwater.ai.agent.AiApprovals.browseTier]).
      */
     NETWORK,
 
@@ -68,7 +68,7 @@ object SandboxPolicy {
     val BUILT_IN: Map<String, Set<SandboxCapability>> = mapOf(
         "search_library" to setOf(SandboxCapability.LIBRARY_READ),
         "open_library_file" to setOf(SandboxCapability.LIBRARY_READ),
-        "queue_download" to setOf(SandboxCapability.LIBRARY_WRITE),
+        "queue_download" to setOf(SandboxCapability.LIBRARY_WRITE, SandboxCapability.NETWORK),
         "create_library_note" to setOf(SandboxCapability.LIBRARY_WRITE),
         "rename_library_file" to setOf(SandboxCapability.LIBRARY_WRITE),
         "move_library_file" to setOf(SandboxCapability.LIBRARY_WRITE),

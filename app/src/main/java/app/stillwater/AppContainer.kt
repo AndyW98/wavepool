@@ -455,7 +455,8 @@ class AppContainer(context: Context) {
             .collect { list ->
                 withContext(Dispatchers.Main) {
                     browserSession.enforceNetwork { id ->
-                        list.firstOrNull { it.id == id }?.network?.let { it == app.stillwater.ai.sandbox.SandboxSwitch.OFF } ?: false
+                        (list.firstOrNull { it.id == id }?.network ?: app.stillwater.ai.sandbox.SandboxSwitch.OFF) ==
+                            app.stillwater.ai.sandbox.SandboxSwitch.OFF
                     }
                 }
             }
