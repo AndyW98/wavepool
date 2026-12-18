@@ -116,6 +116,7 @@ internal fun ChatPanel(
             sandboxes = container.sandboxes,
             activityLog = container.sandboxActivity,
             drafts = createSavedStateHandle(),
+            status = container.assistantStatus,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -228,7 +229,10 @@ private fun ChatContents(
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
             chatState.SaveableStateProvider(chat.id) {
-                ChatConversation(vm, selected, chat, connections, connection, onDeviceOnly, target, Modifier.weight(1f), onOpenSettings) {
+                ChatConversation(
+                    vm, selected, chat, connections, connection, onDeviceOnly, target, Modifier.weight(1f), onOpenSettings,
+                    fullScreen = focused,
+                ) {
                     chatState.removeState(chat.id)
                 }
             }
@@ -260,9 +264,14 @@ private fun ChatConversation(
     target: ChatTarget?,
     modifier: Modifier,
     onOpenSettings: () -> Unit,
+    /** The chat home or a focused chat, rather than the companion beside a file: room for more detail (#93). */
+    fullScreen: Boolean,
     onChatDeleted: () -> Unit,
 ) {
     val messages by session.messages.collectAsStateWithLifecycle(emptyList())
+    val task by session.task.collectAsStateWithLifecycle()
+    val voiceCalls = appContainer().voiceCalls
+    val call by voiceCalls.active.collectAsStateWithLifecycle()
     val streaming by session.busy.collectAsStateWithLifecycle()
     val preparing by vm.preparing.collectAsStateWithLifecycle()
     val approval by session.pendingApproval.collectAsStateWithLifecycle()
@@ -395,6 +404,16 @@ private fun ChatConversation(
             chat, sandboxes, enabled = !busy && !voiceActive,
             onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true }, onOpenSettings = onOpenSettings,
         )
+        call?.let { active ->
+            // #93: the call stays in sight above the conversation; a call in another chat can be opened or ended here.
+            val phase by active.conversation.phase.collectAsStateWithLifecycle()
+            val elsewhere = active.chatId != chat.id
+            VoiceCallStrip(
+                phase, active.startedAt, Modifier.padding(top = 4.dp),
+                onOpen = if (elsewhere) { { vm.select(active.chatId) } } else null,
+                onEnd = if (elsewhere) voiceCalls::end else null,
+            )
+        }
         val selectedFiles = remember(chat.collectionJson) { chat.collectionIds() }
         if (selectedFiles.isNotEmpty()) {
             TextButton(enabled = !busy && !voiceActive, onClick = { collection = true }) {
@@ -435,8 +454,17 @@ private fun ChatConversation(
             }
         }
         contextCut?.takeIf { it.any }?.let { ContextCutNotice(it) }
+        val liveTask = task?.takeIf { it.showsCard() }
+        liveTask?.let {
+            LiveTaskCard(
+                it, taskDensity(fullScreen, inVoiceCall = call?.chatId == chat.id),
+                onRetry = if (session.canRetry && !busy) { { session.retry() } } else null,
+                onDismiss = session::dismissTask,
+            )
+        }
         approval?.let { ApprovalCard(it, session::resolve) }
-        error?.let {
+        // A failed reply's error is on its task card (#93); other errors (preparing a message, branching) show here.
+        error?.takeUnless { liveTask?.phase == app.stillwater.ai.agent.TaskPhase.FAILED && liveTask.error == it }?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(it, Modifier.weight(1f), color = Sw.Danger, style = MaterialTheme.typography.bodyMedium)
                 if (session.canRetry) TextButton(enabled = !busy, onClick = { session.retry() }) { Text("Retry") }

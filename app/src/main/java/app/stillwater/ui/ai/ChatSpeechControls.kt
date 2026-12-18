@@ -97,6 +97,8 @@ internal fun ChatSpeechControls(
     val send by rememberUpdatedState(sendVoiceTurn)
     val stop by rememberUpdatedState(stopTurn)
     val dictated by rememberUpdatedState(onDictated)
+    // #93: a voice call runs in the app's scope, not this screen's, so it carries on while another screen is open.
+    val call by c.voiceCalls.active.collectAsStateWithLifecycle()
 
     fun conversation(ears: VoiceEars) = VoiceConversation(
         ears = ears,
@@ -138,7 +140,9 @@ internal fun ChatSpeechControls(
         }
         currentAction = action
         val streaming = busy
-        currentJob = scope.launch {
+        currentJob = (if (action == SpeechAction.VOICE) c.voiceCalls.scope else scope).launch {
+            val callJob = coroutineContext[Job]
+            var talking: VoiceConversation? = null
             try {
                 c.aiClient.request {
                     when (action) {
@@ -156,7 +160,11 @@ internal fun ChatSpeechControls(
                             }.orEmpty().trim()
                             if (words.isEmpty()) error = "No speech detected." else dictated(words)
                         }
-                        SpeechAction.VOICE -> conversation(ears()).also { voice = it }.run()
+                        SpeechAction.VOICE -> conversation(ears()).also {
+                            talking = it
+                            voice = it
+                            c.voiceCalls.begin(session.chatId, it, callJob)
+                        }.run()
                     }
                 }
             } catch (e: CancellationException) {
@@ -173,6 +181,7 @@ internal fun ChatSpeechControls(
             } catch (_: Exception) {
                 error = "Speech couldn't finish. Check your audio settings."
             } finally {
+                talking?.let(c.voiceCalls::finished)
                 status = null
                 currentAction = null
                 voice = null
@@ -195,8 +204,10 @@ internal fun ChatSpeechControls(
     }
     val active = currentJob
     val activeChanged by rememberUpdatedState(onActiveChanged)
+    // This chat's call, also one started before this screen was (re)opened (#93).
+    val talk = voice ?: call?.takeIf { it.chatId == session.chatId }?.conversation
     // Reading aloud leaves the composer free: sending a new message stops the read.
-    val blocksComposer = status != null && currentAction != SpeechAction.READ
+    val blocksComposer = (status != null && currentAction != SpeechAction.READ) || talk != null
     LaunchedEffect(blocksComposer) { activeChanged(blocksComposer) }
     LaunchedEffect(lastPromptId) {
         if (currentAction == SpeechAction.READ && currentJob?.isActive == true) currentJob?.cancel()
@@ -208,7 +219,6 @@ internal fun ChatSpeechControls(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    val talk = voice
     val inputLevel by c.aiSpeech.levels.input.collectAsStateWithLifecycle()
     val outputLevel by c.aiSpeech.levels.output.collectAsStateWithLifecycle()
     if (talk != null) {
@@ -226,7 +236,7 @@ internal fun ChatSpeechControls(
             onFinishTalking = talk::finishTalking,
             onStopSpeaking = talk::stopSpeaking,
             onStopTask = talk::stopTask,
-            onEnd = { currentJob?.cancel() },
+            onEnd = { currentJob?.cancel(); c.voiceCalls.end() },
         )
     } else if (status != null) {
         SpeechStatusRow(
@@ -245,7 +255,8 @@ internal fun ChatSpeechControls(
                 SpeechButton(Icons.AutoMirrored.Rounded.VolumeUp, "Read aloud", enabled = true) { start(SpeechAction.READ) }
             }
             if (speech.input != SpeechBackend.OFF && speech.output != SpeechBackend.OFF) {
-                FilledTonalButton(enabled = !busy && connection != null, onClick = { request(SpeechAction.VOICE) }) {
+                // One call at a time: a call in another chat is ended from its strip first.
+                FilledTonalButton(enabled = !busy && connection != null && call == null, onClick = { request(SpeechAction.VOICE) }) {
                     Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Voice mode")

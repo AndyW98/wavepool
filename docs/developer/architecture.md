@@ -308,6 +308,17 @@ chat view model holds a `ChatSession` per active conversation. Sessions persist 
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
 
+**Live task status (#93).** `ChatSession.task` is a `LiveTask` (`ai/agent/LiveTask.kt`): a pure value folded
+from the reply's `AgentEvent`s (`LiveTask.on`) plus the owner's decision on an approval card (`decided`, which
+records a denial as a step) and how the reply's job ended (`stopped`, `ended(error)`). Steps come from
+`ActionStarted`/`ActionResult`; a step's state comes from `actionOutcome` (the same text rules as the sandbox
+activity log). Calls the sandbox refuses before they start emit no `ActionStarted`, so they show only in the
+transcript's **N actions**. Sessions publish their task to `AppContainer.assistantStatus` (`AssistantStatus`,
+active tasks only), which the shell reads for its strip; its `openRequest` is how the strip's **Open chat**
+reaches `ChatViewModel`, which selects that chat. The UI (`ui/ai/LiveStatus.kt`) is `LiveTaskCard` with a
+`TaskDensity` per mode (`taskDensity`: voice call → `VOICE`, full-screen chat → `FULL`, companion → `COMPACT`)
+and pure text helpers (`taskSummary`, `callSummary`, `formatElapsed`) covered by `LiveStatusTest`.
+
 `AiAgent` offers actions from the registry that the chat's sandbox allows (see **Policy check** under
 Sandboxes) according to their approval tiers. An action defaults to
 Allow when read-only and Ask otherwise. The agent checks the tier before executing, returns
@@ -1055,6 +1066,14 @@ ElevenLabs' streaming endpoint, so playback is pipelined like the server provide
 it against `MockWebServer`; real voices and playback need a device and a key.
 
 ### Voice mode
+
+**Voice calls outlive the chat screen (#93).** `AppContainer.voiceCalls` (`VoiceCalls`) holds the one call under
+way: `ChatSpeechControls` launches voice mode in `VoiceCalls.scope` (the app scope on the main thread) instead of
+its own composition scope and registers it with `begin`; its `finally` calls `finished`. A chat screen opened later
+picks the call up from `VoiceCalls.active` when the chat matches. The shell (`AssistantStrip`, `stripTarget`) shows
+the call and the most urgent live task (`mostUrgent`: waiting for approval first) while the chat isn't visible,
+and ends the call on `ON_STOP` and when the app locks; `AiSettings.onDisabled` ends it too. Background voice is not
+in scope here.
 
 `VoiceConversation` (`ai/speech`) owns the continuous conversation (#67). Listening and replying run as two
 coroutines side by side, so the user can keep talking while the agent thinks, runs tools or speaks:

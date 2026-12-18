@@ -245,7 +245,8 @@ sent as your next message as soon as the reply has finished.
   or **Stop task** to cancel the work.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
   usual and the microphone stays off until you decide. Nothing you say can approve an action.
-- **End voice mode** stops everything. Closing the chat, leaving Wave Pool or turning AI off also ends it.
+- **End voice mode** stops everything. Leaving Wave Pool (the app goes to the background), locking it or
+  turning AI off also ends it.
 
 How continuous it is depends on the speech to text choice:
 
@@ -271,6 +272,14 @@ assistant speaks, they move with its voice. While your words are transcribed or 
 they breathe slowly. With animations turned off in Android's settings, the waiting bars stay still. Screen
 readers announce "Listening", "Speaking" or "Thinking". With a server voice, the speaking bars follow the
 sound only where Android allows it; otherwise they move gently.
+
+#### The call strip
+
+While voice mode is on, a thin strip says so: *Voice call · Listening · 1:23*, with what the call is doing
+and for how long. In the chat it sits above the conversation. The call keeps going when you open **Files**,
+the browser, a file or **Settings**; the strip then shows at the top of the screen with **Open chat** (back
+to the call's chat) and **End**. If you open another chat during a call, the strip there offers the same two
+buttons, and **Voice mode** waits until the call has ended (one call at a time).
 
 ## Chat on this device
 
@@ -337,6 +346,32 @@ licence. Tap **Download** next to one.
 
 Hugging Face may host a model with a licence that limits use: read it on the model's page. Wave Pool
 can't tell whether a model runs well on your phone; a large one may fail to load.
+
+## Follow what the assistant is doing
+
+While a reply is under way, a small card above the message box shows what the assistant is doing:
+**Thinking**, **Writing the reply**, **Running** an action (for example *Running search library*) or
+**Needs your approval**, with the number of steps so far and the time it has taken. Tap it to see each
+step: a tick when it finished, a warning sign when you denied it or the sandbox refused it, and a cross
+when it failed or was stopped, with the first line of what it returned. When the reply is done the card
+goes away and the steps stay under the answer as **N actions**.
+
+How much the card shows depends on where you are:
+
+- **Full-screen chat** (the chat home, or a chat opened full screen): the steps and their results are open
+  from the start.
+- **Companion chat** beside a file: one line; tap it for the steps.
+- **Voice mode**: one line without results, since you are listening rather than reading. Approval cards
+  always show in full.
+
+If a reply fails, the card stays and says why, with **Retry**; the cross dismisses it.
+
+![The call strip, the assistant strip and task cards](../assets/screens/phone-live-status.png){ .screen }
+
+When you leave the chat while the assistant works (for **Files**, the browser, a file or **Settings**), a
+strip at the top of the screen keeps you posted, for example *Assistant · Running search library · 2 steps ·
+0:12*. When it needs your approval the strip turns amber and offers **Review**, which opens the chat on the
+approval card. The assistant waits for you: nothing runs until you decide.
 
 ## Approvals
 

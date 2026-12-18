@@ -134,6 +134,70 @@ class ChatSessionTest {
         assertTrue(db.ai().observeChats().first().isEmpty())
     }
 
+    @Test fun `the live task follows a reply through an approval and is published while it runs`() = runBlocking<Unit> {
+        val action = object : app.stillwater.ai.actions.AiAction {
+            // A tool the sandbox knows (unknown tools fail closed before any approval).
+            override val id = "search_library"
+            override val description = "Search the library"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = true
+            override suspend fun run(argumentsJson: String) = "Found"
+        }
+        db.ai().setApproval(app.stillwater.ai.data.AiApprovalEntity(action.id, app.stillwater.ai.data.AiTier.ASK))
+        var round = 0
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = flow {
+                if (round++ == 0) emit(AiEvent.ToolCalls(listOf(app.stillwater.ai.provider.AiToolCall("c", action.id, "{}"))))
+                else emit(AiEvent.Text("Kept it"))
+                emit(AiEvent.Done)
+            }
+        }
+        val status = AssistantStatus()
+        val session = ChatSession(
+            "chat", db.ai(), AiAgent(AiActionRegistry(listOf(action)), AiApprovals(db.ai())), { SandboxSettings.ALL_ON },
+            AiClient(settings) { provider }, this, status = status,
+        )
+        val job = session.send("find it")
+        withTimeout(5000) { session.pendingApproval.first { it != null } }
+        assertEquals(TaskPhase.WAITING_FOR_APPROVAL, session.task.value?.phase)
+        assertEquals(TaskPhase.WAITING_FOR_APPROVAL, status.tasks.value["chat"]?.phase)
+        session.resolve(Decision.DENY)
+        job?.join()
+        val task = checkNotNull(session.task.value)
+        assertEquals(TaskPhase.DONE, task.phase)
+        assertEquals(listOf(StepState.DENIED), task.steps.map { it.state })
+        assertTrue(status.tasks.value.isEmpty())
+        session.dismissTask()
+        assertNull(session.task.value)
+    }
+
+    @Test fun `a failed reply keeps its task with the error, and stopping marks it stopped`() = runBlocking<Unit> {
+        val began = CompletableDeferred<Unit>()
+        var fail = true
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = flow {
+                if (fail) emit(AiEvent.Failed("Server busy"))
+                else {
+                    emit(AiEvent.Text("partial"))
+                    began.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+        }
+        val session = ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON }, AiClient(settings) { provider }, this)
+        session.send("hello")?.join()
+        assertEquals(TaskPhase.FAILED, session.task.value?.phase)
+        assertEquals("Server busy", session.task.value?.error)
+        fail = false
+        session.send("again")
+        withTimeout(5000) { began.await() }
+        assertEquals(TaskPhase.WRITING, session.task.value?.phase)
+        session.stopAndWait()
+        assertEquals(TaskPhase.STOPPED, session.task.value?.phase)
+    }
+
     @Test fun `restoring a partial response marks it stopped and drops pending approvals`() = runBlocking {
         db.ai().insertMessage(AiMessageEntity("draft", "chat", AiRole.ASSISTANT, "Partial", ChatSession.STREAMING, 2))
         val client = AiClient(settings) { error("Restoring must not build a provider") }
