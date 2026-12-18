@@ -1,5 +1,8 @@
 package app.stillwater.ai.speech
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import app.stillwater.ai.models.JobPriority
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
@@ -158,6 +161,38 @@ class TranscriptionWorkerTest {
         assertTrue(withTimeout(20_000) { worker(id).doWork() } is ListenableWorker.Result.Retry)
         assertTrue(File(workDir(id), "input.done").exists())
         recordingNow.value = false
+        assertTrue(withTimeout(20_000) { worker(id).doWork() } is ListenableWorker.Result.Success)
+        assertEquals(1, c.db.versions().linkedFrom(id, "transcript_of").size)
+    }
+
+    @Test fun `voice in use makes the job wait and a voice session stops a running job`() = runBlocking {
+        val id = recording()
+        val voiceOn = CompletableDeferred<Unit>()
+        val voiceOff = CompletableDeferred<Unit>()
+        val voice = launch(Dispatchers.Default) {
+            c.onDeviceScheduler.hold(JobPriority.VOICE) { voiceOn.complete(Unit); voiceOff.await() }
+        }
+        voiceOn.await()
+        assertTrue(worker(id).doWork() is ListenableWorker.Result.Retry)
+        voiceOff.complete(Unit)
+        voice.join()
+
+        val talking = CompletableDeferred<Unit>()
+        var calls = 0
+        c.speechEngines = SpeechEngines {
+            FakeEngine {
+                calls++
+                if (calls == 1) {
+                    // The owner starts talking to the assistant during the first chunk.
+                    CoroutineScope(Dispatchers.Default).launch { c.onDeviceScheduler.hold(JobPriority.VOICE) { talking.await() } }
+                    Thread.sleep(200)
+                }
+            }
+        }
+        assertTrue(withTimeout(20_000) { worker(id).doWork() } is ListenableWorker.Result.Retry)
+        assertTrue(File(workDir(id), "input.done").exists())
+        talking.complete(Unit)
+        withTimeout(5_000) { c.onDeviceScheduler.mustYield(JobPriority.BACKGROUND).first { !it } }
         assertTrue(withTimeout(20_000) { worker(id).doWork() } is ListenableWorker.Result.Success)
         assertEquals(1, c.db.versions().linkedFrom(id, "transcript_of").size)
     }

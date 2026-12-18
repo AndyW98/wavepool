@@ -1,5 +1,7 @@
 package app.stillwater.ai.speech
 
+import app.stillwater.ai.models.OnDeviceScheduler
+import app.stillwater.ai.models.JobPriority
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
@@ -72,11 +74,29 @@ class OnDeviceSpeechTest {
         assertEquals(1, engine.closed)
     }
 
+    @Test fun `recognition holds a voice lease on the voice threads`() = runBlocking {
+        val scheduler = OnDeviceScheduler(OnDeviceScheduler.voiceThreads({}, threads = 1))
+        var yielding = false
+        var thread = ""
+        val inner = FakeEngine(listOf(TranscriptSegment(0, 900, " Hi.")))
+        val engine = object : SpeechToText by inner {
+            override fun transcribe(pcm16kMono: FloatArray, language: String?, prompt: String?): List<TranscriptSegment> {
+                yielding = scheduler.active.value.containsKey(JobPriority.VOICE)
+                thread = Thread.currentThread().name
+                return inner.transcribe(pcm16kMono, language, prompt)
+            }
+        }
+        assertEquals("Hi.", OnDeviceSpeech(scheduler) { engine }.transcribeWav(encodeSpeechWav(ShortArray(160), 160)))
+        assertTrue(yielding)
+        assertTrue(thread.startsWith("voice-"))
+        assertTrue(scheduler.active.value.isEmpty())
+    }
+
     @Test fun `without the model the error points to Settings, AI`() = runBlocking {
         val container = ApplicationProvider.getApplicationContext<StillwaterApp>().container
         container.modelStore.delete(UseCase.SPEAK_TO_ASSISTANT)
         try {
-            OnDeviceSpeech(container.speechEngines).transcribeWav(encodeSpeechWav(ShortArray(160), 160))
+            OnDeviceSpeech(engines = container.speechEngines).transcribeWav(encodeSpeechWav(ShortArray(160), 160))
             fail("expected an error")
         } catch (e: AiProviderException) {
             assertEquals("Set up Speak to the assistant in Settings → AI first", e.message)

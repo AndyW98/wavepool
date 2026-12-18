@@ -12,7 +12,8 @@ import kotlinx.coroutines.sync.Mutex
 
 /**
  * Rules every background job that runs an on-device model follows (part isolation, transcription): one at a
- * time in this process, never while the microphone records, and not at all with AI off.
+ * time in this process, never while the microphone records or voice and the on-device chat model are using a model
+ * ([OnDeviceScheduler], `AppContainer.backgroundJobsMustWait`), and not at all with AI off.
  */
 object OnDeviceJobs {
     /** Held while a job runs its model, so two large models never load at once. */
@@ -21,7 +22,7 @@ object OnDeviceJobs {
 
 enum class JobGate { RUN, WAIT, STOP }
 
-/** STOP if AI is off, WAIT while a recording is in progress, else RUN. */
+/** STOP if AI is off, WAIT while a recording (or more urgent model work) is in progress, else RUN. */
 fun gate(aiOn: Boolean, recording: Boolean): JobGate = when {
     !aiOn -> JobGate.STOP
     recording -> JobGate.WAIT
@@ -32,8 +33,8 @@ fun gate(aiOn: Boolean, recording: Boolean): JobGate = when {
 fun shouldDeleteWorkFolder(cancelledByApp: Boolean): Boolean = cancelledByApp
 
 /**
- * Runs [block] and cancels it as soon as [recording] reports a recording in progress. Returns null when it was
- * cancelled for that reason (the caller retries later); other failures and outside cancellation propagate.
+ * Runs [block] and cancels it as soon as [recording] reports a recording (or more urgent model work) in progress.
+ * Returns null when it was cancelled for that reason (the caller retries later); other failures and outside cancellation propagate.
  */
 suspend fun <T : Any> runUnlessRecording(recording: Flow<Boolean>, block: suspend () -> T): T? = coroutineScope {
     var recordingStarted = false

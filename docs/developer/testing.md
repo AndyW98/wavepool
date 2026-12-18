@@ -153,6 +153,42 @@ time per task) and a row per task with the problems found. It is saved to
 `Android/data/app.wavepool/files/tool-benchmark-<time>.md`. No results have been recorded yet;
 add them to `architecture.md` (Local chat) after a device run, with the phone and the date.
 
+## On-device model benchmark (#95)
+
+What running speech recognition, read aloud, the on-device chat model and a background transcription at the
+same time costs (memory, CPU, battery, heat), and how much the voice-first scheduler helps speech keep up, can
+only be measured on a phone. `DeviceBenchmarkTest` covers the harness (timing, stepping aside, figures from
+samples, report) with fake workloads and a fake probe; `OnDeviceSchedulerTest` covers the priorities.
+
+`DeviceBenchmark` runs each scenario for a fixed time with every workload in a loop, samples the phone once a
+second through a `DeviceProbe` (`Debug.getPss`, `Process.getElapsedCpuTime`, `BatteryManager` current and
+level, `PowerManager.currentThermalStatus` on Android 10+) and times every unit of work. The scenarios are
+voice alone, voice + chat and voice + chat + background, the last two once without priorities (everything on
+the same threads, no leases) and once voice first (voice on the raised-priority threads, background stepping
+aside). The workloads: live speech recognition (sherpa-onnx, fed a clip in 100 ms chunks; Whisper when live
+speech isn't set up), Kokoro synthesising a sentence, a short on-device chat reply, and Whisper transcribing
+the clip as a background job.
+
+Debug builds have a `DeviceBenchmarkActivity`. Turn on AI and set up the models (**Live speech recognition** or
+**Speak to the assistant**, **Read aloud**, **Chat on this device**, **Transcribe recordings**), then:
+
+```sh
+adb shell am start -n app.wavepool/app.stillwater.debug.DeviceBenchmarkActivity \
+    --ei seconds 60                                   # optional, default 60 per scenario
+#   --ei cooldown 30                                  # optional, pause between scenarios (default 30 s)
+#   --es workloads asr,tts,chat,background            # optional, default all that are set up
+#   --es clip /sdcard/Download/a.wav                  # optional, default the live speech model's first test clip
+adb logcat -s DeviceBenchmark                         # progress and the report
+```
+
+Unplug the phone (or the battery current is the charger's) and keep the screen open: leaving it stops the
+run. Start cool: heat from an earlier run throttles the CPU. CPU is this app's process only, in percent of
+one core. The report has one row per scenario (CPU, peak memory, mean battery current, battery drop, worst
+thermal status) and one per workload (runs, median, p95 and longest time, background runs that stepped
+aside, failures). It is saved to `Android/data/app.wavepool/files/device-benchmark-<time>.md`. No results
+have been recorded yet; add them to `architecture.md` (On-device models) after a device run, with the phone
+and the date.
+
 ## Speech recognition benchmark (#72)
 
 Latency, accuracy and CPU use of the speech recognition backends only mean something on a phone. The JVM

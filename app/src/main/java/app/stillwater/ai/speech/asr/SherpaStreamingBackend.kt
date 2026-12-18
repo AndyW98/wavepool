@@ -1,8 +1,10 @@
 package app.stillwater.ai.speech.asr
 
-import kotlinx.coroutines.Dispatchers
+import app.stillwater.ai.models.JobPriority
+import app.stillwater.ai.models.OnDeviceScheduler
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -41,12 +43,14 @@ fun interface StreamingDecoders {
 /**
  * sherpa-onnx streaming behind [SpeechRecognitionBackend]: each chunk is decoded as it arrives, so partial results
  * appear while the person is still speaking, and an endpoint (a pause) finishes an utterance without waiting for
- * the audio to end. Runs on [Dispatchers.Default]; nothing leaves the phone.
+ * the audio to end. Nothing leaves the phone. Recognition is voice work for [scheduler] (#95): it decodes on the
+ * scheduler's raised-priority voice threads and background model jobs step aside while it listens.
  */
 class SherpaStreamingBackend(
     private val decoders: StreamingDecoders,
     private val ready: () -> Boolean,
     private val setUpHint: String,
+    private val scheduler: OnDeviceScheduler = OnDeviceScheduler(),
 ) : SpeechRecognitionBackend {
     override val id = AsrBackendId.SHERPA_STREAMING
     override val capabilities = AsrCapabilities(partialResults = true, offline = true)
@@ -54,6 +58,10 @@ class SherpaStreamingBackend(
     override suspend fun unavailableReason(): String? = if (ready()) null else setUpHint
 
     override fun recognize(audio: Flow<FloatArray>, language: String?): Flow<AsrEvent> = flow {
+        scheduler.hold(JobPriority.VOICE) { decode(audio) }
+    }.flowOn(scheduler.voiceDispatcher)
+
+    private suspend fun FlowCollector<AsrEvent>.decode(audio: Flow<FloatArray>) {
         val decoder = try {
             decoders.open()
         } catch (e: IOException) {
@@ -84,7 +92,7 @@ class SherpaStreamingBackend(
         } finally {
             withContext(NonCancellable) { decoder.close() }
         }
-    }.flowOn(Dispatchers.Default)
+    }
 
     companion object {
         /** 0.3 s of silence after the audio. */

@@ -1,5 +1,7 @@
 package app.stillwater.ai.speech.asr
 
+import app.stillwater.ai.models.OnDeviceScheduler
+import app.stillwater.ai.models.JobPriority
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -52,6 +54,19 @@ class SherpaStreamingBackendTest {
         assertTrue(decoder.finished)
         assertEquals(SherpaStreamingBackend.TAIL_PADDING_SAMPLES, decoder.accepted.last())
         assertEquals(1, decoder.closed)
+    }
+
+    @Test fun `listening holds a voice lease and decodes on the voice threads`() = runBlocking {
+        val scheduler = OnDeviceScheduler(OnDeviceScheduler.voiceThreads({}, threads = 1))
+        val seen = mutableListOf<String>()
+        val decoder = object : StreamingDecoder by FakeDecoder(listOf("hi", "")) {
+            override fun decode() {
+                seen += "${Thread.currentThread().name.substringBefore('-')} ${scheduler.active.value[JobPriority.VOICE]}"
+            }
+        }
+        SherpaStreamingBackend({ decoder }, ready = { true }, setUpHint = "set up", scheduler = scheduler).recognize(audio(1)).toList()
+        assertEquals(listOf("voice 1", "voice 1"), seen)
+        assertTrue(scheduler.active.value.isEmpty())
     }
 
     @Test fun `an endpoint finishes an utterance mid-stream and starts the next`() = runBlocking {
