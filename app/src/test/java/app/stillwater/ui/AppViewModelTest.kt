@@ -88,6 +88,77 @@ class AppViewModelTest {
         assertEquals(Screen.Library, vm.screen.value)
     }
 
+    private fun vmWithAiOn(): AppViewModel {
+        c.aiSettings.setEnabled(true)
+        return ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c) } })["ai-on", AppViewModel::class]
+    }
+
+    @Test fun `with AI on the app opens to the chat and back from it leaves the app`() {
+        try {
+            val home = vmWithAiOn()
+            assertEquals(Screen.Chat, home.screen.value)
+            assertFalse(home.canGoBack.value)
+            assertFalse(home.back())
+            home.openLibrary()
+            assertEquals(Screen.Library, home.screen.value)
+            assertTrue(home.canGoBack.value)
+            home.open(Screen.Settings())
+            assertTrue(home.back())
+            assertTrue(home.back())
+            assertEquals("other screens return to the chat", Screen.Chat, home.screen.value)
+            home.open(Screen.Downloads)
+            home.open(Screen.Storage)
+            home.goHome()
+            assertEquals(Screen.Chat, home.screen.value)
+            assertFalse(home.canGoBack.value)
+        } finally {
+            c.aiSettings.setEnabled(false)
+        }
+    }
+
+    @Test fun `with AI off the library stays the home screen`() {
+        assertEquals(Screen.Library, vm.screen.value)
+        assertFalse(vm.canGoBack.value)
+        vm.openLibrary()
+        assertFalse("the library isn't stacked on itself", vm.canGoBack.value)
+    }
+
+    @Test fun `the chat home follows the AI switch`() {
+        vm.open(Screen.Settings())
+        c.aiSettings.setEnabled(true)
+        try {
+            assertEquals("turning AI on keeps the open screen", Screen.Settings(), vm.screen.value)
+            assertTrue(vm.back())
+            assertEquals(Screen.Library, vm.screen.value)
+            assertTrue("the chat is under it", vm.back())
+            assertEquals(Screen.Chat, vm.screen.value)
+            vm.open(Screen.Settings())
+        } finally {
+            c.aiSettings.setEnabled(false)
+        }
+        assertEquals(Screen.Settings(), vm.screen.value)
+        assertTrue(vm.back())
+        assertEquals("turning AI off makes the library the root again", Screen.Library, vm.screen.value)
+        assertFalse(vm.canGoBack.value)
+    }
+
+    @Test fun `shares and source picks land in the library above the chat home`() {
+        try {
+            val home = vmWithAiOn()
+            home.handleSharedText("Great video https://youtu.be/abc")
+            assertEquals(Screen.Library, home.screen.value)
+            assertTrue(home.back())
+            assertEquals(Screen.Chat, home.screen.value)
+            home.open(Screen.Settings())
+            home.selectSource(SourceId.ThisDevice)
+            assertEquals(Screen.Library, home.screen.value)
+            assertTrue(home.back())
+            assertEquals(Screen.Chat, home.screen.value)
+        } finally {
+            c.aiSettings.setEnabled(false)
+        }
+    }
+
     @Test fun `selecting a source resets folder and search and returns to the library`() {
         val local = c.sources.source(SourceId.ThisDevice)!!
         c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to local))

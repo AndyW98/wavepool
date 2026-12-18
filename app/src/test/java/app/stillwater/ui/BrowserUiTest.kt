@@ -3,14 +3,13 @@ package app.stillwater.ui
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,6 +31,7 @@ import app.stillwater.ai.sandbox.SandboxSwitch
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ui.ai.ApprovalCard
 import app.stillwater.ui.browser.browserAddress
+import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
@@ -54,28 +54,37 @@ import org.robolectric.annotation.Config
 class BrowserUiTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun `with AI on the tabs are always there and Browser opens the home page`() {
+    @Test fun `with AI on the Tools menu opens the browser on the home page and hiding it keeps the session`() {
         val container = ApplicationProvider.getApplicationContext<StillwaterApp>().container
         val fixture = BrowserFixture()
         val vm = AppViewModel(container)
         compose.setContent { StillwaterTheme(Palettes.default) { StillwaterRoot(vm, WindowWidthSizeClass.Expanded, fixture.session) } }
+        compose.onNodeWithContentDescription("Tools").assertDoesNotExist()
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.runOnIdle {
             container.aiSettings.setEnabled(true)
             container.aiSettings.setBrowserHomePage("en.wikipedia.org")
         }
+        openTools()
         compose.onNodeWithText("Files").assertIsSelected()
         compose.onNodeWithText("Browser").performSemanticsAction(SemanticsActions.OnClick)
         // Opening looks up (and on first use creates) the sandbox in Room, off the main thread: wait for it.
-        awaitSelected("Browser")
+        awaitBrowser()
         compose.runOnIdle {
             assertEquals(listOf("https://en.wikipedia.org/"), fixture.page.ownerOpened)
             assertTrue(fixture.session.ownerInControl.value)
             assertEquals(1, fixture.profiles.size)
         }
+        hideBrowser()
+        compose.runOnIdle { assertFalse("hiding keeps the session", fixture.page.destroyed) }
+        openTools()
+        compose.onNodeWithText("Browser").performSemanticsAction(SemanticsActions.OnClick)
+        awaitBrowser()
+        compose.runOnIdle { assertEquals("the open session comes back, not a new one", 1, fixture.created.size) }
         compose.onNodeWithContentDescription("Browser options").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("End browser session").performSemanticsAction(SemanticsActions.OnClick)
-        awaitSelected("Files")
+        awaitNoBrowser()
+        assertTrue(compose.onAllNodesWithText("All files").fetchSemanticsNodes().isNotEmpty())
         compose.runOnIdle {
             assertTrue(fixture.page.destroyed)
             assertTrue("ending the session deletes its profile", fixture.profiles.isEmpty())
@@ -84,7 +93,7 @@ class BrowserUiTest {
         compose.runOnIdle { container.aiSettings.setBrowserHomePage("") }
     }
 
-    @Test fun `tabs follow AI and the lock and the next action reveals the browser again`() {
+    @Test fun `the browser follows AI and the lock and the next action reveals it again`() {
         val container = ApplicationProvider.getApplicationContext<StillwaterApp>().container
         val fixture = BrowserFixture()
         val vm = AppViewModel(container)
@@ -94,28 +103,27 @@ class BrowserUiTest {
                 StillwaterRoot(vm, WindowWidthSizeClass.Expanded, fixture.session, locked = locked.value)
             }
         }
-        compose.onNodeWithText("Browser").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Tools").assertDoesNotExist()
         compose.runOnIdle { container.aiSettings.setEnabled(true) }
-        compose.onNodeWithText("Files").assertIsSelected()
+        compose.onNodeWithContentDescription("Tools").assertExists()
         compose.onNodeWithContentDescription("AI assistant").performClick()
         compose.onNodeWithContentDescription("Assistant options").performClick()
         compose.onNodeWithText("Open browser").performClick()
-        compose.onNodeWithText("Browser").assertIsSelected()
+        awaitBrowser()
         compose.runOnIdle { locked.value = true }
-        compose.onNodeWithText("Browser").assertDoesNotExist()
+        awaitNoBrowser()
         compose.runOnIdle {
             assertTrue("locking hides the browser but keeps the session", fixture.profiles.isNotEmpty())
             assertTrue(fixture.deleted.isEmpty())
             locked.value = false
         }
-        compose.onNodeWithText("Browser").assertIsSelected()
+        awaitBrowser()
         compose.onNodeWithText("Hand back").performClick()
-        compose.onNodeWithText("Files").performClick()
-        compose.onNodeWithText("Files").assertIsSelected()
+        hideBrowser()
         compose.runOnIdle {
             CoroutineScope(Dispatchers.Main.immediate).launch { fixture.session.reveal(fixture.page) }
         }
-        compose.onNodeWithText("Browser").assertIsSelected()
+        awaitBrowser()
         compose.onNodeWithContentDescription("Full-screen chat").performClick()
         compose.onNodeWithContentDescription("Return to companion chat").assertExists()
         compose.onNodeWithText("Take over").assertDoesNotExist()
@@ -123,13 +131,14 @@ class BrowserUiTest {
             CoroutineScope(Dispatchers.Main.immediate).launch { fixture.session.reveal(fixture.page) }
         }
         compose.onNodeWithContentDescription("Return to companion chat").assertDoesNotExist()
-        compose.onNodeWithText("Browser").assertIsSelected()
+        awaitBrowser()
         compose.onNodeWithText("Take over").assertExists()
         compose.onNodeWithContentDescription("Collapse assistant sidebar").performClick()
-        compose.onNodeWithText("Browser").assertIsSelected()
+        compose.onNodeWithContentDescription("Hide browser").assertExists()
         compose.runOnIdle { assertFalse("closing the chat keeps the browser", fixture.page.destroyed) }
         compose.runOnIdle { container.aiSettings.setEnabled(false) }
-        compose.onNodeWithText("Browser").assertDoesNotExist()
+        awaitNoBrowser()
+        compose.onNodeWithContentDescription("Tools").assertDoesNotExist()
         compose.runOnIdle {
             assertTrue("the session's profile is deleted when it ends", fixture.profiles.isEmpty())
             assertEquals(1, fixture.created.size)
@@ -143,24 +152,38 @@ class BrowserUiTest {
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
     @Test fun `the compact browser opens with the chat collapsed`() {
         val container = ApplicationProvider.getApplicationContext<StillwaterApp>().container
+        // On a phone the companion chat is on a file's screen (#90): the library's sparkle goes to the chat home.
+        addNote(container)
         val fixture = BrowserFixture()
         val vm = AppViewModel(container)
         container.aiSettings.setEnabled(true)
         compose.setContent { StillwaterTheme(Palettes.default) { StillwaterRoot(vm, WindowWidthSizeClass.Compact, fixture.session) } }
-        compose.onNodeWithContentDescription("AI assistant").performClick()
-        compose.onNodeWithContentDescription("Assistant options").performClick()
-        compose.onNodeWithText("Open browser").performClick()
-        compose.onNodeWithText("Browser").assertIsSelected()
+        compose.runOnIdle { vm.open(Screen.Note(SourceId.ThisDevice, "todo")) }
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("AI assistant").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("AI assistant").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("Assistant options").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Open browser").performSemanticsAction(SemanticsActions.OnClick)
+        awaitBrowser()
         compose.onNodeWithText("Open chat").assertExists()
         compose.onNodeWithContentDescription("Close assistant").assertDoesNotExist()
+        compose.runOnIdle { container.aiSettings.setEnabled(false) }
     }
 
-    private fun awaitSelected(text: String) {
-        compose.waitUntil(15_000) {
-            compose.onAllNodesWithText(text).fetchSemanticsNodes()
-                .any { it.config.getOrNull(SemanticsProperties.Selected) == true }
-        }
-        compose.onNodeWithText(text).assertIsSelected()
+    private fun openTools() {
+        compose.onNodeWithContentDescription("Tools").performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun awaitBrowser() {
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Hide browser").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun awaitNoBrowser() {
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Hide browser").fetchSemanticsNodes().isEmpty() }
+    }
+
+    private fun hideBrowser() {
+        compose.onNodeWithContentDescription("Hide browser").performSemanticsAction(SemanticsActions.OnClick)
+        awaitNoBrowser()
     }
 
     @Test fun `the owner address bar accepts addresses and encodes search text`() {
@@ -181,9 +204,13 @@ class BrowserUiTest {
         compose.setContent { StillwaterTheme(Palettes.default) { StillwaterRoot(vm, WindowWidthSizeClass.Expanded, fixture.session) } }
         compose.runOnIdle { container.aiSettings.setEnabled(true) }
         val why = "Network is off in the Default sandbox, so its browser can't open. Turn on Network for it in Settings → AI → Sandboxes."
-        compose.onNodeWithText("Browser").performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(why).fetchSemanticsNodes().isNotEmpty() }
+        // #90: the Tools menu lists the browser turned off, with the reason, like the chat's Open browser.
+        openTools()
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(hasText("Browser") and hasText(why) and isNotEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Files").assertIsSelected()
+        compose.onNodeWithText("Files").performSemanticsAction(SemanticsActions.OnClick)
         compose.runOnIdle { assertTrue("no session started", fixture.created.isEmpty()) }
 
         compose.onNodeWithContentDescription("AI assistant").performSemanticsAction(SemanticsActions.OnClick)
@@ -234,6 +261,21 @@ class BrowserUiTest {
         compose.onNodeWithText("Always allow on this site").performClick()
         assertEquals(Decision.ALWAYS_ALLOW, decision)
     }
+}
+
+/** A Markdown file "todo" on this device, to open a screen with a companion chat. */
+internal fun addNote(container: app.stillwater.AppContainer) = runBlocking<Unit> {
+    val path = "library/unsorted/todo.md"
+    container.storage.resolve(path).apply { parentFile?.mkdirs(); writeText("# Todo") }
+    container.db.localFiles().insert(
+        app.stillwater.data.db.LocalFileEntity(
+            id = "todo", title = "Todo", titleIsExplicit = true, origin = app.stillwater.core.model.Origin.LOCAL_FILE,
+            storageMode = app.stillwater.core.model.StorageMode.MANAGED, input = "", sourceUrl = null, location = path,
+            folderId = null, sizeBytes = 6, mimeType = "text/markdown", thumbnailPath = null, addedAt = 0,
+            status = app.stillwater.core.model.IngestStatus.READY, progress = null, error = null,
+            kind = app.stillwater.core.model.FileKind.MARKDOWN,
+        ),
+    )
 }
 
 internal class BrowserFixture {

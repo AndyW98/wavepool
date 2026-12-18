@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.createSavedStateHandle
 import app.stillwater.ai.agent.AiContext
 import app.stillwater.ai.agent.ChatExport
 import app.stillwater.ai.agent.ChatSession
@@ -62,6 +63,9 @@ import app.stillwater.ai.sandbox.SandboxPolicy
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.components.SwMenu
+import app.stillwater.ui.components.SwMenuItem
+import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.theme.Sw
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -94,12 +98,16 @@ internal fun ChatPanel(
     modifier: Modifier,
     docked: Boolean,
     focused: Boolean,
-    onFocus: () -> Unit,
-    onDismiss: () -> Unit,
+    /** Full-screen ⇄ companion; null on the chat home, which is always full screen (#89). */
+    onFocus: (() -> Unit)?,
+    /** Closes (or collapses) the companion chat; null on the chat home, which back leaves instead. */
+    onDismiss: (() -> Unit)?,
     browserSupported: Boolean,
     /** Opens the browser in a sandbox's profile (#25): the chat's `sandboxId`, null for Default. */
     onOpenBrowser: (sandboxId: String?) -> Unit,
     onOpenSettings: () -> Unit = {},
+    /** The chat home's navigation (#89), at the end of the header. */
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
@@ -107,6 +115,7 @@ internal fun ChatPanel(
             sandboxFor = container.sandboxes::settingsForChat,
             sandboxes = container.sandboxes,
             activityLog = container.sandboxActivity,
+            drafts = createSavedStateHandle(),
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -145,12 +154,14 @@ internal fun ChatPanel(
 
     val openBrowser: ((String?) -> Unit)? = onOpenBrowser.takeIf { browserSupported }
     val corner = app.stillwater.ui.shell.PanelCorner
-    val shape = RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
+    val home = onFocus == null && onDismiss == null
+    val shape = if (home) RoundedCornerShape(0.dp)
+        else RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
     Surface(color = Sw.Card, contentColor = Sw.Text, modifier = modifier, shape = shape) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ChatContents(
                 vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
-                openBrowser, docked && !focused, focused, onFocus, onOpenSettings,
+                openBrowser, docked && !focused, focused, onFocus, onOpenSettings, actions,
             )
         }
     }
@@ -158,8 +169,9 @@ internal fun ChatPanel(
 
 @Composable
 private fun ChatContents(
-    vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier,
-    onOpenBrowser: ((sandboxId: String?) -> Unit)?, docked: Boolean, focused: Boolean, onFocus: () -> Unit, onOpenSettings: () -> Unit,
+    vm: ChatViewModel, target: ChatTarget?, onDismiss: (() -> Unit)?, modifier: Modifier,
+    onOpenBrowser: ((sandboxId: String?) -> Unit)?, docked: Boolean, focused: Boolean, onFocus: (() -> Unit)?, onOpenSettings: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
     val session by vm.selected.collectAsStateWithLifecycle()
@@ -179,39 +191,39 @@ private fun ChatContents(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Assistant", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { history = true }) { Text("Chats") }
-            val focusLabel = if (focused) "Return to companion chat" else "Full-screen chat"
-            ChatIconTooltip(focusLabel) {
-                IconButton(onClick = onFocus) {
-                    Icon(if (focused) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, focusLabel)
+            if (onFocus != null) {
+                val focusLabel = if (focused) "Return to companion chat" else "Full-screen chat"
+                ChatIconTooltip(focusLabel) {
+                    IconButton(onClick = onFocus) {
+                        Icon(if (focused) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, focusLabel)
+                    }
                 }
             }
             Box {
                 IconButton(onClick = { options = true }) {
                     Icon(Icons.Rounded.MoreVert, "Assistant options", tint = Sw.TextDim)
                 }
-                DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                SwMenu(expanded = options, onDismissRequest = { options = false }) {
                     // #26: the sandbox the browser would open in; with its Network off the browser can't open.
                     val browserSandboxId = if (chat != null) chat.sandboxId else vm.lastSandboxId()
                     val browserBox = sandboxes.firstOrNull { it.id == (browserSandboxId ?: Sandboxes.DEFAULT_ID) }
                         ?: sandboxes.firstOrNull { it.id == Sandboxes.DEFAULT_ID }
                     val networkRefusal = browserBox?.let { SandboxPolicy.ownerBrowserRefusal(it.name, it.settings) }
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text("Open browser")
-                                val why = if (onOpenBrowser == null) BrowserActions.UNSUPPORTED else networkRefusal
-                                if (why != null) Text(why, style = MaterialTheme.typography.bodySmall)
-                            }
-                        },
+                    SwMenuItem(
+                        "Open browser",
+                        supporting = if (onOpenBrowser == null) BrowserActions.UNSUPPORTED else networkRefusal,
                         enabled = onOpenBrowser != null && networkRefusal == null,
                         onClick = { options = false; onOpenBrowser?.invoke(if (chat != null) chat.sandboxId else vm.lastSandboxId()) },
                     )
                 }
             }
-            IconButton(onClick = onDismiss) {
-                Icon(if (docked) Icons.AutoMirrored.Rounded.LastPage else Icons.Rounded.Close,
-                    if (docked) "Collapse assistant sidebar" else "Close assistant", tint = Sw.TextDim)
+            if (onDismiss != null) {
+                IconButton(onClick = onDismiss) {
+                    Icon(if (docked) Icons.AutoMirrored.Rounded.LastPage else Icons.Rounded.Close,
+                        if (docked) "Collapse assistant sidebar" else "Close assistant", tint = Sw.TextDim)
+                }
             }
+            actions()
         }
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
@@ -221,7 +233,16 @@ private fun ChatContents(
                 }
             }
         } else {
-            TextButton(onClick = { vm.newChat() }) { Text("New chat") }
+            Column(
+                Modifier.fillMaxWidth().weight(1f).padding(top = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (chats.isEmpty()) {
+                    Text("Ask about your library, notes and files.", style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim)
+                }
+                TextButton(onClick = { vm.newChat() }) { Text("New chat") }
+            }
         }
     }
     if (history) ChatHistoryDialog(vm, chat?.id, onDismiss = { history = false })
@@ -283,7 +304,10 @@ private fun ChatConversation(
     val stagedPage = selectedPage?.let { visiblePage ->
         pageImage?.let { bytes -> PdfAttachment(visiblePage.pageNumber) { bytes } }
     }
-    var text by rememberSaveable(chat.id) { mutableStateOf("") }
+    // The draft lives in the view model too, so it follows the chat between the home and a file's companion
+    // chat and survives process death (#89).
+    var text by rememberSaveable(chat.id) { mutableStateOf(vm.draft(chat.id)) }
+    LaunchedEffect(chat.id) { snapshotFlow { text }.collect { vm.setDraft(chat.id, it) } }
     fun sendMessage(words: String, clearDraft: Boolean): kotlinx.coroutines.Job {
         val stagedFrames = frames
         return vm.send(session, words, target, stagedPage, bufferedFrames = stagedFrames) {
@@ -321,27 +345,19 @@ private fun ChatConversation(
             Column(Modifier.weight(1f)) {
                 Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 if (connections.isNotEmpty()) {
-                    Box {
-                        TextButton(enabled = !busy && !voiceActive, onClick = { picker = true }) {
-                            Text(
-                                connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    SwSelect(
+                        connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
+                        picker, { picker = it }, enabled = !busy && !voiceActive,
+                    ) {
+                        connections.forEach { choice ->
+                            val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
+                            SwMenuItem(
+                                "${choice.name} · ${choice.model}",
+                                supporting = if (allowed) null else "Not in this sandbox: on-device model only",
+                                selected = choice.id == connection?.id,
+                                enabled = allowed,
+                                onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
                             )
-                        }
-                        DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
-                            connections.forEach { choice ->
-                                val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("${choice.name} · ${choice.model}")
-                                            if (!allowed) Text("Not in this sandbox: on-device model only", style = MaterialTheme.typography.bodySmall)
-                                        }
-                                    },
-                                    enabled = allowed,
-                                    onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
-                                )
-                            }
                         }
                     }
                     if (onDeviceOnly && connection == null) {
@@ -361,16 +377,16 @@ private fun ChatConversation(
             }
             Box {
                 IconButton(enabled = !busy && !voiceActive, onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Chat options") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Rename chat") }, onClick = { menu = false; rename = true })
-                    DropdownMenuItem(text = { Text(if (chat.pinned) "Unpin chat" else "Pin chat") }, onClick = {
+                SwMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    SwMenuItem("Rename chat", onClick = { menu = false; rename = true })
+                    SwMenuItem(if (chat.pinned) "Unpin chat" else "Pin chat", onClick = {
                         menu = false
                         vm.pin(chat.id, !chat.pinned)
                     })
-                    DropdownMenuItem(text = { Text("Files in context") }, onClick = { menu = false; collection = true })
-                    DropdownMenuItem(text = { Text("Chat instructions") }, onClick = { menu = false; instructions = true })
-                    DropdownMenuItem(text = { Text("Export") }, onClick = { menu = false; export = true })
-                    DropdownMenuItem(text = { Text("Delete chat") }, onClick = { menu = false; delete = true })
+                    SwMenuItem("Files in context", onClick = { menu = false; collection = true })
+                    SwMenuItem("Chat instructions", onClick = { menu = false; instructions = true })
+                    SwMenuItem("Export", onClick = { menu = false; export = true })
+                    SwMenuItem("Delete chat", onClick = { menu = false; delete = true })
                 }
             }
         }
@@ -528,7 +544,7 @@ private fun ContextWheel(
                 strokeWidth = 3.dp,
             )
         }
-        DropdownMenu(expanded = details, onDismissRequest = { details = false }) {
+        SwMenu(expanded = details, onDismissRequest = { details = false }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val format = java.text.NumberFormat.getIntegerInstance()
                 Text("Context usage", style = MaterialTheme.typography.titleSmall)
@@ -602,12 +618,9 @@ private fun ChatMessage(
                             Icon(Icons.Rounded.MoreVert, "Message options", Modifier.size(18.dp))
                         }
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Branch in new chat") }, onClick = { menu = false; onFork() })
-                        if (onRegenerate != null) DropdownMenuItem(
-                            text = { Text("Regenerate in new chat") },
-                            onClick = { menu = false; onRegenerate() },
-                        )
+                    SwMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        SwMenuItem("Branch in new chat", onClick = { menu = false; onFork() })
+                        if (onRegenerate != null) SwMenuItem("Regenerate in new chat", onClick = { menu = false; onRegenerate() })
                     }
                 }
             }

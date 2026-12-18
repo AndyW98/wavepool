@@ -613,9 +613,10 @@ Speed and memory on real phones, library loading on each ABI and the notificatio
 ### Assistant browser
 
 `ai/browser` exposes eight tools over the `BrowserPage` port. `WebViewBrowserPage` uses Android
-System WebView and Mozilla Readability. The shell presents it in the Browser tab and acknowledges
-visibility before the assistant can drive it. The session is available in the library, player and
-reader, with a docked chat on wide layouts and a collapsible sheet on phones.
+System WebView and Mozilla Readability. The shell shows it in place of the centre content (opened
+from the header Tools menu, #90, or a chat's **Open browser**) and acknowledges visibility before the
+assistant can drive it. The session is available on the chat home, library, player, reader and note,
+with a docked chat on wide layouts and a collapsible sheet on phones.
 
 **Browser per sandbox (#25).** Each sandbox has its own AndroidX WebKit profile,
 `BrowserSandbox.profileName(id, createdAt)` = `sandbox-<id>-<createdAt>`: the creation time makes a
@@ -893,8 +894,40 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
-- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Note, Image, Settings, Downloads,
-  Storage).
+- Navigation is a small back stack in `AppViewModel` (Chat, Library, Player, Reader, Note, Image, Settings,
+  Downloads, Storage, the sandbox screens). Its root is the home screen (#89): `Screen.Chat` while
+  `aiSettings.enabled`, otherwise `Screen.Library`. `canGoBack` (stack size > 1) enables the shell's
+  `BackHandler`, so Back on the home screen leaves the app. Turning AI on puts `Chat` under the current stack;
+  turning it off drops `Chat` and the sandbox screens and makes `Library` the root again. Shares, opened files
+  and source picks (`selectSource`, `handleSharedText`, `addSharedFiles`) reset to `libraryStack()` =
+  `[Chat, Library]` or `[Library]`; `openLibrary()` and `goHome()` are the Tools menu's Files and the
+  rail's Chat button (and, on phones and medium widths, the library's sparkle: see below). The stack itself isn't saved across process death: the app restarts on the home screen.
+- The chat home (`HomeChat` in `AppShell`) is `ChatPanel` with `onFocus`/`onDismiss` null (no full-screen or
+  close buttons) and the Tools menu (and on phones Settings) as header `actions`. It shares the activity-scoped
+  `ChatViewModel` with the companion panel. The open chat is reopened from `AiSettings.lastChatId`
+  (`ChatViewModel.select` stores it, `selectRecent` prefers it); drafts live in the view model's
+  `SavedStateHandle` (`draft`/`setDraft`) as well as the composer's `rememberSaveable`, so they follow the chat
+  between home and panel and survive process death. The home is wrapped in its own `SaveableStateHolder` and
+  isn't composed while the app is locked, which keeps its scroll and draft for after unlocking. With AI off
+  nothing of the chat is composed, so no AI request or model load can start from the home screen.
+- **Header Tools menu (#90).** `ui/shell/ShellTools.kt`: `ShellTool` (FILES, BROWSER) and the pure
+  `shellTools(aiEnabled, current, browserSupported, browserRefusal, browserOpen, browserSandbox)`, which lists
+  Files always and Browser only with AI on, disabled with the reason when `browser.supported()` is false
+  (`BrowserActions.UNSUPPORTED`) or `SandboxPolicy.ownerBrowserRefusal` refuses the last-picked sandbox (an open
+  session can always be shown again, as the old tab could). `ToolsMenuButton` is a 48dp `IconButton` ("Tools",
+  "Expanded"/"Collapsed" state) over an `SwMenu`; the current screen's row is `selected`. It hides itself when
+  the menu would hold only the current screen, so with AI off nothing shows. `StillwaterRoot` builds the list
+  and passes the button as a slot to `HomeChat`, `LibraryPane` (wide) and `CompactLibrary`; selecting Files
+  calls `openLibrary()`, Browser starts the owner session (`openBrowser(lastSandboxId)`) or shows the open
+  one. The browser replaces the centre content where it can host (`browserHost`: chat home, library, player,
+  reader, note); `BrowserPane`'s **Hide browser** (`onHide`) and Back hide it and keep the session. Player,
+  reader and note have no Tools button: their companion chat's **Open browser** and the assistant's reveal
+  show the browser there. To add a tool (phone control, #64), add a `ShellTool` case, its rule in
+  `shellTools` and its action in `StillwaterRoot`'s `openTool`.
+- **The library's sparkle (#90).** With AI on, the library's chat button docks the companion chat on
+  Expanded widths (side by side with the files); on Compact and Medium, where it would be a sheet over the
+  files showing the same file-less chat as the home, it calls `goHome()` instead. Player, reader and note
+  keep the companion chat, which is about their file.
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into
@@ -907,6 +940,8 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
 - `PlayerViewModel` owns the `ExoPlayer`, so playback survives rotation.
 - The theme (`ui/theme/Theme.kt`) defines layered surfaces (rail < sidebar < content < card <
   elevated) and a single teal accent.
+  Spacing, corner, border and size tokens and the compact shared controls (`SwSelect`, `SwSegmented`,
+  `SwCard`, `SwToggleRow`) are described in [Design system](design-system.md).
 
 ## Read aloud (`ai/speech`, TTS.cpp)
 

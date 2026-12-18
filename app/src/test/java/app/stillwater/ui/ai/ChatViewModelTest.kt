@@ -335,4 +335,36 @@ class ChatViewModelTest {
         assertEquals(default, chatSandbox(chat.copy(sandboxId = "gone"), listOf(default, work)))
         assertNull(chatSandbox(chat, emptyList()))
     }
+
+    @Test fun `reopens the chat last open, else the most recent one`() = runBlocking<Unit> {
+        val dao = db.ai()
+        dao.createChat(AiChatEntity("older", "Older", connection.id, 0, 0))
+        dao.createChat(AiChatEntity("newer", "Newer", connection.id, 5, 5))
+        vm.select("older")
+        assertEquals("older", settings.lastChatId)
+
+        fun restarted() = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+            { SandboxSettings.ALL_ON }, sandboxes = sandboxes) { "" }
+        val again = restarted()
+        again.selectRecent()
+        assertEquals("the chat last open comes back after a restart", "older", again.selected.value?.chatId)
+
+        dao.deleteChat("older")
+        val afterDelete = restarted()
+        afterDelete.selectRecent()
+        assertEquals("newer", afterDelete.selected.value?.chatId)
+    }
+
+    @Test fun `drafts are kept per chat in the saved state`() {
+        val dao = db.ai()
+        val state = androidx.lifecycle.SavedStateHandle()
+        fun withState() = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+            { SandboxSettings.ALL_ON }, sandboxes = sandboxes, drafts = state) { "" }
+        val first = withState()
+        first.setDraft("chat", "Half a thought")
+        assertEquals("", first.draft("other"))
+        assertEquals("a view model rebuilt from the saved state has the draft", "Half a thought", withState().draft("chat"))
+        first.setDraft("chat", "")
+        assertEquals("", withState().draft("chat"))
+    }
 }

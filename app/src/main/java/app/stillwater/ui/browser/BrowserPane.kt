@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -61,7 +62,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 @Composable
-internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: Modifier = Modifier) {
+/**
+ * The browser in place of the current screen. [onHide] (#90) puts the screen back and keeps the session running; the
+ * Tools menu's Browser, or the assistant using the page, shows it again. **End browser session** ends it.
+ */
+internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: Modifier = Modifier, onHide: (() -> Unit)? = null) {
     val pageState by page.state.collectAsStateWithLifecycle()
     val owner by session.ownerInControl.collectAsStateWithLifecycle()
     val sandbox by session.sandbox.collectAsStateWithLifecycle()
@@ -106,6 +111,7 @@ internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: M
             Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = PanelGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            onHide?.let { BrowserButton(Icons.Rounded.Close, "Hide browser", it) }
             BrowserButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { session.takeOver(); webPage?.ownerNavigate("back") }
             BrowserButton(Icons.AutoMirrored.Rounded.ArrowForward, "Forward") { session.takeOver(); webPage?.ownerNavigate("forward") }
             BrowserButton(Icons.Rounded.Refresh, "Reload") { session.takeOver(); webPage?.ownerNavigate("reload") }
