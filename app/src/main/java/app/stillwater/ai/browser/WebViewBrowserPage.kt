@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerWebSettings
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -82,6 +83,7 @@ class WebViewBrowserPage(context: Context, private val profileName: String) : Br
     override var onDownload: (BrowserDownloadRequest) -> Unit = {}
     /** This profile's cookies, for #27 downloads (read from the download's thread for each redirect). */
     private var cookies: android.webkit.CookieManager? = null
+    private val serviceWorkerSettings: ServiceWorkerWebSettings
 
     private val assets = context.applicationContext.assets
     private val pageScript by lazy { assets.open("assistant-browser/page.js").use { it.readBytes().decodeToString() } }
@@ -103,8 +105,11 @@ class WebViewBrowserPage(context: Context, private val profileName: String) : Br
         // Never fall back to the shared cookie store. setProfile must come before anything else touches the view.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             WebViewCompat.setProfile(view, profileName)
-            cookies = WebViewCompat.getProfile(view).cookieManager
+            val profile = WebViewCompat.getProfile(view)
+            cookies = profile.cookieManager
             cookies?.setAcceptThirdPartyCookies(view, false)
+            serviceWorkerSettings = profile.serviceWorkerController.serviceWorkerWebSettings
+            serviceWorkerSettings.blockNetworkLoads = false
         } else {
             view.destroy()
             throw IllegalStateException("Browser use needs a newer Android System WebView")
@@ -416,6 +421,8 @@ class WebViewBrowserPage(context: Context, private val profileName: String) : Br
         stopped = true
         scope.cancel()
         tracker.stop()
+        // Workers can outlive a page until Chromium finishes deleting its profile.
+        serviceWorkerSettings.blockNetworkLoads = true
         view.settings.blockNetworkLoads = true
         view.stopLoading()
         (view.parent as? ViewGroup)?.removeView(view)
