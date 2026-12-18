@@ -9,6 +9,9 @@ import android.media.AudioRecord
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.NoiseSuppressor
 import android.media.audiofx.Visualizer
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -20,6 +23,9 @@ import app.stillwater.ai.provider.AiProviderException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -73,6 +79,50 @@ internal suspend fun recordSpeech(
         }
     }
 }
+
+/**
+ * The microphone as a stream of 16 kHz mono chunks in [-1, 1] (100 ms each) until cancelled, for live recognition in
+ * voice mode. It records with `VOICE_COMMUNICATION`, which turns on the phone's echo cancellation so the assistant's
+ * own voice is mostly removed, and adds Android's echo canceller and noise suppressor where the phone has them.
+ */
+@RequiresPermission(Manifest.permission.RECORD_AUDIO)
+internal fun microphoneAudio(onLevel: (Float) -> Unit = {}): Flow<FloatArray> = flow {
+    val minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    if (minimum <= 0) throw AiProviderException("The microphone doesn't support recording speech.")
+    val recorder = AudioRecord(
+        MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, LIVE_CHUNK_SAMPLES * 2 * 4),
+    )
+    val effects = mutableListOf<AudioEffect>()
+    try {
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) throw AiProviderException("Couldn't start the microphone.")
+        if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(recorder.audioSessionId)?.let { effects += it }
+        if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(recorder.audioSessionId)?.let { effects += it }
+        effects.forEach { runCatching { it.enabled = true } }
+        recorder.startRecording()
+        val samples = ShortArray(LIVE_CHUNK_SAMPLES)
+        while (true) {
+            var used = 0
+            while (used < samples.size) {
+                val read = recorder.read(samples, used, samples.size - used, AudioRecord.READ_BLOCKING)
+                if (read <= 0) throw AiProviderException("Couldn't read from the microphone.")
+                used += read
+            }
+            onLevel(audioLevel(samples))
+            emit(FloatArray(samples.size) { samples[it] / 32_768f })
+        }
+    } finally {
+        onLevel(0f)
+        effects.forEach { it.release() }
+        try {
+            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+        } finally {
+            recorder.release()
+        }
+    }
+}.flowOn(Dispatchers.IO)
+
+private const val LIVE_CHUNK_SAMPLES = SAMPLE_RATE / 10
 
 internal fun encodeSpeechWav(samples: ShortArray, length: Int): ByteArray {
     val dataSize = length * 2

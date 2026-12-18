@@ -98,4 +98,22 @@ class VoiceWaveformTest {
         compose.onNodeWithText("End voice mode").performClick()
         assertEquals(1, ended)
     }
+
+    @Test fun `voice mode shows the live transcript and what waits to be sent`() {
+        var finished = 0
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                VoiceModeBar(
+                    VoicePhase.THINKING, 0.5f, 0f, { finished++ }, {}, {},
+                    heard = "and only the PDFs", queued = listOf("rename them", "by date"),
+                )
+            }
+        }
+        compose.onNodeWithText("“and only the PDFs”").assertIsDisplayed()
+        compose.onNodeWithText("Sends when the reply is done: “rename them by date”").assertIsDisplayed()
+        compose.onNodeWithText("Interrupt").assertIsDisplayed()
+        // While you talk over a reply you can still end your words at once.
+        compose.onNodeWithText("Done talking").performClick()
+        assertEquals(1, finished)
+    }
 }
