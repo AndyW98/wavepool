@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.getValue
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -361,6 +364,54 @@ class ShellRenderTest {
         compose.onNodeWithText("Watch together").assertDoesNotExist()
         val out = File("build/video-context-review.png")
         out.outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    @Test fun phoneLiveStatus() {
+        // #93: the live task card in each density, the call strip, and the shell's strip.
+        val search = app.stillwater.ai.agent.LiveTask("chat", System.currentTimeMillis() - 12_000)
+            .on(app.stillwater.ai.agent.AgentEvent.ActionStarted("search_library"))
+            .on(app.stillwater.ai.agent.AgentEvent.ActionResult("search_library", "Found 3 files: Trip itinerary, Backup archive, Notes"))
+            .on(app.stillwater.ai.agent.AgentEvent.ActionStarted("read_file"))
+        val failed = search.on(app.stillwater.ai.agent.AgentEvent.Failed("The server is busy. Try again in a moment."))
+        val calls = app.stillwater.ai.speech.VoiceCalls(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job()))
+        val call = calls.begin(
+            "chat",
+            app.stillwater.ai.speech.VoiceConversation(
+                ears = app.stillwater.ai.speech.UtteranceEars(listen = { kotlinx.coroutines.awaitCancellation() }, finish = {}),
+                ask = { kotlinx.coroutines.flow.emptyFlow() }, speak = { _, _ -> }, stopReply = {},
+                aiEnabled = kotlinx.coroutines.flow.flowOf(true), approvalPending = kotlinx.coroutines.flow.flowOf(false),
+            ),
+            null,
+        )
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                Surface(modifier = Modifier.fillMaxWidth(), color = Sw.Card, contentColor = Sw.Text) {
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.padding(12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        app.stillwater.ui.shell.AssistantStrip(call, search.copy(chatId = "other"), onOpen = {}, onEndCall = {})
+                        app.stillwater.ui.ai.LiveTaskCard(search, app.stillwater.ui.ai.TaskDensity.FULL, onRetry = null, onDismiss = {})
+                        app.stillwater.ui.ai.LiveTaskCard(search, app.stillwater.ui.ai.TaskDensity.COMPACT, onRetry = null, onDismiss = {})
+                        app.stillwater.ui.ai.LiveTaskCard(failed, app.stillwater.ui.ai.TaskDensity.COMPACT, onRetry = {}, onDismiss = {})
+                        app.stillwater.ui.ai.VoiceCallStrip(app.stillwater.ai.speech.VoicePhase.LISTENING, call.startedAt)
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        // Full shows the steps at once; compact shows them on a tap.
+        compose.onAllNodesWithText("Found 3 files", substring = true).assertCountEquals(1)
+        compose.onAllNodesWithText("Running read file", substring = true)[2].performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onAllNodesWithText("Found 3 files", substring = true).assertCountEquals(2)
+        compose.onNodeWithText("Retry").assertExists()
+        compose.onNodeWithText("The server is busy. Try again in a moment.").assertExists()
+        compose.onAllNodesWithText("Open chat").assertCountEquals(2)
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-live-status.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }

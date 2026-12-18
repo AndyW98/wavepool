@@ -390,20 +390,22 @@ class AiAgent(
         }
     }.trimEnd()
 
-    /** How a call ended, from what it returned (tools report failures and refusals as text). */
-    private fun outcomeOf(result: String): ActivityOutcome = when {
-        result.startsWith(SandboxPolicy.REFUSAL_PREFIX) -> ActivityOutcome.REFUSED
-        result == DENIED || result.startsWith("Not allowed on ") -> ActivityOutcome.DENIED
-        result == INVALID || result in SandboxPolicy.REMOVED.values || result.startsWith("Couldn't") ||
-            result.endsWith("Nothing was copied.") -> ActivityOutcome.FAILED
-        else -> ActivityOutcome.DONE
-    }
+    private fun outcomeOf(result: String): ActivityOutcome = actionOutcome(result)
 
     companion object {
-        private const val INVALID = "The model sent an invalid action"
-        private const val DENIED = "The action was denied"
+        internal const val INVALID = "The model sent an invalid action"
+        internal const val DENIED = "The action was denied"
 
         /** #26: why the approval card asks before the browser goes to a site, for a sandbox whose Network is "Ask each time". */
         const val BROWSER_NETWORK_ASK = "this sandbox asks before the browser goes to a new site"
     }
+}
+
+/** How a tool call ended, from what it returned (tools report failures and refusals as text). */
+internal fun actionOutcome(result: String): ActivityOutcome = when {
+    result.startsWith(SandboxPolicy.REFUSAL_PREFIX) -> ActivityOutcome.REFUSED
+    result == AiAgent.DENIED || result.startsWith("Not allowed on ") -> ActivityOutcome.DENIED
+    result == AiAgent.INVALID || result in SandboxPolicy.REMOVED.values || result.startsWith("Couldn't") ||
+        result.endsWith("Nothing was copied.") -> ActivityOutcome.FAILED
+    else -> ActivityOutcome.DONE
 }

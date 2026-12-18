@@ -297,6 +297,11 @@ class AppContainer(context: Context) {
         appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech { speechEngines.open(it) },
         readOnDevice = localReadAloud, levels = speechLevels, extraTts = listOf(elevenLabs),
     )
+    /** The voice call under way (#93): it outlives the chat screen; turning AI off hangs it up. */
+    val voiceCalls = app.stillwater.ai.speech.VoiceCalls(CoroutineScope(appScope.coroutineContext + Dispatchers.Main))
+        .also { calls -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { calls.end() } } }
+    /** Live assistant tasks across chats (#93), for the shell's strip. */
+    val assistantStatus = app.stillwater.ai.agent.AssistantStatus()
 
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)
 

@@ -82,6 +82,8 @@ class ChatSession(
      * [app.stillwater.ai.sandbox.Sandboxes.browserSandboxForChat]. Null refuses browser calls.
      */
     private val browserSandboxFor: suspend (String?) -> app.stillwater.ai.browser.BrowserSandbox? = { null },
+    /** Where this chat's live task is published for the rest of the app (#93); null keeps it to the chat. */
+    private val status: AssistantStatus? = null,
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -98,6 +100,13 @@ class ChatSession(
     val busy = _busy.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
+    private val _task = MutableStateFlow<LiveTask?>(null)
+
+    /**
+     * The reply under way, or the last one (#93): its phase, the actions it ran and an approval it waits on. Kept after
+     * the reply ends so a failure stays visible; replaced by the next reply, cleared by [dismissTask].
+     */
+    val task = _task.asStateFlow()
     private val editing = Mutex()
     private var response: Job? = null
     private var retryTurn: Turn? = null
@@ -134,12 +143,18 @@ class ChatSession(
         if (!client.enabled || response?.isCompleted == false || (turn.text.isBlank() && turn.images.isEmpty())) return null
         _error.value = null
         retryTurn = turn
+        setTask(LiveTask(chatId, System.currentTimeMillis()))
         val job = scope.launch(start = CoroutineStart.LAZY) {
             client.request { editing.withLock { reply(turn) } }
         }
         response = job
         _busy.value = true
-        job.invokeOnCompletion { if (response === job) _busy.value = false }
+        job.invokeOnCompletion { cause ->
+            if (response === job) {
+                _busy.value = false
+                updateTask { if (cause is CancellationException) it.stopped() else it.ended(_error.value) }
+            }
+        }
         job.start()
         return job
     }
@@ -154,7 +169,27 @@ class ChatSession(
         response?.join()
     }
 
-    fun resolve(value: Decision) { decision?.complete(value) }
+    fun resolve(value: Decision) {
+        val pending = decision ?: return
+        if (pending.isActive) updateTask { it.decided(value) }
+        pending.complete(value)
+    }
+
+    /** Hides a finished reply's task card (a failure stays until dismissed or the next message). */
+    fun dismissTask() {
+        if (_task.value?.active != true) setTask(null)
+    }
+
+    private fun setTask(task: LiveTask?) {
+        val previous = _task.value
+        _task.value = task
+        if (task != null) status?.publish(task) else if (previous != null) status?.clear(chatId)
+    }
+
+    private fun updateTask(change: (LiveTask) -> LiveTask) {
+        val current = _task.value ?: return
+        setTask(change(current))
+    }
 
     private suspend fun reply(turn: Turn) {
         val text = turn.text
@@ -215,6 +250,7 @@ class ChatSession(
                 sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox, decide = ::ask,
             ).collect { event ->
                 val current = checkNotNull(draft)
+                updateTask { it.on(event) }
                 when (event) {
                     is AgentEvent.Text -> {
                         val next = current.copy(content = current.content + event.delta)
