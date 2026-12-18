@@ -86,6 +86,7 @@ class ChatSession(
     private val status: AssistantStatus? = null,
     private val sandboxTargetFor: suspend (String?) -> ExecutionTarget? = { ExecutionTarget.BUILT_IN },
     private val recoveryInstructions: (AiChatEntity) -> String = { it.systemPrompt.orEmpty() },
+    private val sandboxConnectionFor: suspend (String?) -> String? = { null },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -382,7 +383,7 @@ class ChatSession(
     }
 
     /**
-     * The connection this chat's next reply uses: its own (or the default), except that in an on-device-only
+     * The connection this chat's next reply uses: its override, sandbox default or app default. In an on-device-only
      * sandbox (#24) only an on-device connection qualifies; null when there is none to use.
      */
     suspend fun connection(): AiConnectionEntity? {
@@ -394,8 +395,12 @@ class ChatSession(
     suspend fun onDeviceOnly(): Boolean = sandbox().onDeviceOnly
 
     private suspend fun connectionFor(chat: AiChatEntity, onDeviceOnly: Boolean): AiConnectionEntity? {
-        val chosen = chat.connectionId?.let { dao.getConnection(it) } ?: dao.getDefaultConnection()
-        return if (onDeviceOnly) OnDeviceOnly.connectionFor(chosen, dao.connections(), onDeviceOnly = true) else chosen
+        val explicit = chat.connectionId?.let { dao.getConnection(it) }
+        if (explicit != null && OnDeviceOnly.allows(onDeviceOnly, explicit)) return explicit
+        val inherited = sandboxConnectionFor(chat.sandboxId)?.let { dao.getConnection(it) }
+        if (inherited != null && OnDeviceOnly.allows(onDeviceOnly, inherited)) return inherited
+        val appDefault = dao.getDefaultConnection()
+        return if (onDeviceOnly) OnDeviceOnly.connectionFor(appDefault, dao.connections(), onDeviceOnly = true) else appDefault
     }
 
     /** Read at every check, so changing the sandbox's settings mid-chat applies to the next call; a deleted chat gets nothing. */

@@ -50,6 +50,15 @@ interface SandboxDao {
     @Query("UPDATE ai_sandboxes SET onDeviceOnly = :onDeviceOnly, updatedAt = :at WHERE id = :id")
     suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean, at: Long)
 
+    @Query("""
+        UPDATE ai_sandboxes SET defaultConnectionId = :connectionId, updatedAt = :at
+        WHERE id = :id AND (:connectionId IS NULL OR EXISTS (
+            SELECT 1 FROM ai_connections WHERE id = :connectionId
+                AND (ai_sandboxes.onDeviceOnly = 0 OR providerType = 'ON_DEVICE')
+        ))
+    """)
+    suspend fun setDefaultConnection(id: String, connectionId: String?, at: Long)
+
     @Query("DELETE FROM ai_sandboxes WHERE id = :id")
     suspend fun deleteRow(id: String)
 

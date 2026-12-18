@@ -56,6 +56,7 @@ import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.sandbox.OnDeviceOnly
@@ -66,6 +67,7 @@ import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SwMenu
 import app.stillwater.ui.components.SwMenuItem
 import app.stillwater.ui.components.SwSelect
+import app.stillwater.ui.settings.SandboxSettingsDialog
 import app.stillwater.ui.theme.Sw
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -185,9 +187,15 @@ private fun ChatContents(
     val chat = chats.firstOrNull { it.id == selected?.chatId }
     val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
     // #24: in an on-device-only sandbox the chat shows (and uses) only an on-device connection.
-    val onDeviceOnly = chat?.let { chatSandbox(it, sandboxes) }?.onDeviceOnly == true
-    val chosen = connections.firstOrNull { it.id == chat?.connectionId } ?: connections.firstOrNull { it.isDefault }
-    val connection = OnDeviceOnly.connectionFor(chosen, connections, onDeviceOnly)
+    val currentSandbox = chat?.let { chatSandbox(it, sandboxes) }
+    val onDeviceOnly = currentSandbox?.onDeviceOnly == true
+    val sandboxConnection = connections.firstOrNull {
+        it.id == currentSandbox?.defaultConnectionId && OnDeviceOnly.allows(onDeviceOnly, it)
+    } ?: connections.firstOrNull { it.isDefault }
+    val inheritedConnection = OnDeviceOnly.connectionFor(sandboxConnection, connections, onDeviceOnly)
+    val connection = connections.firstOrNull {
+        it.id == chat?.connectionId && OnDeviceOnly.allows(onDeviceOnly, it)
+    } ?: inheritedConnection
     val chatState = rememberSaveableStateHolder()
 
     Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
@@ -232,7 +240,8 @@ private fun ChatContents(
         if (selected != null && chat != null) {
             chatState.SaveableStateProvider(chat.id) {
                 ChatConversation(
-                    vm, selected, chat, connections, connection, onDeviceOnly, target, Modifier.weight(1f), onOpenSettings,
+                    vm, selected, chat, connections, connection, inheritedConnection, onDeviceOnly, target,
+                    Modifier.weight(1f), onOpenSettings,
                     fullScreen = focused,
                 ) {
                     chatState.removeState(chat.id)
@@ -261,6 +270,7 @@ private fun ChatConversation(
     chat: AiChatEntity,
     connections: List<AiConnectionEntity>,
     connection: AiConnectionEntity?,
+    inheritedConnection: AiConnectionEntity?,
     /** The chat's sandbox allows only the on-device model (#24): cloud connections can't be picked. */
     onDeviceOnly: Boolean,
     target: ChatTarget?,
@@ -360,12 +370,19 @@ private fun ChatConversation(
                         connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
                         picker, { picker = it }, enabled = !busy && !voiceActive,
                     ) {
+                        SwMenuItem(
+                            "Use sandbox default",
+                            supporting = inheritedConnection?.let { "${it.name} · ${it.model}" },
+                            selected = chat.connectionId == null,
+                            onClick = { picker = false; vm.setConnection(chat.id, null) },
+                        )
                         connections.forEach { choice ->
                             val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
                             SwMenuItem(
                                 "${choice.name} · ${choice.model}",
-                                supporting = if (allowed) null else "Not in this sandbox: on-device model only",
-                                selected = choice.id == connection?.id,
+                                supporting = if (!allowed) "This sandbox allows on-device models only"
+                                else connectionCapabilities(choice),
+                                selected = choice.id == chat.connectionId,
                                 enabled = allowed,
                                 onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
                             )
@@ -402,10 +419,13 @@ private fun ChatConversation(
             }
         }
         val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
+        var sandboxSettings by rememberSaveable(chat.id) { mutableStateOf<String?>(null) }
         ChatSandboxBar(
             chat, sandboxes, enabled = !busy && !voiceActive,
-            onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true }, onOpenSettings = onOpenSettings,
+            onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true },
+            onOpenSettings = { sandboxSettings = chatSandbox(chat, sandboxes)?.id },
         )
+        sandboxSettings?.let { id -> SandboxSettingsDialog(id) { sandboxSettings = null } }
         call?.let { active ->
             // #93: the call stays in sight above the conversation; a call in another chat can be opened or ended here.
             val phase by active.conversation.phase.collectAsStateWithLifecycle()
@@ -867,3 +887,10 @@ private fun shareMarkdown(context: Context, authority: String, directory: File, 
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 }
+
+private fun connectionCapabilities(connection: AiConnectionEntity): String = buildList {
+    add(if (connection.providerType == AiProviderType.ON_DEVICE) "On this device" else "Server")
+    if (connection.canUseTools) add("Tools enabled")
+    if (connection.canSeeImages) add("Images enabled")
+    if (!connection.canUseTools && !connection.canSeeImages) add("Text only")
+}.joinToString(" · ")

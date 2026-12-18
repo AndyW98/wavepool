@@ -17,6 +17,8 @@ class AiMessage(
 @Serializable
 data class AiToolCall(val id: String, val name: String, val argumentsJson: String)
 
+data class AiModel(val id: String, val name: String = id)
+
 data class AiToolSpec(val name: String, val description: String, val parametersJsonSchema: String)
 
 class AiRequest(val model: String, val messages: List<AiMessage>, val tools: List<AiToolSpec> = emptyList())
@@ -46,6 +48,9 @@ interface AiProvider {
 
     /** Model ids the server offers; throws [AiProviderException]. */
     suspend fun listModels(): List<String>
+
+    /** Display names are optional in OpenAI-compatible catalogs. */
+    suspend fun modelCatalog(): List<AiModel> = listModels().map { AiModel(it) }
 
     /** Streams the reply. Always ends with [AiEvent.Done] or [AiEvent.Failed]. */
     fun chat(request: AiRequest): Flow<AiEvent>

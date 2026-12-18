@@ -53,6 +53,8 @@ data class SandboxEntity(
     /** Null uses the built-in execution host or harness. */
     val executionHostId: String? = null,
     val harnessId: String? = null,
+    /** Null follows the app default. A chat can override this within the sandbox model policy. */
+    val defaultConnectionId: String? = null,
 )
 
 /** This sandbox's capability settings. */
