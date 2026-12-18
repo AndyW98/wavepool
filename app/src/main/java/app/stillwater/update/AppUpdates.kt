@@ -40,7 +40,7 @@ internal class AppUpdates(
     private val cache: File,
     private val installed: ApkIdentity,
     private val inspect: (File) -> ApkIdentity?,
-    private val api: String = "https://api.github.com/repos/AndyW98/wave-pool/releases?per_page=25",
+    private val api: String = "https://api.github.com/repos/AndyW98/wavepool/releases?per_page=25",
     private val downloads: String = "$RELEASES_WEB/download",
 ) {
     private val http = baseHttp.newBuilder().followSslRedirects(false).build()

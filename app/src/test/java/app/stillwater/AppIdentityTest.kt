@@ -2,6 +2,7 @@ package app.stillwater
 
 import app.stillwater.backup.ZipBackupTarget
 import app.stillwater.peer.protocol.PeerProtocol
+import app.stillwater.update.RELEASES_WEB
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -17,5 +18,9 @@ class AppIdentityTest {
 
     @Test fun `backups are saved under Wave Pool's name`() {
         assertEquals("wave-pool-backup-2026-12-17.zip", ZipBackupTarget.backupFileName("2026-12-17"))
+    }
+
+    @Test fun `updates come from the renamed wavepool repository`() {
+        assertEquals("https://github.com/AndyW98/wavepool/releases", RELEASES_WEB)
     }
 }
