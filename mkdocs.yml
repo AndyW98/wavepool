@@ -65,6 +65,8 @@ nav:
       - Architecture: developer/architecture.md
       - Design system: developer/design-system.md
       - Chat-first migration: developer/chat-first-migration.md
+      - Chat and workspace proposals: developer/iteration-9-design.md
+      - Android harness packaging: developer/android-harness-packaging.md
       - Building: developer/building.md
       - Testing: developer/testing.md
       - Peer protocol: developer/peer-protocol.md
