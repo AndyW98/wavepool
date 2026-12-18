@@ -67,10 +67,12 @@ Back from the chat leaves the app.
 <div class="grid-2" markdown>
 <div markdown>
 
-- On a phone, the folder button at the top of the chat opens your **Files** (the library) and the
-  gear opens **Settings**. Back returns to the chat.
+- The **Tools** button (the grid of squares) at the top of the chat lists **Files** (your library)
+  and **Browser**. On a phone the gear beside it opens **Settings**. Back returns to the chat.
+- On a phone, the sparkle button in the library also takes you back to the chat.
 - On a tablet, the sparkle button at the top of the rail is the chat; the devices, **Downloads** and
   **Settings** below it work as before, and Back returns to the chat.
+- In the library, **Tools** has the same list, with **Files** checked.
 - Links and files shared to Wave Pool still open in the library, with the chat one Back away.
 - With the app lock on, the chat isn't shown until you unlock; your draft is kept.
 
@@ -82,13 +84,20 @@ Back from the chat leaves the app.
 ![The chat home on a tablet](../assets/screens/tablet-chat-home.png){ .screen }
 
 With the assistant off, Wave Pool opens to your library as before: nothing of the assistant is
-shown or loaded, and no request is made.
+shown or loaded, and no request is made. There is no **Tools** button then, because the library is
+the only tool.
+
+**Tools** lists only tools you can use. If one is there but can't open right now, it's dimmed with
+the reason below it, for example when the sandbox's **Network** is off or the phone's Android System
+WebView is too old for the browser.
 
 ## Chat and attach a PDF page
 
 ![The AI assistant button beside Search in the tablet library](../assets/screens/tablet-library-ai.png){ .screen }
 
-Use the sparkle button in the library, video player or PDF reader to open the chat panel. Create a
+Use the sparkle button in the video player, PDF reader or note to open the chat panel about that file.
+In the library on a tablet the sparkle opens the panel beside your files; on a phone, where the panel
+would cover them, it takes you back to the chat home instead. Create a
 **New chat** or reopen a conversation from **Chats**, where search matches titles and messages.
 Your draft and place in the conversation are kept as you switch chats within the panel, and the panel
 shows the same conversation and draft as the chat home.
@@ -317,10 +326,11 @@ opens or collapses the assistant pane, which has its own collapse button (→|) 
 
 ## Browse the web
 
-While the assistant is on, **Files** and **Browser** tabs sit above the library, player and PDF
-reader. Select **Browser** (or **Assistant options → Open browser**) to start a session on your
-home page, with you in control. The browser opens in the open chat's sandbox (from the **Browser**
-tab, in the sandbox you picked last), and its name shows in the browser's toolbar: see
+While the assistant is on, choose **Tools → Browser** on the chat home or in the library (or
+**Assistant options → Open browser** in any chat) to start a session on your home page, with you in
+control. The browser takes the place of the screen you were on. It opens in the open chat's sandbox
+(from **Tools**, in the sandbox you picked last, named under **Browser** in the menu), and its name
+shows in the browser's toolbar: see
 [Each sandbox has its own browser](#each-sandbox-has-its-own-browser). The home page is Google unless you set **Browser home page** in
 **Settings → AI**; leave that field empty to go back to Google. The address bar accepts a URL or
 searches DuckDuckGo when you enter search terms.
@@ -328,10 +338,12 @@ searches DuckDuckGo when you enter search terms.
 To have the assistant browse, choose a connection with **Can use tools**, open the assistant, and
 ask it to visit a page.
 
-![The Browser tab with its address bar and Take over control, beside the assistant on a tablet](../assets/screens/tablet-browser.png){ .screen }
+![The browser with its address bar and Take over control, beside the assistant on a tablet](../assets/screens/tablet-browser.png){ .screen }
 
-Use **Files** to return to the library, player, or PDF reader. The assistant brings **Browser**
-to the front when it uses the page. On a phone, the chat collapses while the page is visible.
+Use **Hide browser** (the ✕ at the left of the browser's toolbar) or Android Back to return to the
+chat, library, player or PDF reader. The session keeps running: **Tools → Browser** (it reads
+*Open in the … sandbox*) shows it again, and the assistant brings it to the front when it uses the
+page. **Browser options → End browser session** closes it. On a phone, the chat collapses while the page is visible.
 Use **Open chat** to return to the conversation or respond to an approval request.
 
 Use **Take over** whenever you want to browse yourself. You handle sign-ins, payments, file

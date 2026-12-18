@@ -46,7 +46,7 @@ Rules of thumb:
 
 ## Where it's used
 
-Settings (cards, toggle rows, the playback, lock, download, approval and connection-type segmented
+The shell's header Tools menu (`ToolsMenuButton`, an `SwMenu`), Settings (cards, toggle rows, the playback, lock, download, approval and connection-type segmented
 controls, the quality, speech, voice and model selects) and the assistant chat (connection and sandbox
 selects, chat, message and context menus). Other screens still use Material controls directly and can move
 over as they are redesigned (#65).
