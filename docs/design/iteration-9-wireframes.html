@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavepool chat and project wireframes</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#eaf2ef, #0c1916);
+    --surface: light-dark(#ffffff, #14231f);
+    --tint: light-dark(#e5f4ed, #253e34);
+    --ink: light-dark(#182d24, #e4f2e9);
+    --muted: light-dark(#456155, #b5c8be);
+    --line: light-dark(#829a8f, #739184);
+    --accent: light-dark(#006b49, #9be1bd);
+    --caution: light-dark(#fff1d0, #392b12);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; }
+  main { max-width: 83rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+  a { color: var(--accent); }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(1.8rem, 6vw, 3.3rem); line-height: 1.1; }
+  main > header p, section > p { margin: .7rem 0 1.1rem; max-width: 72ch; }
+  section { margin-top: 2.5rem; }
+  .screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; align-items: stretch; }
+  figure { margin: 0; display: grid; grid-template-rows: auto 1fr; gap: .5rem; }
+  figcaption { color: var(--muted); font-weight: 650; }
+  .phone { display: flex; flex-direction: column; min-height: 29em; padding: .65rem; gap: .65rem; border: 2px solid var(--line); border-radius: 1.15rem; background: var(--surface); font-size: .88rem; }
+  .phone h3 { padding: .25rem 0; font-size: 1rem; }
+  .screen-header, .rail, .actions { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
+  .screen-header { justify-content: space-between; }
+  .pills span, .rail span, .button { display: inline-block; padding: .2rem .45rem; border: 1px solid var(--line); border-radius: .45rem; }
+  .active { background: var(--tint); font-weight: 700; }
+  .message, .approval, .code, .sheet { border-radius: .65rem; padding: .55rem; background: var(--tint); }
+  .message { margin-left: .9rem; }
+  .approval { border: 2px solid var(--line); background: var(--caution); }
+  .code { border: 1px solid var(--line); }
+  code { display: block; white-space: pre; overflow-x: auto; }
+  .composer { margin-top: auto; border-top: 1px solid var(--line); padding-top: .45rem; }
+  .composer p, .sheet p, .approval p { padding-top: .2rem; }
+  .sheet { margin-top: auto; border: 1px solid var(--line); }
+  dl { display: grid; gap: .25rem; margin: 0; }
+  dt { font-weight: 700; }
+  dd { margin: 0; color: var(--muted); }
+  .items { margin: 0; padding-left: 1.2rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Wavepool chat and project wireframes</h1>
+    <p>Review prototypes for <a href="https://github.com/AndyW98/wavepool/issues/127">issue #127</a>. Controls are illustrative. Both options start in chat with an active sandbox.</p>
+    <nav aria-label="Proposal links"><a href="#header-switch">Header switch</a> · <a href="#project-drawer">Project drawer</a></nav>
+  </header>
+  <section id="header-switch">
+    <h2>Header switch</h2>
+    <p>A persistent Chat / Project switch changes the whole screen. The header carries the thread, selected model and active sandbox between modes.</p>
+    <div class="screens">
+      <figure>
+        <figcaption>Default chat</figcaption>
+        <div class="phone">
+          <div class="screen-header"><strong>Trip notes</strong><span class="button">Tools</span></div>
+          <div class="rail"><span class="active">Chat</span><span>Project</span></div>
+          <div class="actions pills"><span>Local model</span><span>Trip sandbox</span></div>
+          <p class="message">Can you summarize the itinerary?</p>
+          <p>I found three stops in your notes.</p>
+          <div class="approval"><strong>Allow reading itinerary.pdf?</strong><p>File reader · Trip sandbox · This task</p><div class="actions"><span class="button">Deny</span><span class="button">Allow</span></div></div>
+          <div class="composer"><p>Message assistant</p><div class="actions">Attach · Voice · Send</div></div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Project workspace</figcaption>
+        <div class="phone">
+          <div class="screen-header"><strong>Trip notes</strong><span class="button">Tools</span></div>
+          <div class="rail"><span>Chat</span><span class="active">Project</span></div>
+          <div class="actions pills"><span>Local model</span><span>Trip sandbox</span></div>
+          <div class="rail"><span class="active">Files</span><span>Tasks</span><span>Activity</span></div>
+          <h3>Files and artifacts</h3>
+          <ul class="items"><li>itinerary.pdf</li><li>draft.md · Changed</li><li>Trip summary · Artifact</li></ul>
+          <p><strong>Tasks</strong> · 1 active, 1 awaiting approval</p>
+          <div class="composer"><p>Diffs · Terminal · Sandbox settings</p></div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Sandbox setup</figcaption>
+        <div class="phone">
+          <div class="screen-header"><strong>Trip sandbox</strong><span class="button">Done</span></div>
+          <div class="rail"><span>Library</span><span class="active">Sandboxes</span></div>
+          <dl><dt>Name</dt><dd>Trip sandbox</dd><dt>Default model</dt><dd>Local model</dd><dt>Harness</dt><dd>Wavepool tools</dd><dt>Files</dt><dd>Ask before reading</dd><dt>Tool network</dt><dd>Off</dd><dt>Model endpoint</dt><dd>Configured provider only</dd></dl>
+          <div class="composer"><p>Manage grants · Audit history</p></div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Switching modes</figcaption>
+        <div class="phone">
+          <div class="screen-header"><strong>Trip notes</strong><span class="button">Tools</span></div>
+          <div class="rail"><span class="active">Chat</span><span>Project</span></div>
+          <p>Tap <strong>Project</strong> to open workspace tools for this thread.</p>
+          <div class="sheet">
+            <h3>Open project view</h3>
+            <p>Continue Trip notes in Trip sandbox.</p>
+            <div class="actions"><span class="button">Stay in chat</span><span class="button active">Open project</span></div>
+          </div>
+          <p>The first switch offers to organize an ungrouped thread. Returning to Chat takes one tap.</p>
+        </div>
+      </figure>
+    </div>
+  </section>
+  <section id="project-drawer">
+    <h2>Project drawer</h2>
+    <p>Chat remains visible behind a project panel on phones. Larger screens can dock the panel beside the thread. A single Project action opens and closes it.</p>
+    <div class="screens">
+      <figure>
+        <figcaption>Default chat</figcaption>
+        <div class="phone">
+          <div class="screen-header"><strong>Trip notes</strong><span class="button">Project</span></div>
+          <div class="actions pills"><span>Local model</span><span>Trip sandbox</span><span>Tools</span></div>
+          <p class="message">Draft a checklist from this file.</p>
+          <p>Here’s a checklist you can edit.</p>
+          <div class="code"><div class="screen-header"><strong>Markdown</strong><span>Copy</span></div><code>- Book a train
+- Confirm the hotel</code></div>
+          <p><strong>File reader</strong> · Completed · Details</p>
+          <div class="composer"><p>Message assistant</p><div class="actions">Attach · Voice · Send</div></div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Project workspace</figcaption>
+        <div class="phone">
+          <div class="screen-header"><strong>Trip notes</strong><span class="button">Tools</span></div>
+          <p class="message">Draft a checklist from this file.</p>
+          <div class="sheet">
+            <div class="screen-header"><h3>Trip project</h3><span class="button">Close project</span></div>
+            <p>Trip sandbox <span class="button">Configure</span></p>
+            <div class="rail"><span class="active">Files</span><span>Tasks</span><span>Activity</span></div>
+            <ul class="items"><li>itinerary.pdf</li><li>draft.md · Open diff</li><li>Checklist · Artifact</li></ul>
+            <p>Agent tasks · Terminal</p>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Sandbox setup</figcaption>
+        <div class="phone">
+          <div class="screen-header"><strong>Trip notes</strong><span class="button">Project</span></div>
+          <p class="message">Draft a checklist from this file.</p>
+          <div class="sheet">
+            <div class="screen-header"><h3>Trip sandbox</h3><span class="button">Done</span></div>
+            <p><strong>Model default</strong> · Local model</p><p><strong>Harness</strong> · Wavepool tools</p>
+            <p><strong>Files</strong> · Ask before reading</p><p><strong>Tool network</strong> · Off</p><p><strong>Model endpoint</strong> · Configured provider only</p>
+            <p><span class="button">Open in Files</span> <span class="button">Manage grants</span></p>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Switching modes</figcaption>
+        <div class="phone">
+          <div class="screen-header"><strong>Trip notes</strong><span class="button active">Project</span></div>
+          <p>Open Project to expand the current workspace.</p>
+          <div class="approval"><strong>Approval pending</strong><p>Write draft.md · Trip sandbox</p><span class="button">Review request</span></div>
+          <div class="sheet">
+            <div class="screen-header"><h3>Trip project</h3><span class="button">Close project</span></div>
+            <p>Trip sandbox · 1 active task</p>
+            <p>Close or use Back to return to the same chat. A pending approval stays reachable when the panel is open.</p>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+</main>
+</body>
+</html>
