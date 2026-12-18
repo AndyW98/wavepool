@@ -25,7 +25,10 @@ import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.models.sizeLine
 import app.stillwater.ai.speech.KokoroVoice
+import app.stillwater.ai.speech.SPEECH_RATES
 import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.TtsVoice
+import app.stillwater.ai.speech.clampSpeechRate
 import app.stillwater.ai.speech.parseKokoroVoice
 import app.stillwater.ai.speech.voiceChoices
 import app.stillwater.ai.speech.voiceTestSample
@@ -58,7 +61,9 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
                     enabled = !working,
                     state = state,
                     loadVoices = { c.localReadAloud.voices() },
-                    speak = { text, voice, onPlaying -> c.localReadAloud.speak(text, voice, onPlaying = onPlaying) },
+                    speak = { text, voice, onPlaying ->
+                        c.localReadAloud.speak(text, voice, clampSpeechRate(speech.speechRate), onPlaying = onPlaying)
+                    },
                     onSetUp = { c.modelStore.setUp(UseCase.READ_ALOUD) },
                     onCancelSetup = { c.modelStore.cancelSetup(UseCase.READ_ALOUD) },
                     onSelect = { vm.setSpeech(speech.copy(onDeviceVoice = it)) },
@@ -87,8 +92,25 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
                 enabled = !working, singleLine = true, label = { Text("Voice") },
             )
         }
+        if (speech.output == SpeechBackend.ANDROID) {
+            val c = appContainer()
+            AndroidVoicePicker(
+                voice = speech.androidVoice,
+                enabled = !working,
+                loadVoices = { c.aiSpeech.voices(SpeechBackend.ANDROID, speech, null) },
+                speak = { text, onPlaying -> c.aiSpeech.speak(text, speech, null, onPlaying = onPlaying) },
+                onSelect = { vm.setSpeech(speech.copy(androidVoice = it)) },
+            )
+        }
+        if (speech.output != SpeechBackend.OFF) {
+            SwSelect(
+                SPEECH_RATES, SPEECH_RATES.minBy { kotlin.math.abs(it - speech.speechRate) },
+                { vm.setSpeech(speech.copy(speechRate = it)) }, optionLabel = ::speechRateLabel,
+                label = "Speaking speed", enabled = !working,
+            )
+        }
         if (speech.input == SpeechBackend.ANDROID || speech.output == SpeechBackend.ANDROID) {
-            Text("Android uses your device's selected speech services.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
+            Text("Android uses your device's selected speech services, which may send text or audio to their provider.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -166,41 +188,84 @@ internal fun OnDeviceVoicePicker(
         } else null
     }
     var expanded by remember { mutableStateOf(false) }
+    SwSelect(parseKokoroVoice(voice).label, expanded, { expanded = it }, label = "Voice", enabled = enabled) {
+        VoiceMenuItems(voiceChoices(modelVoices)) { expanded = false; onSelect(it) }
+    }
+    if (ready) {
+        VoiceTestButton { onPlaying -> speak(voiceTestSample(voice), voice, onPlaying) }
+    } else {
+        ModelSetupButton(state, onSetUp, label = "Set up Read aloud", onCancel = onCancelSetup)
+    }
+}
+
+/** "1×", "1.25×". */
+internal fun speechRateLabel(rate: Float): String = "${"%.2f".format(java.util.Locale.ROOT, rate).trimEnd('0').trimEnd('.')}×"
+
+/**
+ * The Android voice drop-down (the engine's installed voices, the phone's language first) and a Test button.
+ * "System default" leaves the choice to Android's text-to-speech settings.
+ */
+@Composable
+private fun AndroidVoicePicker(
+    voice: String?,
+    enabled: Boolean,
+    loadVoices: suspend () -> List<TtsVoice>,
+    speak: suspend (text: String, onPlaying: () -> Unit) -> Unit,
+    onSelect: (String?) -> Unit,
+) {
+    var voices by remember { mutableStateOf<List<TtsVoice>?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        try {
+            voices = loadVoices()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = e.message ?: "Couldn't list Android's voices."
+        }
+    }
+    var expanded by remember { mutableStateOf(false) }
+    val current = voice?.let { name -> voices?.firstOrNull { it.id == name }?.label ?: name } ?: "System default"
+    SwSelect(current, expanded, { expanded = it }, label = "Voice", enabled = enabled && voices != null) {
+        SwMenuItem("System default", selected = voice == null, onClick = { expanded = false; onSelect(null) })
+        voices.orEmpty().forEach { option ->
+            SwMenuItem(option.label, selected = option.id == voice, onClick = { expanded = false; onSelect(option.id) })
+        }
+    }
+    loadError?.let { Text(it, color = Sw.Warning, style = MaterialTheme.typography.bodySmall) }
+    VoiceTestButton { onPlaying -> speak("Hello. This is how I sound.", onPlaying) }
+}
+
+/** Speaks a short sample; the button shows Loading until audio starts, then Speaking, and can be cancelled. */
+@Composable
+private fun VoiceTestButton(speak: suspend (onPlaying: () -> Unit) -> Unit) {
     var test by remember { mutableStateOf(VoiceTest.Idle) }
     var testError by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
-
-    SwSelect(parseKokoroVoice(voice).label, expanded, { expanded = it }, label = "Voice", enabled = enabled) {
-        VoiceMenuItems(voiceChoices(modelVoices)) { expanded = false; onSelect(it) }
-    }
-    if (ready) {
-        ProgressButton(
-            label = "Test",
-            running = test != VoiceTest.Idle,
-            runningLabel = if (test == VoiceTest.Loading) "Loading…" else "Speaking…",
-            onCancel = { job?.cancel() },
-            onClick = {
-                testError = null
-                test = VoiceTest.Loading
-                job = scope.launch {
-                    try {
-                        speak(voiceTestSample(voice), voice) { test = VoiceTest.Speaking }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        testError = e.message ?: "Couldn't play the sample."
-                    } finally {
-                        test = VoiceTest.Idle
-                    }
+    ProgressButton(
+        label = "Test",
+        running = test != VoiceTest.Idle,
+        runningLabel = if (test == VoiceTest.Loading) "Loading…" else "Speaking…",
+        onCancel = { job?.cancel() },
+        onClick = {
+            testError = null
+            test = VoiceTest.Loading
+            job = scope.launch {
+                try {
+                    speak { test = VoiceTest.Speaking }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    testError = e.message ?: "Couldn't play the sample."
+                } finally {
+                    test = VoiceTest.Idle
                 }
-            },
-        )
-        testError?.let { Text(it, color = Sw.Danger, style = MaterialTheme.typography.bodySmall) }
-    } else {
-        ModelSetupButton(state, onSetUp, label = "Set up Read aloud", onCancel = onCancelSetup)
-    }
+            }
+        },
+    )
+    testError?.let { Text(it, color = Sw.Danger, style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable

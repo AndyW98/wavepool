@@ -23,6 +23,10 @@ object OnDeviceOnly {
     /** Returned to the chat if a request would still reach a cloud model (it shouldn't: the connection is chosen first). */
     const val CLOUD_REFUSED = "This chat's sandbox allows only the on-device model. Nothing was sent."
 
+    /** Shown when a chat in such a sandbox would read aloud through a voice that isn't on this device. */
+    const val SPEECH_OUT_REFUSED =
+        "This chat's sandbox keeps everything on this device. Set read aloud to \"On this device\" in Settings → AI."
+
     /** Whether a connection may serve a chat whose sandbox has [onDeviceOnly] set. */
     fun allows(onDeviceOnly: Boolean, connection: AiConnectionEntity): Boolean =
         !onDeviceOnly || connection.providerType == AiProviderType.ON_DEVICE
@@ -52,6 +56,6 @@ object OnDeviceOnly {
     fun speechRefusal(onDeviceOnly: Boolean, backend: SpeechBackend, listening: Boolean): String? = when {
         !onDeviceOnly || backend == SpeechBackend.OFF || backend == SpeechBackend.ON_DEVICE -> null
         listening -> "This chat's sandbox keeps everything on this device. Set speech input to \"On this device\" in Settings → AI."
-        else -> "This chat's sandbox keeps everything on this device. Set read aloud to \"On this device\" in Settings → AI."
+        else -> SPEECH_OUT_REFUSED
     }
 }

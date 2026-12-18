@@ -155,6 +155,13 @@ OpenAI-compatible audio uses the selected connection. Set the transcription mode
 `/audio/transcriptions`, and the speech model and voice for `/audio/speech`. Audio connections
 can follow the current chat or use a different server.
 
+The **Text to speech** choice is separate from the chat model: any chat connection can be read aloud by any
+voice. Wave Pool never switches to another text-to-speech choice on its own; if the chosen one can't speak,
+you see why. **Speaking speed** (0.75× to 2×) applies to every choice. With **Android speech services**, the
+**Voice** drop-down lists the voices installed on the phone (your language first; "online" voices need the
+network), or **System default** to follow Android's own text-to-speech settings. **Test** plays a short
+sample. In a chat whose sandbox keeps everything on this device, only **On this device** can read aloud.
+
 ### Speech to text on this device
 
 Choose **On this device** for **Speech to text** to transcribe what you say on the phone itself, with

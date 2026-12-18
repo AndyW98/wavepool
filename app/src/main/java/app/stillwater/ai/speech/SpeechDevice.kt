@@ -14,8 +14,6 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.annotation.RequiresPermission
 import androidx.core.content.ContextCompat
 import app.stillwater.ai.provider.AiProviderException
@@ -128,42 +126,6 @@ internal suspend fun recognizeAndroidSpeech(
 
 internal fun Context.hasMicrophonePermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
-/** One Android text-to-speech engine for a whole read; [block]'s `say` speaks one part and waits until it is heard. */
-internal suspend fun <T> withAndroidSpeech(
-    context: Context,
-    onLevel: (Float) -> Unit = {},
-    block: suspend (say: suspend (String) -> Unit) -> T,
-): T = withContext(Dispatchers.Main.immediate) {
-    val initialized = CompletableDeferred<Int>()
-    val engine = TextToSpeech(context) { initialized.complete(it) }
-    try {
-        if (initialized.await() != TextToSpeech.SUCCESS) throw AiProviderException("Android text-to-speech is unavailable.")
-        var index = 0
-        block { part ->
-            val done = CompletableDeferred<Unit>()
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
-                // The synthesised audio as it is produced: close to, but a little ahead of, what is heard.
-                override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
-                    if (audio != null) onLevel(audioLevelOfPcm16(audio))
-                }
-                override fun onDone(utteranceId: String?) { onLevel(0f); done.complete(Unit) }
-                override fun onError(utteranceId: String?) {
-                    done.completeExceptionally(AiProviderException("Android text-to-speech couldn't play the reply."))
-                }
-            })
-            if (engine.speak(part, TextToSpeech.QUEUE_FLUSH, null, (index++).toString()) == TextToSpeech.ERROR) {
-                throw AiProviderException("Android text-to-speech couldn't play the reply.")
-            }
-            done.await()
-        }
-    } finally {
-        onLevel(0f)
-        engine.stop()
-        engine.shutdown()
-    }
-}
 
 /** Plays a server's audio reply; with [onLevel] (needs microphone permission) it reports the playback level. */
 internal suspend fun playSpeech(audio: ByteArray, onLevel: ((Float) -> Unit)? = null) = withContext(Dispatchers.Main.immediate) {

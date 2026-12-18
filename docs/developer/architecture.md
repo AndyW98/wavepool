@@ -965,12 +965,32 @@ speakable chunks: complete lines and sentence ends only (not `3.5`, `e.g.`, `Dr.
 partial line only up to a point where its Markdown is complete, fenced code skipped, link targets, URLs,
 emphasis, headings, table pipes and HTML dropped, a line end becoming a pause. The first chunk may end at
 a clause so speech starts quickly; later chunks group the sentences already in, up to 220 characters.
-`speakPipelined` maps chunks through the backend's `synthesize` and a rendezvous buffer to `play`, so
-chunk N plays while N+1 is synthesised and nothing further is prepared. Backends: Kokoro
-(`OnDeviceReadAloud.speakStream`, one engine for the whole reply), Android TTS (`withAndroidSpeech`, one
-engine, synthesis is the identity) and the server's `/audio/speech` (one request per chunk). Cancelling
-the caller cancels both sides: Kokoro's graph stops, the `AudioTrack`/`MediaPlayer`/TTS engine are
-released.
+`speakPipelined` maps chunks through the provider's synthesis and a rendezvous buffer to `play`, so
+chunk N plays while N+1 is synthesised and nothing further is prepared. Cancelling the caller cancels both
+sides: Kokoro's graph stops, the `AudioTrack`/`MediaPlayer`/TTS engine are released.
+
+### Text-to-speech providers (#73)
+
+Speech output is pluggable and independent of the chat model. `TtsProvider` (`TtsProvider.kt`) is one engine:
+its `backend` (the `SpeechSettings.output` choice it serves), `onDevice` (true only if text and audio never
+leave the phone), `voices()`, `selectedVoice`/`withVoice` (each provider keeps its own voice field in
+`SpeechSettings`) and `speak(chunks, settings, connection, onPlaying)`, which owns synthesis and playback.
+`AiSpeech.tts` (`TtsProviders`) holds one provider per backend:
+
+| Backend | Provider | Voice setting | Synthesis / playback |
+| --- | --- | --- | --- |
+| `ANDROID` | `AndroidTtsProvider` (`AndroidTts.kt`) | `androidVoice` (engine voice name, null = default) | one `TextToSpeech` for the read, `setVoice` + `setSpeechRate` |
+| `SERVER` | `ServerTtsProvider` | `voice` (typed; `listsVoices` is false) | `/audio/speech` per chunk (`speed` sent only when not 1), `MediaPlayer` |
+| `ON_DEVICE` | `KokoroTtsProvider` | `onDeviceVoice` | `OnDeviceReadAloud.speakStream`, `AudioTrack` |
+
+`SpeechSettings.speechRate` (stored as `speech_rate`, kept in 0.5–2 by `clampSpeechRate`) applies to every
+provider. `AiSpeech.speakStream` refuses Off-device speech for an on-device-only sandbox twice: the
+backend rule in `OnDeviceOnly.speechRefusal`, then the provider's `onDevice` flag, so a provider added later
+fails closed. Providers never fall back to another one, so nothing paid or cloud-based is used unless chosen.
+A new provider (for example a cloud voice service, #103) adds a `SpeechBackend` entry with `listens = false`,
+implements `TtsProvider` and is passed to `AiSpeech` (`extraTts`). Settings → AI → Speech lists Android's
+installed voices (`androidVoiceChoices`: phone language first, offline before online, uninstalled hidden).
+Tests use fake engines and `TtsProviderTest`; real voices, rates and audio need a device.
 
 ### Voice mode
 
