@@ -56,7 +56,7 @@ internal fun SandboxesSection(
     val c = appContainer()
     val sandboxes by c.sandboxes.observe().collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
-    var open by rememberSaveable { mutableStateOf(sandboxId ?: Sandboxes.DEFAULT_ID) }
+    var open by rememberSaveable { mutableStateOf<String?>(sandboxId ?: Sandboxes.DEFAULT_ID) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
