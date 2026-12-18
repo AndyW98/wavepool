@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -236,8 +237,10 @@ internal fun ChatSpeechControls(
         val heard by talk.heard.collectAsStateWithLifecycle()
         val queued by talk.queued.collectAsStateWithLifecycle()
         val speechStopped by talk.speechStopped.collectAsStateWithLifecycle()
+        val task by session.task.collectAsStateWithLifecycle()
         VoiceModeBar(
             phase = phase,
+            taskStartedAt = task?.startedAt,
             heard = heard,
             queued = queued,
             speechStopped = speechStopped,
@@ -318,7 +321,24 @@ internal fun VoiceModeBar(
     queued: List<String> = emptyList(),
     /** Speech was stopped for the reply under way; the assistant is still working. */
     speechStopped: Boolean = false,
+    taskStartedAt: Long? = null,
 ) {
+    val canStop = phase == VoicePhase.THINKING || phase == VoicePhase.SPEAKING || phase == VoicePhase.WAITING_FOR_APPROVAL
+    var confirmingStop by remember(taskStartedAt, canStop) { mutableStateOf(false) }
+    if (confirmingStop) {
+        AlertDialog(
+            onDismissRequest = { confirmingStop = false },
+            title = { Text("Stop this task?") },
+            text = { Text("Actions that have already run will stay in place.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingStop = false
+                    onStopTask()
+                }) { Text("Stop") }
+            },
+            dismissButton = { TextButton(onClick = { confirmingStop = false }) { Text("Keep running") } },
+        )
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (phase) {
@@ -348,8 +368,8 @@ internal fun VoiceModeBar(
             if (phase == VoicePhase.SPEAKING) {
                 FilledTonalButton(onClick = onStopSpeaking) { Text("Stop speaking") }
             }
-            if (phase == VoicePhase.THINKING || phase == VoicePhase.SPEAKING) {
-                TextButton(onClick = onStopTask) { Text("Stop task") }
+            if (canStop) {
+                TextButton(onClick = { confirmingStop = true }) { Text("Stop task") }
             }
             TextButton(onClick = onEnd) { Text("End voice mode") }
         }
