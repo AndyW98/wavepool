@@ -1,6 +1,11 @@
 package app.stillwater.ui.settings
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -24,7 +29,9 @@ import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.models.sizeLine
+import app.stillwater.ai.speech.ElevenLabsUsage
 import app.stillwater.ai.speech.KokoroVoice
+import app.stillwater.ai.speech.elevenLabsSpeed
 import app.stillwater.ai.speech.SPEECH_RATES
 import app.stillwater.ai.speech.SpeechBackend
 import app.stillwater.ai.speech.TtsVoice
@@ -102,6 +109,9 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
                 onSelect = { vm.setSpeech(speech.copy(androidVoice = it)) },
             )
         }
+        if (speech.output == SpeechBackend.ELEVENLABS) {
+            ElevenLabsSettings(vm, working)
+        }
         if (speech.output != SpeechBackend.OFF) {
             SwSelect(
                 SPEECH_RATES, SPEECH_RATES.minBy { kotlin.math.abs(it - speech.speechRate) },
@@ -113,6 +123,103 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
             Text("Android uses your device's selected speech services, which may send text or audio to their provider.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/**
+ * ElevenLabs cloud voices (#103): the owner's own API key (encrypted on this phone), a voice from their account,
+ * the model, this period's character use and a Test button. Replies are only sent there while it's chosen here.
+ */
+@Composable
+private fun ElevenLabsSettings(vm: AiSettingsViewModel, working: Boolean) {
+    val c = appContainer()
+    val speech by vm.speech.collectAsStateWithLifecycle()
+    val saved by c.elevenLabsKey.saved.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var keyInput by remember { mutableStateOf("") }
+    var keyError by remember { mutableStateOf<String?>(null) }
+    Text(
+        "Replies are sent to ElevenLabs to be spoken and use your ElevenLabs credits. Read aloud never switches " +
+            "to ElevenLabs on its own, and chats in an on-device-only sandbox can't use it.",
+        color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall,
+    )
+    if (!saved) {
+        OutlinedTextField(
+            keyInput, { keyInput = it; keyError = null }, Modifier.fillMaxWidth(), enabled = !working, singleLine = true,
+            label = { Text("ElevenLabs API key") }, visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        )
+        TextButton(
+            onClick = {
+                val typed = keyInput
+                scope.launch {
+                    keyError = try {
+                        withContext(Dispatchers.IO) { c.elevenLabsKey.save(typed) }
+                        keyInput = ""
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e.message ?: "Couldn't save the key."
+                    }
+                }
+            },
+            enabled = !working && keyInput.isNotBlank(),
+        ) { Text("Save key") }
+        Text("Create a key in your ElevenLabs account settings.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
+        keyError?.let { Text(it, color = Sw.Danger, style = MaterialTheme.typography.bodySmall) }
+        return
+    }
+    Text("ElevenLabs API key saved on this phone.", style = MaterialTheme.typography.bodySmall)
+    TextButton(onClick = { c.elevenLabsKey.clear() }, enabled = !working) { Text("Remove key") }
+
+    var voices by remember { mutableStateOf<List<TtsVoice>?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var usage by remember { mutableStateOf<ElevenLabsUsage?>(null) }
+    LaunchedEffect(saved) {
+        try {
+            voices = c.aiSpeech.voices(SpeechBackend.ELEVENLABS, speech, null)
+            loadError = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = e.message ?: "Couldn't list your ElevenLabs voices."
+        }
+        usage = try {
+            c.elevenLabs.usage()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // a key without permission to read the account still speaks
+        }
+    }
+    var expanded by remember { mutableStateOf(false) }
+    val current = speech.elevenLabsVoice?.let { id -> voices?.firstOrNull { it.id == id }?.label ?: id } ?: "Choose a voice"
+    SwSelect(current, expanded, { expanded = it }, label = "Voice", enabled = !working && !voices.isNullOrEmpty()) {
+        voices.orEmpty().forEach { option ->
+            SwMenuItem(option.label, selected = option.id == speech.elevenLabsVoice, onClick = {
+                expanded = false
+                vm.setSpeech(speech.copy(elevenLabsVoice = option.id))
+            })
+        }
+    }
+    loadError?.let { Text(it, color = Sw.Warning, style = MaterialTheme.typography.bodySmall) }
+    OutlinedTextField(
+        speech.elevenLabsModel, { vm.setSpeech(speech.copy(elevenLabsModel = it)) }, Modifier.fillMaxWidth(),
+        enabled = !working, singleLine = true, label = { Text("Model") },
+    )
+    usage?.let { Text(elevenLabsUsageLine(it), color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall) }
+    if (elevenLabsSpeed(speech.speechRate) != clampSpeechRate(speech.speechRate)) {
+        Text("ElevenLabs speaks between 0.7× and 1.2×, so it uses the nearest of those.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
+    }
+    if (speech.elevenLabsVoice != null) {
+        VoiceTestButton { onPlaying -> c.aiSpeech.speak("Hello. This is how I sound.", speech, null, onPlaying = onPlaying) }
+    }
+}
+
+/** "1,234 of 10,000 characters used this billing period." */
+internal fun elevenLabsUsageLine(usage: ElevenLabsUsage): String {
+    val format = java.text.NumberFormat.getIntegerInstance(java.util.Locale.getDefault())
+    return "${format.format(usage.used)} of ${format.format(usage.limit)} ElevenLabs characters used this billing period."
 }
 
 @Composable

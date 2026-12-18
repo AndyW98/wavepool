@@ -86,6 +86,8 @@ internal class AiSettingsViewModel(
     private val wiper: AiDataWiper,
     private val registry: AiActionRegistry,
     private val openRouter: OpenRouterSignIn? = null,
+    /** Forgets keys kept outside connections (the ElevenLabs key) when the key set is reset. */
+    private val onKeysReset: () -> Unit = {},
 ) : ViewModel() {
     val enabled = settings.enabled
     val customInstructions = settings.customInstructions
@@ -121,6 +123,7 @@ internal class AiSettingsViewModel(
                 withContext(NonCancellable) {
                     useAiKey { keys.destroy() }
                     dao.clearSavedKeys()
+                    onKeysReset()
                 }
             }
         }

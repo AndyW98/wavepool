@@ -43,6 +43,7 @@ class AiSettingsViewModelTest {
     private lateinit var dao: AiDao
     private lateinit var settings: AiSettings
     private lateinit var vm: AiSettingsViewModel
+    private var otherKeysReset = 0
     private val keys = TestKeys()
     private var providerCalls = 0
     private var reply: AiEvent = AiEvent.Text("Hi")
@@ -68,7 +69,7 @@ class AiSettingsViewModelTest {
             override val readOnly = true
             override fun hostFor(argumentsJson: String, currentHost: String?) = currentHost
             override suspend fun run(argumentsJson: String) = ""
-        })))
+        })), onKeysReset = { otherKeysReset++ })
     }
 
     @After fun tearDown() {
@@ -181,6 +182,7 @@ class AiSettingsViewModelTest {
         assertEquals("Saved keys can no longer be read on this device. Re-enter your API keys.", failure.message)
         assertTrue(vm.resetKeys() is AiSettingsResult.Success)
         assertEquals(1, keys.destroyed)
+        assertEquals("the ElevenLabs key is forgotten too", 1, otherKeysReset)
         assertNull(dao.getConnection(saved.id)?.encryptedKey)
         assertEquals(saved.id, dao.getChat("chat")?.connectionId)
     }

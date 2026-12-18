@@ -8,6 +8,9 @@ enum class SpeechBackend(val label: String, val listens: Boolean = true, val spe
 
     /** Whisper for recognition and Kokoro for speech output. */
     ON_DEVICE("On this device"),
+
+    /** ElevenLabs cloud voices (#103): reads replies aloud only, with the owner's own ElevenLabs key. */
+    ELEVENLABS("ElevenLabs (cloud)", listens = false),
 }
 
 data class SpeechSettings(
@@ -23,6 +26,10 @@ data class SpeechSettings(
     val androidVoice: String? = null,
     /** Speaking speed for every text-to-speech provider: 1 = normal, see [SPEECH_RATES]. */
     val speechRate: Float = 1f,
+    /** The ElevenLabs voice id; null until one is chosen in Settings. */
+    val elevenLabsVoice: String? = null,
+    /** The ElevenLabs model id, see [DEFAULT_ELEVENLABS_MODEL]. */
+    val elevenLabsModel: String = DEFAULT_ELEVENLABS_MODEL,
 )
 
 /** The speaking speeds Settings offers. */
