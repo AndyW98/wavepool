@@ -32,25 +32,25 @@ import java.nio.ByteOrder
 class AndroidSpeechBackend(
     private val context: Context,
     private val onDevice: Boolean,
-    private val sdk: Int = Build.VERSION.SDK_INT,
 ) : SpeechRecognitionBackend {
     override val id = if (onDevice) AsrBackendId.ANDROID_ON_DEVICE else AsrBackendId.ANDROID
     override val capabilities = AsrCapabilities(partialResults = true, offline = onDevice)
 
     override suspend fun unavailableReason(): String? = withContext(Dispatchers.Main.immediate) {
         androidUnavailableReason(
-            sdk = sdk,
+            sdk = Build.VERSION.SDK_INT,
             onDevice = onDevice,
-            available = { if (onDevice) onDeviceAvailable() else SpeechRecognizer.isRecognitionAvailable(context) },
+            available = {
+                if (!onDevice) SpeechRecognizer.isRecognitionAvailable(context)
+                else Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            },
         )
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
-    private fun onDeviceAvailable() = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-
     override fun recognize(audio: Flow<FloatArray>, language: String?): Flow<AsrEvent> {
-        if (sdk < Build.VERSION_CODES.TIRAMISU) {
-            return kotlinx.coroutines.flow.flow { throw AsrException(androidUnavailableReason(sdk, onDevice) { true }!!) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val reason = androidUnavailableReason(Build.VERSION.SDK_INT, onDevice) { true }
+            return kotlinx.coroutines.flow.flow { throw AsrException(checkNotNull(reason)) }
         }
         return recognizeFed(audio, language)
     }

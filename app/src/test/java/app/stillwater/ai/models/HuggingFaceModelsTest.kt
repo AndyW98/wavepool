@@ -54,7 +54,8 @@ class HuggingFaceModelsTest {
     }
 
     @Test fun `every use case's format finds files in its own fixture and none of the other kind`() {
-        UseCase.entries.forEach { u ->
+        // A sherpa-onnx model is several files and only comes from its release (SherpaArchiveTest).
+        UseCase.entries.filter { ModelRegistry.defaultFor(it).format != ModelFormat.SHERPA_ONNX }.forEach { u ->
             val format = ModelRegistry.defaultFor(u).format
             val fixture = if (format == ModelFormat.GGUF) "gguf-repo.json" else "whisper-repo.json"
             assertTrue(u.id, HuggingFaceModels.parseRepo(fixture(fixture), format).files.isNotEmpty())

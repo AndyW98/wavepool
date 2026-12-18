@@ -704,13 +704,15 @@ The model manager every on-device AI feature shares. All of it sits behind the A
 AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDir/models/`.
 
 - **Use cases as data.** `UseCase` lists what the owner can ask for (`ISOLATE_PART`, `SPEAK_TO_ASSISTANT`,
-  `TRANSCRIBE_RECORDINGS`, `READ_ALOUD`, `CHAT_ON_DEVICE`); `available` is false until the app has the
+  `TRANSCRIBE_RECORDINGS`, `READ_ALOUD`, `CHAT_ON_DEVICE`, `LIVE_SPEECH`); `available` is false until the app has the
   engine (Settings offers only available ones). `ModelRegistry.defaultFor(useCase)` is each default
   `ModelSpec`: downloads (URL, file name, nullable size and SHA-256, checked when known), a `ModelPreparation`
   (`NONE`: the download is the model; or an engine-specific step such as the BS-RoFormer checkpoint
   conversion, registered as a `ModelPreparer` in `AppContainer`), the installed file name, its `ModelFormat`
-  (GGUF or whisper.cpp ggml, checked by header for "Use a file from this device"), and its licence and
-  source for the licences screen. Defaults come only from public, ungated sources. Use cases with the same
+  (GGUF or whisper.cpp ggml, checked by header for "Use a file from this device"; `SHERPA_ONNX` models are
+  several files and are never offered under "Customise models"), and its licence and source for the
+  licences screen. A model of several files has an installed file inside its own folder
+  (`sherpa-zipformer-en-20m/tokens.txt`); `ModelStore.delete` removes the whole folder. Defaults come only from public, ungated sources. Use cases with the same
   default model share its installed file.
 - **Store and set-up.** `ModelStore` keeps each use case's state (`ModelState`: Missing, Downloading,
   Preparing, Ready or Failed), its tick in Settings, an optional custom file, and Wi-Fi-only (on by
@@ -769,6 +771,40 @@ Kokoro and the local LLM use the same isolation.
   a Markdown note linked `transcript_of` the recording (`VersionDao.observeRecordings` lists it under the
   recording with the parts). `ui/transcription/TranscribeSheet` is the player entry (**Transcribe…**, AI on
   only) and the progress line under the player.
+
+## Speech recognition backends (`ai/speech/asr`, #72)
+
+One interface over every speech recognition engine, so the benchmark (and later voice mode) picks one by id
+instead of branching on engines.
+
+- **Interface.** `SpeechRecognitionBackend.recognize(audio: Flow<FloatArray>, language)` takes 16 kHz mono
+  chunks and returns a `Flow<AsrEvent>`: `Partial` (the best guess so far) and one or more `Final`s, then
+  completes; hearing nothing completes with no final, a failure is an `AsrException`. `AsrCapabilities` says
+  whether partials stream and whether the backend keeps audio on the phone (`offline`).
+  `unavailableReason()` says why it can't run now. `AppContainer.asrBackends` lists them.
+- **Android** (`AndroidSpeechBackend`, ids `android` and `android-on-device`). `SpeechRecognizer` (the default
+  service, or `createOnDeviceSpeechRecognizer` on Android 12+ with `EXTRA_PREFER_OFFLINE`), fed through
+  `EXTRA_AUDIO_SOURCE` as 16-bit PCM over a pipe (Android 13+), so it hears the same clip as the other
+  backends. The default service is never assumed to be offline or to keep listening after a pause; errors keep
+  their reason (`androidErrorName`: network, language not downloaded, busy, …).
+- **Whisper** (`WhisperBackend`, `whisper`). The existing `SpeechEngines`/`SpeechToText` with the
+  `SPEAK_TO_ASSISTANT` model: it collects the whole utterance and emits one final (no partials).
+- **sherpa-onnx streaming** (`SherpaStreamingBackend`, `sherpa`). Decodes each chunk as it arrives through the
+  `StreamingDecoder` port (`SherpaOnnxDecoder` in the app, fakes in tests): partials while audio arrives, a
+  final at each endpoint (pause), 0.3 s of silence and a final flush at the end. The engine is the sherpa-onnx
+  2.0.4 release AAR (with its own ONNX Runtime), fetched from the GitHub release through an ivy repository in
+  `settings.gradle.kts` with its SHA-256 pinned in `app/build.gradle.kts` (`verifySherpaOnnx` runs before
+  every build). Only `libsherpa-onnx-jni.so` and `libonnxruntime.so` are packaged.
+- **Live speech model.** `UseCase.LIVE_SPEECH` downloads the sherpa-onnx `asr-models` release
+  `sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2` (128 MB, size and SHA-256 pinned).
+  `ModelPreparation.SHERPA_ARCHIVE` (`SherpaArchive`, commons-compress) keeps only the int8 encoder, decoder,
+  joiner, `tokens.txt` and the test clips (about 44 MB), renamed to `encoder.int8.onnx` …, in a staging folder
+  that is renamed into place when complete. English only; trained on LibriSpeech.
+- **Benchmark.** `AsrBenchmark` feeds a clip in 100 ms chunks at real-time pace and records, per run: time to
+  the first result, time from the end of the audio to the last final, partial count, word error rate against
+  the clip's reference (`wordErrorRate`), this process's CPU time, the backend's offline claim and whether the
+  phone had a network. `report` writes a Markdown table and a mean per backend. See
+  [Testing](testing.md#speech-recognition-benchmark-72) for running it on a phone.
 
 ## File versions
 

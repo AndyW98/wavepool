@@ -165,6 +165,13 @@ choice. Until it is ready, the microphone in the chat says to set it up in Setti
 detected automatically. After you stop speaking, the chat shows **Transcribing…** for a moment (longer for a
 long question, and on older phones).
 
+### Live speech recognition (preview)
+
+**Live speech recognition (English, preview)** in **Settings → AI → What do you want to use it for?** sets up a
+small streaming model ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), about 130 MB to download and 45 MB
+on the phone). It recognises words while you are still speaking, on the phone itself. For now it is used only
+to compare speech recognition engines on your phone; voice mode will use it in a later version.
+
 ### Read aloud on this device
 
 Choose **On this device** for **Text to speech** and set up **Read aloud** in **Settings → AI**. Kokoro
