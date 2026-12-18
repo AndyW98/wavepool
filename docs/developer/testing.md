@@ -117,6 +117,11 @@ These need real devices on a real network:
   a spoken question and a long recording take, memory use, cancelling mid-transcription, the transcription
   notification, a job pausing while recording and resuming, and "On this device" speech to text in a
   chat and voice mode.
+- sherpa-onnx on a phone (`libsherpa-onnx-jni.so`, `libonnxruntime.so`): that both libraries load on each
+  ABI, the live speech model downloads, passes its size and SHA-256 checks and extracts, and partial results
+  appear while speaking. Android recognition fed through `EXTRA_AUDIO_SOURCE` (Android 13+): whether the
+  phone's recognition service accepts fed audio, gives partials, and works in airplane mode. Then run the
+  speech recognition benchmark below.
 
 ## Tool-call benchmark (on-device models, #22)
 
@@ -147,6 +152,71 @@ valid on the first try, retried, calls read from text, calls dropped after the l
 time per task) and a row per task with the problems found. It is saved to
 `Android/data/app.wavepool/files/tool-benchmark-<time>.md`. No results have been recorded yet;
 add them to `architecture.md` (Local chat) after a device run, with the phone and the date.
+
+## On-device model benchmark (#95)
+
+What running speech recognition, read aloud, the on-device chat model and a background transcription at the
+same time costs (memory, CPU, battery, heat), and how much the voice-first scheduler helps speech keep up, can
+only be measured on a phone. `DeviceBenchmarkTest` covers the harness (timing, stepping aside, figures from
+samples, report) with fake workloads and a fake probe; `OnDeviceSchedulerTest` covers the priorities.
+
+`DeviceBenchmark` runs each scenario for a fixed time with every workload in a loop, samples the phone once a
+second through a `DeviceProbe` (`Debug.getPss`, `Process.getElapsedCpuTime`, `BatteryManager` current and
+level, `PowerManager.currentThermalStatus` on Android 10+) and times every unit of work. The scenarios are
+voice alone, voice + chat and voice + chat + background, the last two once without priorities (everything on
+the same threads, no leases) and once voice first (voice on the raised-priority threads, background stepping
+aside). The workloads: live speech recognition (sherpa-onnx, fed a clip in 100 ms chunks; Whisper when live
+speech isn't set up), Kokoro synthesising a sentence, a short on-device chat reply, and Whisper transcribing
+the clip as a background job.
+
+Debug builds have a `DeviceBenchmarkActivity`. Turn on AI and set up the models (**Live speech recognition** or
+**Speak to the assistant**, **Read aloud**, **Chat on this device**, **Transcribe recordings**), then:
+
+```sh
+adb shell am start -n app.wavepool/app.stillwater.debug.DeviceBenchmarkActivity \
+    --ei seconds 60                                   # optional, default 60 per scenario
+#   --ei cooldown 30                                  # optional, pause between scenarios (default 30 s)
+#   --es workloads asr,tts,chat,background            # optional, default all that are set up
+#   --es clip /sdcard/Download/a.wav                  # optional, default the live speech model's first test clip
+adb logcat -s DeviceBenchmark                         # progress and the report
+```
+
+Unplug the phone (or the battery current is the charger's) and keep the screen open: leaving it stops the
+run. Start cool: heat from an earlier run throttles the CPU. CPU is this app's process only, in percent of
+one core. The report has one row per scenario (CPU, peak memory, mean battery current, battery drop, worst
+thermal status) and one per workload (runs, median, p95 and longest time, background runs that stepped
+aside, failures). It is saved to `Android/data/app.wavepool/files/device-benchmark-<time>.md`. No results
+have been recorded yet; add them to `architecture.md` (On-device models) after a device run, with the phone
+and the date.
+
+## Speech recognition benchmark (#72)
+
+Latency, accuracy and CPU use of the speech recognition backends only mean something on a phone. The JVM
+tests cover the logic around them with fakes: `SherpaStreamingBackendTest`, `WhisperBackendTest`,
+`AndroidSpeechBackendTest`, `AsrBenchmarkTest` (latency measurement in virtual time, word error rate, report),
+`BenchmarkClipsTest` and `SherpaArchiveTest` (model extraction).
+
+Debug builds have a `SpeechBenchmarkActivity`. Turn on AI and set up the models of the backends to compare
+(**Speak to the assistant** for Whisper, **Live speech recognition** for sherpa-onnx), then:
+
+```sh
+adb shell am start -n app.wavepool/app.stillwater.debug.SpeechBenchmarkActivity \
+    --ei repeats 3                                   # optional, default 1
+#   --es backends android,android-on-device,whisper,sherpa   # optional, default all
+#   --es clips /sdcard/Download/a.wav,/sdcard/Download/b.wav # optional, default the live speech model's test clips
+#   --es language en  --ez realtime false  --es load chat   # optional
+adb logcat -s SpeechBenchmark                         # progress and the report
+```
+
+Clips must be 16 kHz mono 16-bit WAV; put what was said in `<clip>.txt` beside each (or a `trans.txt`) to get
+a word error rate. The default clips are LibriSpeech, which the sherpa-onnx model was trained on, so record
+your own phrases too before drawing conclusions about accuracy. `--es load chat` keeps the on-device chat
+model writing during every run, to see recognition under load. Run once with the network on and once in
+airplane mode: the **Network** column records which, and Android's default service may fail or fall back
+offline. CPU time counts only this app's process, so it misses the work Android's recognition service does
+in its own process. The Markdown report is saved to
+`Android/data/app.wavepool/files/speech-benchmark-<time>.md`. No results have been recorded yet; add them to
+`architecture.md` (Speech recognition backends) after a device run, with the phone and the date.
 
 Before a release, check by hand:
 
@@ -181,11 +251,19 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
 
 - **Streaming read-aloud** (`SpeechChunker`, `speakPipelined` are tested with fakes): on a phone, check the
   time to first sound while a reply streams, gaps between sentences, and that Stop, a new message and
-  interrupting in voice mode silence it at once, with Kokoro, Android speech and a server voice.
-- **Voice mode** (`VoiceConversation` is tested with fake listen, ask and speak): on a phone, check the
-  round trip from the end of a question to the first sound, push to talk (**Done talking**), **Interrupt**
-  while speaking, the pause while an approval is pending, AI off, airplane mode with on-device speech and
-  chat, and battery use over a few minutes of conversation.
+  **Stop speaking** in voice mode silence it at once, with Kokoro, Android speech and a server voice.
+- **Voice mode** (`VoiceConversation` and `VoiceEars` are tested with fake ears, ask and speak): on a phone,
+  check the round trip from the end of a question to the first sound, push to talk (**Done talking**),
+  **Stop speaking** while speaking (sound stops within a moment, the task and its tools keep running, the full
+  reply lands in the chat, the next reply speaks), **Stop task** (the work is cancelled), saying "stop" or "be
+  quiet" during a reply (silences, isn't sent), the pause while an approval is pending, AI off, airplane mode with on-device
+  speech and chat, and battery use over a few minutes of conversation. With live recognition set up, also
+  check: partial words appear while speaking; talking while a tool runs queues the words and the task
+  finishes; talking over the spoken reply on the loudspeaker is heard but the reply's own voice isn't sent
+  back as a message (echo cancellation varies by phone; try with and without headphones); barge-in: two
+  words over the reply silence it within about a second, while the reply's own voice on the loudspeaker
+  never cuts it off; with Android or
+  Whisper speech to text, the microphone is off while the reply plays and on again afterwards.
 - **Voice waveform** (`audioLevel` and `waveformBars` are pure; `VoiceWaveformTest` checks the states on
   Robolectric): on a phone, check that the bars follow the microphone and each backend's playback (Kokoro,
   Android, server; the server needs `Visualizer`, which some devices refuse), that they return to rest, and

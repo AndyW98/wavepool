@@ -9,19 +9,23 @@ import android.media.AudioRecord
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.NoiseSuppressor
 import android.media.audiofx.Visualizer
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.annotation.RequiresPermission
 import androidx.core.content.ContextCompat
 import app.stillwater.ai.provider.AiProviderException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -76,6 +80,50 @@ internal suspend fun recordSpeech(
     }
 }
 
+/**
+ * The microphone as a stream of 16 kHz mono chunks in [-1, 1] (100 ms each) until cancelled, for live recognition in
+ * voice mode. It records with `VOICE_COMMUNICATION`, which turns on the phone's echo cancellation so the assistant's
+ * own voice is mostly removed, and adds Android's echo canceller and noise suppressor where the phone has them.
+ */
+@RequiresPermission(Manifest.permission.RECORD_AUDIO)
+internal fun microphoneAudio(onLevel: (Float) -> Unit = {}): Flow<FloatArray> = flow {
+    val minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    if (minimum <= 0) throw AiProviderException("The microphone doesn't support recording speech.")
+    val recorder = AudioRecord(
+        MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, LIVE_CHUNK_SAMPLES * 2 * 4),
+    )
+    val effects = mutableListOf<AudioEffect>()
+    try {
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) throw AiProviderException("Couldn't start the microphone.")
+        if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(recorder.audioSessionId)?.let { effects += it }
+        if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(recorder.audioSessionId)?.let { effects += it }
+        effects.forEach { runCatching { it.enabled = true } }
+        recorder.startRecording()
+        val samples = ShortArray(LIVE_CHUNK_SAMPLES)
+        while (true) {
+            var used = 0
+            while (used < samples.size) {
+                val read = recorder.read(samples, used, samples.size - used, AudioRecord.READ_BLOCKING)
+                if (read <= 0) throw AiProviderException("Couldn't read from the microphone.")
+                used += read
+            }
+            onLevel(audioLevel(samples))
+            emit(FloatArray(samples.size) { samples[it] / 32_768f })
+        }
+    } finally {
+        onLevel(0f)
+        effects.forEach { it.release() }
+        try {
+            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+        } finally {
+            recorder.release()
+        }
+    }
+}.flowOn(Dispatchers.IO)
+
+private const val LIVE_CHUNK_SAMPLES = SAMPLE_RATE / 10
+
 internal fun encodeSpeechWav(samples: ShortArray, length: Int): ByteArray {
     val dataSize = length * 2
     return ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN)
@@ -128,42 +176,6 @@ internal suspend fun recognizeAndroidSpeech(
 
 internal fun Context.hasMicrophonePermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
-/** One Android text-to-speech engine for a whole read; [block]'s `say` speaks one part and waits until it is heard. */
-internal suspend fun <T> withAndroidSpeech(
-    context: Context,
-    onLevel: (Float) -> Unit = {},
-    block: suspend (say: suspend (String) -> Unit) -> T,
-): T = withContext(Dispatchers.Main.immediate) {
-    val initialized = CompletableDeferred<Int>()
-    val engine = TextToSpeech(context) { initialized.complete(it) }
-    try {
-        if (initialized.await() != TextToSpeech.SUCCESS) throw AiProviderException("Android text-to-speech is unavailable.")
-        var index = 0
-        block { part ->
-            val done = CompletableDeferred<Unit>()
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
-                // The synthesised audio as it is produced: close to, but a little ahead of, what is heard.
-                override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
-                    if (audio != null) onLevel(audioLevelOfPcm16(audio))
-                }
-                override fun onDone(utteranceId: String?) { onLevel(0f); done.complete(Unit) }
-                override fun onError(utteranceId: String?) {
-                    done.completeExceptionally(AiProviderException("Android text-to-speech couldn't play the reply."))
-                }
-            })
-            if (engine.speak(part, TextToSpeech.QUEUE_FLUSH, null, (index++).toString()) == TextToSpeech.ERROR) {
-                throw AiProviderException("Android text-to-speech couldn't play the reply.")
-            }
-            done.await()
-        }
-    } finally {
-        onLevel(0f)
-        engine.stop()
-        engine.shutdown()
-    }
-}
 
 /** Plays a server's audio reply; with [onLevel] (needs microphone permission) it reports the playback level. */
 internal suspend fun playSpeech(audio: ByteArray, onLevel: ((Float) -> Unit)? = null) = withContext(Dispatchers.Main.immediate) {

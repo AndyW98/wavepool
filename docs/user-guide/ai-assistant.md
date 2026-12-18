@@ -155,6 +155,28 @@ OpenAI-compatible audio uses the selected connection. Set the transcription mode
 `/audio/transcriptions`, and the speech model and voice for `/audio/speech`. Audio connections
 can follow the current chat or use a different server.
 
+The **Text to speech** choice is separate from the chat model: any chat connection can be read aloud by any
+voice. Wave Pool never switches to another text-to-speech choice on its own; if the chosen one can't speak,
+you see why. **Speaking speed** (0.75× to 2×) applies to every choice. With **Android speech services**, the
+**Voice** drop-down lists the voices installed on the phone (your language first; "online" voices need the
+network), or **System default** to follow Android's own text-to-speech settings. **Test** plays a short
+sample. In a chat whose sandbox keeps everything on this device, only **On this device** can read aloud.
+
+### ElevenLabs voices
+
+Choose **ElevenLabs (cloud)** for **Text to speech** to read replies with a voice from your own
+[ElevenLabs](https://elevenlabs.io) account. Paste your ElevenLabs API key and tap **Save key**: it is
+encrypted on this phone, and **Remove key**, **Reset keys** or **Delete all AI data** forget it. Then pick a
+**Voice** from your account (the list includes voices you saved or cloned there). **Model** starts as
+`eleven_flash_v2_5`, ElevenLabs' fast, lower-cost model; you can type another model id. When the key is
+allowed to read your account, Settings shows how many ElevenLabs characters you've used this billing period.
+ElevenLabs speaks between 0.7× and 1.2×, so a faster **Speaking speed** uses 1.2×.
+
+Every reply read aloud this way is sent to ElevenLabs and uses your ElevenLabs credits. Wave Pool only
+uses ElevenLabs while it's the chosen **Text to speech** option, never as a fallback, and only while AI is on.
+Chats in an on-device-only sandbox refuse it. If your key is rejected, your credits run out or ElevenLabs is
+rate limiting, reading aloud stops with a message saying so. ElevenLabs can't be used for speech to text.
+
 ### Speech to text on this device
 
 Choose **On this device** for **Speech to text** to transcribe what you say on the phone itself, with
@@ -164,6 +186,13 @@ phone. It needs the **Speak to the assistant** model (Whisper *base*, about 60 M
 choice. Until it is ready, the microphone in the chat says to set it up in Settings → AI. The language is
 detected automatically. After you stop speaking, the chat shows **Transcribing…** for a moment (longer for a
 long question, and on older phones).
+
+### Live speech recognition (preview)
+
+**Live speech recognition (English, preview)** in **Settings → AI → What do you want to use it for?** sets up a
+small streaming model ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), about 130 MB to download and 45 MB
+on the phone). It recognises words while you are still speaking, on the phone itself. When **Speech to text** is
+**On this device** and this model is set up, voice mode uses it for a continuous conversation (see below).
 
 ### Read aloud on this device
 
@@ -185,22 +214,57 @@ part of it), and each next sentence is prepared while the current one plays, so 
 whole answer. This works with every chat connection (on this device or a server) and every **Text to
 speech** choice. Tap **Read aloud** while a reply is still being written to follow it as it streams.
 Formatting, code blocks and web addresses are skipped; a link is read as its text. **Stop speech**,
-sending a new message, or interrupting in voice mode stops the speech at once.
+sending a new message, or **Stop speaking** in voice mode stops the speech at once.
 
 ### Voice mode
 
 With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** under the chat to
 talk with the assistant hands-free (allow microphone access when prompted). Wave Pool listens, sends what
-you said, reads the reply aloud as it streams in, and then listens again. It works with any connection; with
+you said, reads the reply aloud as it streams in, and keeps listening. It works with any connection; with
 **On this device** for both speech directions and an on-device chat connection it works without a network.
+
+You can keep talking while the assistant works. What you say while a reply is being written, while an action
+runs or while the reply is read aloud doesn't stop it: it shows under **Sends when the reply is done** and is
+sent as your next message as soon as the reply has finished.
+
+**Stop speaking** and **Stop task** are different:
+
+- **Stop speaking** (or just say "stop", "stop talking" or "be quiet") silences the reply at once. The
+  assistant keeps working: actions keep running, the full reply still appears in the chat, and the bar shows
+  **Speech stopped. The task keeps running**. The next reply is read aloud as usual. With live speech
+  recognition you can also simply talk over the reply: it goes quiet as soon as you say a couple of words,
+  and what you say is sent next. Saying "stop" never cancels anything and isn't sent as a message.
+- **Stop task** cancels the work itself (the writing and any action that's running), like **Stop** in the
+  chat. Anything you said meanwhile is sent next. Stopping work is a button only; no voice command does it.
 
 - **Listening…**: speak, then pause; Wave Pool notices the pause and sends. Tap **Done talking** to send
   straight away (push to talk).
-- **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written.
-- **Speaking…**: tap **Interrupt** to stop the reply (both the speech and the writing) and talk again.
+- **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written
+  (and actions run).
+- **Speaking…**: the reply is read aloud. Tap **Stop speaking** to silence it while the assistant carries on,
+  or **Stop task** to cancel the work.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
-  usual and the microphone stays off until you decide.
-- **End voice mode** stops everything. Closing the chat, leaving Wave Pool or turning AI off also ends it.
+  usual and the microphone stays off until you decide. Nothing you say can approve an action.
+- **End voice mode** stops everything. Leaving Wave Pool (the app goes to the background), locking it or
+  turning AI off also ends it.
+
+How continuous it is depends on the speech to text choice:
+
+- **On this device** with [Live speech recognition](#live-speech-recognition-preview) set up: a continuous
+  conversation. Your words appear in quotes as you say them, the microphone stays on while the assistant
+  speaks, and you can talk over it to make it stop speaking. The microphone uses the phone's echo cancellation, and words that sound
+  like the reply coming back through the speaker are ignored. Headphones work best. Live recognition is
+  English only for now.
+- Any other choice (or before the live model is set up): Wave Pool listens while the assistant thinks and runs
+  actions, but turns the microphone off while the reply is read aloud, so it never hears itself. Your words
+  appear once you have finished speaking.
+
+Speech comes first on the phone. While on-device speech recognition or read aloud is working (in voice mode,
+dictation or **Read aloud**), or the on-device chat model is writing, a background
+[transcription](transcribe-recordings.md) or [part isolation](isolate-your-part.md) pauses and carries on
+from where it was afterwards, so it can't slow down the conversation or compete for memory. On-device
+recognition and read aloud also get a larger share of the processor than the chat model when they run at
+the same time.
 
 A small waveform shows who is talking. While Wave Pool listens (in voice mode or when you **Dictate**), the
 bars move with your voice, in the accent colour, so you can see that the microphone hears you. While the
@@ -208,6 +272,14 @@ assistant speaks, they move with its voice. While your words are transcribed or 
 they breathe slowly. With animations turned off in Android's settings, the waiting bars stay still. Screen
 readers announce "Listening", "Speaking" or "Thinking". With a server voice, the speaking bars follow the
 sound only where Android allows it; otherwise they move gently.
+
+#### The call strip
+
+While voice mode is on, a thin strip says so: *Voice call · Listening · 1:23*, with what the call is doing
+and for how long. In the chat it sits above the conversation. The call keeps going when you open **Files**,
+the browser, a file or **Settings**; the strip then shows at the top of the screen with **Open chat** (back
+to the call's chat) and **End**. If you open another chat during a call, the strip there offers the same two
+buttons, and **Voice mode** waits until the call has ended (one call at a time).
 
 ## Chat on this device
 
@@ -274,6 +346,32 @@ licence. Tap **Download** next to one.
 
 Hugging Face may host a model with a licence that limits use: read it on the model's page. Wave Pool
 can't tell whether a model runs well on your phone; a large one may fail to load.
+
+## Follow what the assistant is doing
+
+While a reply is under way, a small card above the message box shows what the assistant is doing:
+**Thinking**, **Writing the reply**, **Running** an action (for example *Running search library*) or
+**Needs your approval**, with the number of steps so far and the time it has taken. Tap it to see each
+step: a tick when it finished, a warning sign when you denied it or the sandbox refused it, and a cross
+when it failed or was stopped, with the first line of what it returned. When the reply is done the card
+goes away and the steps stay under the answer as **N actions**.
+
+How much the card shows depends on where you are:
+
+- **Full-screen chat** (the chat home, or a chat opened full screen): the steps and their results are open
+  from the start.
+- **Companion chat** beside a file: one line; tap it for the steps.
+- **Voice mode**: one line without results, since you are listening rather than reading. Approval cards
+  always show in full.
+
+If a reply fails, the card stays and says why, with **Retry**; the cross dismisses it.
+
+![The call strip, the assistant strip and task cards](../assets/screens/phone-live-status.png){ .screen }
+
+When you leave the chat while the assistant works (for **Files**, the browser, a file or **Settings**), a
+strip at the top of the screen keeps you posted, for example *Assistant · Running search library · 2 steps ·
+0:12*. When it needs your approval the strip turns amber and offers **Review**, which opens the chat on the
+approval card. The assistant waits for you: nothing runs until you decide.
 
 ## Approvals
 
@@ -452,7 +550,7 @@ Turn on **On-device model only** for a sandbox whose chats should never leave th
 - If there is no on-device connection, the chat doesn't fall back to the cloud: it says so and can't
   send until you add one or move the chat to another sandbox.
 - Speaking to the assistant and reading replies aloud work only with **On this device** speech.
-  **OpenAI-compatible audio** and **Android speech services** (which may send audio to their
+  **OpenAI-compatible audio**, **ElevenLabs (cloud)** and **Android speech services** (which may send audio to their
   provider) are refused with a message saying so.
 - The top of the chat shows **On-device model only: nothing in this chat is sent to a cloud model**,
   and the sandbox's summary ends in **On-device model only**.

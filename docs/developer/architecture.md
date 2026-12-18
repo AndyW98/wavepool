@@ -308,6 +308,17 @@ chat view model holds a `ChatSession` per active conversation. Sessions persist 
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
 
+**Live task status (#93).** `ChatSession.task` is a `LiveTask` (`ai/agent/LiveTask.kt`): a pure value folded
+from the reply's `AgentEvent`s (`LiveTask.on`) plus the owner's decision on an approval card (`decided`, which
+records a denial as a step) and how the reply's job ended (`stopped`, `ended(error)`). Steps come from
+`ActionStarted`/`ActionResult`; a step's state comes from `actionOutcome` (the same text rules as the sandbox
+activity log). Calls the sandbox refuses before they start emit no `ActionStarted`, so they show only in the
+transcript's **N actions**. Sessions publish their task to `AppContainer.assistantStatus` (`AssistantStatus`,
+active tasks only), which the shell reads for its strip; its `openRequest` is how the strip's **Open chat**
+reaches `ChatViewModel`, which selects that chat. The UI (`ui/ai/LiveStatus.kt`) is `LiveTaskCard` with a
+`TaskDensity` per mode (`taskDensity`: voice call → `VOICE`, full-screen chat → `FULL`, companion → `COMPACT`)
+and pure text helpers (`taskSummary`, `callSummary`, `formatElapsed`) covered by `LiveStatusTest`.
+
 `AiAgent` offers actions from the registry that the chat's sandbox allows (see **Policy check** under
 Sandboxes) according to their approval tiers. An action defaults to
 Allow when read-only and Ask otherwise. The agent checks the tier before executing, returns
@@ -704,13 +715,15 @@ The model manager every on-device AI feature shares. All of it sits behind the A
 AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDir/models/`.
 
 - **Use cases as data.** `UseCase` lists what the owner can ask for (`ISOLATE_PART`, `SPEAK_TO_ASSISTANT`,
-  `TRANSCRIBE_RECORDINGS`, `READ_ALOUD`, `CHAT_ON_DEVICE`); `available` is false until the app has the
+  `TRANSCRIBE_RECORDINGS`, `READ_ALOUD`, `CHAT_ON_DEVICE`, `LIVE_SPEECH`); `available` is false until the app has the
   engine (Settings offers only available ones). `ModelRegistry.defaultFor(useCase)` is each default
   `ModelSpec`: downloads (URL, file name, nullable size and SHA-256, checked when known), a `ModelPreparation`
   (`NONE`: the download is the model; or an engine-specific step such as the BS-RoFormer checkpoint
   conversion, registered as a `ModelPreparer` in `AppContainer`), the installed file name, its `ModelFormat`
-  (GGUF or whisper.cpp ggml, checked by header for "Use a file from this device"), and its licence and
-  source for the licences screen. Defaults come only from public, ungated sources. Use cases with the same
+  (GGUF or whisper.cpp ggml, checked by header for "Use a file from this device"; `SHERPA_ONNX` models are
+  several files and are never offered under "Customise models"), and its licence and source for the
+  licences screen. A model of several files has an installed file inside its own folder
+  (`sherpa-zipformer-en-20m/tokens.txt`); `ModelStore.delete` removes the whole folder. Defaults come only from public, ungated sources. Use cases with the same
   default model share its installed file.
 - **Store and set-up.** `ModelStore` keeps each use case's state (`ModelState`: Missing, Downloading,
   Preparing, Ready or Failed), its tick in Settings, an optional custom file, and Wi-Fi-only (on by
@@ -718,8 +731,20 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   `ModelSetupWorker` runs `ModelSetup` (resumable `Range` downloads, free-space check, SHA-256, preparation)
   as unique work per use case. `setUpFirstMessage(useCase)` is the error a feature shows without its model.
 - **Jobs.** `OnDeviceJobs` holds the rules every model job follows: one at a time in the process
-  (`oneAtATime`), `gate()` (stop with AI off, wait while recording), `runUnlessRecording` and the
-  work-folder rule (only the app's own cancel deletes it; a system stop resumes).
+  (`oneAtATime`), `gate()` (stop with AI off, wait while recording or more urgent model work runs),
+  `runUnlessRecording` and the work-folder rule (only the app's own cancel deletes it; a system stop resumes).
+- **Priorities (#95).** `OnDeviceScheduler` (`AppContainer.onDeviceScheduler`) ranks model work by `JobPriority`:
+  `VOICE` (sherpa-onnx live recognition, whisper.cpp questions in the chat, Kokoro read-aloud sessions), then
+  `CHAT` (`LocalChatModel.use`), then `BACKGROUND` (transcription and part isolation workers). Interactive work
+  never waits: it holds a lease (`hold`) while it runs. Background workers watch
+  `AppContainer.backgroundJobsMustWait()` (recording, or any voice or chat lease) in `gate()` and
+  `runUnlessRecording`, so they retry with their work folder kept instead of loading a second large model next
+  to a conversation. Voice work runs on `voiceDispatcher`: a small pool whose threads call
+  `Process.setThreadPriority(-4)` (`THREAD_PRIORITY_DISPLAY`) on start, ahead of the chat model's ordinary
+  threads but behind rendering and audio playback; whisper.cpp, Kokoro and sherpa-onnx start their worker
+  threads from the calling thread, which passes the nice value on. The chat model isn't paused while voice
+  runs (in voice mode they work together); it just gets less CPU. Measure the effect with the on-device model
+  benchmark ([Testing](testing.md#on-device-model-benchmark-95)).
 - **UI.** `ui/settings/AiModelsSection` ("What do you want to use it for?", "Customise models ›") and
   Settings → About → **Open-source licences** (`ui/settings/LicencesSection`, engines plus every model in
   the registry).
@@ -769,6 +794,40 @@ Kokoro and the local LLM use the same isolation.
   a Markdown note linked `transcript_of` the recording (`VersionDao.observeRecordings` lists it under the
   recording with the parts). `ui/transcription/TranscribeSheet` is the player entry (**Transcribe…**, AI on
   only) and the progress line under the player.
+
+## Speech recognition backends (`ai/speech/asr`, #72)
+
+One interface over every speech recognition engine, so the benchmark and voice mode pick one by id
+instead of branching on engines.
+
+- **Interface.** `SpeechRecognitionBackend.recognize(audio: Flow<FloatArray>, language)` takes 16 kHz mono
+  chunks and returns a `Flow<AsrEvent>`: `Partial` (the best guess so far) and one or more `Final`s, then
+  completes; hearing nothing completes with no final, a failure is an `AsrException`. `AsrCapabilities` says
+  whether partials stream and whether the backend keeps audio on the phone (`offline`).
+  `unavailableReason()` says why it can't run now. `AppContainer.asrBackends` lists them.
+- **Android** (`AndroidSpeechBackend`, ids `android` and `android-on-device`). `SpeechRecognizer` (the default
+  service, or `createOnDeviceSpeechRecognizer` on Android 12+ with `EXTRA_PREFER_OFFLINE`), fed through
+  `EXTRA_AUDIO_SOURCE` as 16-bit PCM over a pipe (Android 13+), so it hears the same clip as the other
+  backends. The default service is never assumed to be offline or to keep listening after a pause; errors keep
+  their reason (`androidErrorName`: network, language not downloaded, busy, …).
+- **Whisper** (`WhisperBackend`, `whisper`). The existing `SpeechEngines`/`SpeechToText` with the
+  `SPEAK_TO_ASSISTANT` model: it collects the whole utterance and emits one final (no partials).
+- **sherpa-onnx streaming** (`SherpaStreamingBackend`, `sherpa`). Decodes each chunk as it arrives through the
+  `StreamingDecoder` port (`SherpaOnnxDecoder` in the app, fakes in tests): partials while audio arrives, a
+  final at each endpoint (pause), 0.3 s of silence and a final flush at the end. The engine is the sherpa-onnx
+  2.0.4 release AAR (with its own ONNX Runtime), fetched from the GitHub release through an ivy repository in
+  `settings.gradle.kts` with its SHA-256 pinned in `app/build.gradle.kts` (`verifySherpaOnnx` runs before
+  every build). Only `libsherpa-onnx-jni.so` and `libonnxruntime.so` are packaged.
+- **Live speech model.** `UseCase.LIVE_SPEECH` downloads the sherpa-onnx `asr-models` release
+  `sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2` (128 MB, size and SHA-256 pinned).
+  `ModelPreparation.SHERPA_ARCHIVE` (`SherpaArchive`, commons-compress) keeps only the int8 encoder, decoder,
+  joiner, `tokens.txt` and the test clips (about 44 MB), renamed to `encoder.int8.onnx` …, in a staging folder
+  that is renamed into place when complete. English only; trained on LibriSpeech.
+- **Benchmark.** `AsrBenchmark` feeds a clip in 100 ms chunks at real-time pace and records, per run: time to
+  the first result, time from the end of the audio to the last final, partial count, word error rate against
+  the clip's reference (`wordErrorRate`), this process's CPU time, the backend's offline claim and whether the
+  phone had a network. `report` writes a Markdown table and a mean per backend. See
+  [Testing](testing.md#speech-recognition-benchmark-72) for running it on a phone.
 
 ## File versions
 
@@ -965,25 +1024,94 @@ speakable chunks: complete lines and sentence ends only (not `3.5`, `e.g.`, `Dr.
 partial line only up to a point where its Markdown is complete, fenced code skipped, link targets, URLs,
 emphasis, headings, table pipes and HTML dropped, a line end becoming a pause. The first chunk may end at
 a clause so speech starts quickly; later chunks group the sentences already in, up to 220 characters.
-`speakPipelined` maps chunks through the backend's `synthesize` and a rendezvous buffer to `play`, so
-chunk N plays while N+1 is synthesised and nothing further is prepared. Backends: Kokoro
-(`OnDeviceReadAloud.speakStream`, one engine for the whole reply), Android TTS (`withAndroidSpeech`, one
-engine, synthesis is the identity) and the server's `/audio/speech` (one request per chunk). Cancelling
-the caller cancels both sides: Kokoro's graph stops, the `AudioTrack`/`MediaPlayer`/TTS engine are
-released.
+`speakPipelined` maps chunks through the provider's synthesis and a rendezvous buffer to `play`, so
+chunk N plays while N+1 is synthesised and nothing further is prepared. Cancelling the caller cancels both
+sides: Kokoro's graph stops, the `AudioTrack`/`MediaPlayer`/TTS engine are released.
+
+### Text-to-speech providers (#73)
+
+Speech output is pluggable and independent of the chat model. `TtsProvider` (`TtsProvider.kt`) is one engine:
+its `backend` (the `SpeechSettings.output` choice it serves), `onDevice` (true only if text and audio never
+leave the phone), `voices()`, `selectedVoice`/`withVoice` (each provider keeps its own voice field in
+`SpeechSettings`) and `speak(chunks, settings, connection, onPlaying)`, which owns synthesis and playback.
+`AiSpeech.tts` (`TtsProviders`) holds one provider per backend:
+
+| Backend | Provider | Voice setting | Synthesis / playback |
+| --- | --- | --- | --- |
+| `ANDROID` | `AndroidTtsProvider` (`AndroidTts.kt`) | `androidVoice` (engine voice name, null = default) | one `TextToSpeech` for the read, `setVoice` + `setSpeechRate` |
+| `SERVER` | `ServerTtsProvider` | `voice` (typed; `listsVoices` is false) | `/audio/speech` per chunk (`speed` sent only when not 1), `MediaPlayer` |
+| `ON_DEVICE` | `KokoroTtsProvider` | `onDeviceVoice` | `OnDeviceReadAloud.speakStream`, `AudioTrack` |
+| `ELEVENLABS` | `ElevenLabsTtsProvider` (`ElevenLabsTts.kt`) | `elevenLabsVoice` (voice id) + `elevenLabsModel` | `POST /v1/text-to-speech/{voice}` per chunk (MP3 44.1 kHz/128 kbps), `MediaPlayer` |
+
+`SpeechSettings.speechRate` (stored as `speech_rate`, kept in 0.5–2 by `clampSpeechRate`) applies to every
+provider. `AiSpeech.speakStream` refuses Off-device speech for an on-device-only sandbox twice: the
+backend rule in `OnDeviceOnly.speechRefusal`, then the provider's `onDevice` flag, so a provider added later
+fails closed. Providers never fall back to another one, so nothing paid or cloud-based is used unless chosen.
+A new provider adds a `SpeechBackend` entry with `listens = false`, implements `TtsProvider` and is passed to
+`AiSpeech` (`extraTts`), as ElevenLabs is. Settings → AI → Speech lists Android's
+installed voices (`androidVoiceChoices`: phone language first, offline before online, uninstalled hidden).
+Tests use fake engines and `TtsProviderTest`; real voices, rates and audio need a device.
+
+**ElevenLabs (#103).** `AppContainer.elevenLabs` is passed to `AiSpeech` as `extraTts`. Its key is not a chat
+connection: `ElevenLabsKey` keeps it as `AiKeyStore` ciphertext (associated data `speech:elevenlabs`) in the
+`ai_elevenlabs` preferences, and forgets it on **Remove key**, **Reset keys** (`AiSettingsViewModel.onKeysReset`)
+and **Delete all AI data** (`deleteLocalAiData`); a key the reset key set can't decrypt is dropped with a
+"enter it again" message. Every request checks the AI master switch first and sends the key only as `xi-api-key`.
+Voices come from `GET /v2/voices` (up to 5 pages of 100); **Settings** shows this period's character use from
+`GET /v1/user/subscription` when the key may read it. Speed is `voice_settings.speed`, clamped to ElevenLabs'
+0.7–1.2 (`elevenLabsSpeed`) and sent only when not 1. Error replies become short messages by status
+(`elevenLabsError`: `invalid_api_key`, `quota_exceeded`, 404, 422, 429); the reply body is never shown or logged.
+`onDevice` is false, so on-device-only sandboxes refuse it. Each sentence is a separate request rather than
+ElevenLabs' streaming endpoint, so playback is pipelined like the server provider. `ElevenLabsTtsTest` covers
+it against `MockWebServer`; real voices and playback need a device and a key.
 
 ### Voice mode
 
-`VoiceConversation` (`ai/speech`) owns the hands-free loop and exposes its `VoicePhase` as a `StateFlow`:
-listen (`AiSpeech.listen`, which ends on a pause or on `finishListening()` for push to talk: a flag in the
-`AudioRecord` loop, or `SpeechRecognizer.stopListening()`), send, speak the streamed reply through
-`speakStream`, and listen again. Its ports are plain lambdas, so tests drive it with fakes. `interrupt()`
-cancels the reply's coroutine (speech and synthesis) and calls `stopReply` (the chat's Stop). Before
-listening it waits while `approvalPending` is true, and while a reply waits for an approval the phase is
-`WAITING_FOR_APPROVAL`; approvals go through the normal `ChatSession` card. It ends with an
-`AiProviderException` when `aiEnabled` turns false (the request is also cancelled by `AiClient`). The chat
-panel's `ChatSpeechControls` builds it from the chat's connection and the speech settings and shows
-`VoiceModeBar`. Voice activity detection is still the simple level threshold in `recordSpeech`.
+**Voice calls outlive the chat screen (#93).** `AppContainer.voiceCalls` (`VoiceCalls`) holds the one call under
+way: `ChatSpeechControls` launches voice mode in `VoiceCalls.scope` (the app scope on the main thread) instead of
+its own composition scope and registers it with `begin`; its `finally` calls `finished`. A chat screen opened later
+picks the call up from `VoiceCalls.active` when the chat matches. The shell (`AssistantStrip`, `stripTarget`) shows
+the call and the most urgent live task (`mostUrgent`: waiting for approval first) while the chat isn't visible,
+and ends the call on `ON_STOP` and when the app locks; `AiSettings.onDisabled` ends it too. Background voice is not
+in scope here.
+
+`VoiceConversation` (`ai/speech`) owns the continuous conversation (#67). Listening and replying run as two
+coroutines side by side, so the user can keep talking while the agent thinks, runs tools or speaks:
+
+- **Ears** (`VoiceEars`, `VoiceEars.kt`) listen until cancelled and emit `VoiceInput`: `Partial` (live
+  transcript, shown as `heard`), `Transcribing`, and `Utterance`. `StreamingEars` feeds one open microphone
+  (`microphoneAudio`: `AudioRecord` with `VOICE_COMMUNICATION`, plus `AcousticEchoCanceler` and
+  `NoiseSuppressor` where available, 100 ms chunks) into a streaming `SpeechRecognitionBackend` (sherpa-onnx);
+  each endpoint ends an utterance without closing the microphone, and push to talk ends the recognizer's input
+  so it finishes the utterance, then a new recognition starts on the same channel. `UtteranceEars` loops over
+  `AiSpeech.listen` (Android services, audio server, Whisper). `chooseVoiceEars` picks streaming only when
+  speech to text is `ON_DEVICE` and `UseCase.LIVE_SPEECH` is set up.
+- **Duplex:** `StreamingEars.fullDuplex` is true, so the microphone stays on while the reply plays;
+  `UtteranceEars` is half duplex (no echo cancellation), so `VoiceConversation` cancels its `hear()` while the
+  reply is audible (from the first `onPlaying` to the end of `speak`). Either way `hear()` is cancelled while
+  `approvalPending` is true, so nothing said can race an approval card.
+- **Echo guard:** with full duplex ears, a partial or utterance that arrives while speaking (or within
+  `ECHO_TAIL_MS` after) and whose words are mostly words of the reply (`isLikelyEcho`, 75 %) is dropped.
+- **Turns:** utterances go into `queued`. The turn loop waits for a non-empty queue (and for no pending
+  approval), sends everything queued joined by spaces through `ask`, and speaks the streamed reply with
+  `speakStream`. Utterances that arrive meanwhile never cancel the turn (`ChatSession.send` refuses while busy
+  anyway); they are sent together as the next turn once the reply, its tools and its speech are done.
+- **Stop speaking vs stop work (#68):** the reply's `speak` runs in its own child job (`voice`) of the turn.
+  `stopSpeaking()` sets `speechStopped` and cancels only that job; the turn then collects the rest of the reply
+  text quietly (`ask`'s flow is re-collected; it ends when the chat's turn finishes), so the agent, its tools
+  and approvals carry on and the queue is sent when it is done. `speechStopped` resets at the next turn.
+  `stopTask()` cancels the turn's coroutine and calls `stopReply` (the chat's Stop); the queue is kept.
+- **Barge-in:** with full duplex ears, while the reply plays a non-echo partial that is a stop phrase or has
+  `BARGE_IN_WORDS` (2) words, or any non-echo utterance, calls `stopSpeaking()`. While a turn runs, an utterance
+  that `isStopSpeakingCommand` ("stop", "be quiet", "that's enough", with fillers like "okay"/"please") only
+  silences and is not queued. No voice phrase calls `stopTask()`.
+- It ends with an `AiProviderException` when `aiEnabled` turns false (the request is also cancelled by
+  `AiClient`), and with the ears' error if the microphone or recognizer fails.
+
+All ports are plain lambdas or interfaces, so `VoiceConversationTest` and `VoiceEarsTest` drive it with fakes.
+The chat panel's `ChatSpeechControls` builds it from the chat's connection and the speech settings and shows
+`VoiceModeBar` (phase, live transcript, what waits to be sent, **Stop speaking** while speaking, **Stop task**
+while a turn runs). Scheduling ASR, TTS and the LLM on the device is #95.
 
 ### Voice waveform
 

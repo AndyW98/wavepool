@@ -12,6 +12,7 @@ import app.stillwater.source.FileCard
 import app.stillwater.source.OpenTarget
 import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -122,7 +123,11 @@ sealed interface LinkPreview {
 
 /** Shell-level state: navigation, selected source/folder/search, and library actions. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class AppViewModel(private val c: AppContainer) : ViewModel() {
+class AppViewModel(
+    private val c: AppContainer,
+    /** Its viewModelScope. Tests pass one off Dispatchers.Main: see [mainViewModelScope]. */
+    scope: CoroutineScope = mainViewModelScope(),
+) : ViewModel(scope) {
 
     val aiEnabled = c.aiSettings.enabled
     internal val browserSession get() = c.browserSession

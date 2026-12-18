@@ -47,8 +47,12 @@ internal class ChatViewModel(
      * process death when this is the view model's own saved state.
      */
     private val drafts: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle(),
+    /** The app-wide view of live tasks (#93): sessions publish to it, and the shell's **Open chat** comes from it. */
+    private val status: app.stillwater.ai.agent.AssistantStatus? = null,
+    /** Its viewModelScope. Tests pass one off Dispatchers.Main: see [app.stillwater.ui.mainViewModelScope]. */
+    scope: kotlinx.coroutines.CoroutineScope = app.stillwater.ui.mainViewModelScope(),
     private val describeTarget: suspend (ChatTarget?) -> String,
-) : ViewModel() {
+) : ViewModel(scope) {
     val chats = dao.observeChats()
     fun searchChats(query: String) = if (query.isBlank()) chats else dao.searchChats(query.trim())
     val connections = dao.observeConnections()
@@ -62,10 +66,23 @@ internal class ChatViewModel(
     val preparing = _preparing.asStateFlow()
     private var preparation: Job? = null
 
+    init {
+        // The shell's strip (#93) opens the chat whose task it shows.
+        status?.let { shared ->
+            viewModelScope.launch {
+                shared.openRequest.collect { id ->
+                    if (id == null) return@collect
+                    if (client.request { dao.getChat(id) } != null) select(id)
+                    shared.opened(id)
+                }
+            }
+        }
+    }
+
     fun sessionFor(id: String): ChatSession = sessions.getOrPut(id) {
         ChatSession(
             id, dao, agent, sandboxFor, client, viewModelScope, sandboxes::folderForChat, activityLog,
-            sandboxes::browserSandboxForChat,
+            sandboxes::browserSandboxForChat, status,
         ).also { session ->
             viewModelScope.launch { session.restore() }
         }

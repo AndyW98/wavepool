@@ -18,6 +18,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import app.stillwater.ai.data.AiRole
+import app.stillwater.ai.models.JobPriority
+import app.stillwater.ai.models.OnDeviceScheduler
 import java.io.File
 import java.io.IOException
 
@@ -47,6 +49,8 @@ internal class LocalChatModel(
     private val scope: CoroutineScope,
     private val graceMs: Long = RELEASE_GRACE_MS,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Each use holds a [JobPriority.CHAT] lease, so background model jobs step aside meanwhile (#95). */
+    private val scheduler: OnDeviceScheduler = OnDeviceScheduler(),
 ) {
     private class Loaded(val key: String, val engine: LocalTextEngine)
 
@@ -60,6 +64,10 @@ internal class LocalChatModel(
     /** Runs [block] with [file] loaded (loading it, or swapping out another model, first). */
     suspend fun <T> use(file: File, block: suspend (LocalTextEngine) -> T): T {
         keep()
+        return scheduler.hold(JobPriority.CHAT) { useLocked(file, block) }
+    }
+
+    private suspend fun <T> useLocked(file: File, block: suspend (LocalTextEngine) -> T): T {
         return lock.withLock {
             val key = "${file.absolutePath}:${file.length()}:${file.lastModified()}"
             val engine = loaded?.takeIf { it.key == key }?.engine ?: run {

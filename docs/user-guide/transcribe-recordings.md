@@ -31,7 +31,8 @@ not in your library, and isn't shared with your other devices or included in bac
 While it works, a line under the player shows the percentage (with **Cancel**), and a notification keeps
 the job alive in the background. On-device jobs run one at a time: a transcription waits ("Waiting to
 transcribe…") while a part is being isolated or another recording is transcribed. If you start recording,
-the job pauses and picks up where it was once the recording ends; it also carries on from where it was if
+or on-device speech or the on-device chat model is in use (for example in
+[voice mode](ai-assistant.md#voice-mode)), the job pauses and picks up where it was afterwards; it also carries on from where it was if
 Android stops it. If it fails, the line under the player says why until you dismiss it.
 
 When it finishes, a note named **‹recording› — transcript** appears in the same folder as the recording,

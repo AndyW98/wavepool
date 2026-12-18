@@ -6,17 +6,14 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
+import app.stillwater.testing.testViewModelScope
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,19 +34,16 @@ class AppViewModelTest {
     private val viewModels = ViewModelStore()
 
     @Before fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         // FileProvider caches its roots statically, per authority; each Robolectric test has a new files dir.
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
             .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
-        vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c) } })[AppViewModel::class]
+        vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c, testViewModelScope()) } })[AppViewModel::class]
     }
 
-    // Clear the view model first: its Eagerly-started flows otherwise keep collecting after the test, and when
-    // Room's executor threads resume them on Dispatchers.Main while a later test calls setMain, setMain fails
-    // with "Dispatchers.Main is used concurrently with setting it".
+    // The view model runs on testViewModelScope(), never Dispatchers.Main, so no setMain/resetMain here (#113).
+    // Clear it so its Eagerly-started flows stop collecting after the test.
     @After fun tearDown() {
         viewModels.clear()
-        Dispatchers.resetMain()
     }
 
     private fun <T> await(block: suspend () -> T) = runBlocking { withTimeout(5_000) { block() } }
@@ -77,6 +71,15 @@ class AppViewModelTest {
         }
     }
 
+    @Test fun `clearing the view model cancels the scope it was given`() {
+        val scope = testViewModelScope()
+        val store = ViewModelStore()
+        ViewModelProvider.create(store, viewModelFactory { initializer { AppViewModel(c, scope) } })[AppViewModel::class]
+        assertTrue(scope.coroutineContext[kotlinx.coroutines.Job]!!.isActive)
+        store.clear()
+        assertFalse(scope.coroutineContext[kotlinx.coroutines.Job]!!.isActive)
+    }
+
     @Test fun `navigation is a stack and the root cannot be popped`() {
         assertEquals(Screen.Library, vm.screen.value)
         vm.open(Screen.Settings())
@@ -90,7 +93,7 @@ class AppViewModelTest {
 
     private fun vmWithAiOn(): AppViewModel {
         c.aiSettings.setEnabled(true)
-        return ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c) } })["ai-on", AppViewModel::class]
+        return ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c, testViewModelScope()) } })["ai-on", AppViewModel::class]
     }
 
     @Test fun `with AI on the app opens to the chat and back from it leaves the app`() {

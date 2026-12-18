@@ -89,6 +89,8 @@ class HuggingFaceModels(
             return when (format) {
                 ModelFormat.GGUF -> name.endsWith(".gguf", ignoreCase = true)
                 ModelFormat.WHISPER_GGML -> name.startsWith("ggml-") && name.endsWith(".bin")
+                // A sherpa-onnx model is several files; it is only set up from its release.
+                ModelFormat.SHERPA_ONNX -> false
             }
         }
 

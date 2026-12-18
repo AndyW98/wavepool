@@ -27,6 +27,20 @@ class AiSettingsTest {
         assertFalse(AiSettings(context).enabled.value)
     }
 
+    @Test fun `the ElevenLabs voice and model persist across a new instance`() {
+        val settings = AiSettings(context)
+        assertEquals(null, settings.speech.value.elevenLabsVoice)
+        assertEquals(app.stillwater.ai.speech.DEFAULT_ELEVENLABS_MODEL, settings.speech.value.elevenLabsModel)
+        settings.setSpeech(settings.speech.value.copy(
+            output = app.stillwater.ai.speech.SpeechBackend.ELEVENLABS, elevenLabsVoice = "voice1", elevenLabsModel = "eleven_v3",
+        ))
+        val again = AiSettings(context).speech.value
+        assertEquals(app.stillwater.ai.speech.SpeechBackend.ELEVENLABS, again.output)
+        assertEquals("voice1", again.elevenLabsVoice)
+        assertEquals("eleven_v3", again.elevenLabsModel)
+        settings.setSpeech(app.stillwater.ai.speech.SpeechSettings())
+    }
+
     @Test fun `custom instructions default empty and persist across a new instance`() {
         val first = AiSettings(context)
         assertEquals("", first.customInstructions.value)

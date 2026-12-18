@@ -43,7 +43,7 @@ internal fun aiSettingsViewModel(): AiSettingsViewModel {
     val c = appContainer()
     return viewModel {
         AiSettingsViewModel(c.aiSettings, c.db.ai(), c.aiKeyStore, c.aiClient, c.aiDataWiper, c.aiActions,
-            app.stillwater.ai.connect.OpenRouterSignIn(c.http))
+            app.stillwater.ai.connect.OpenRouterSignIn(c.http), onKeysReset = c.elevenLabsKey::clear)
     }
 }
 

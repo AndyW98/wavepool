@@ -72,11 +72,12 @@ class VoiceWaveformTest {
     @Test fun `voice mode shows the waveform for each phase and its controls`() {
         val phase = mutableStateOf(VoicePhase.LISTENING)
         var finished = 0
-        var interrupted = 0
+        var silenced = 0
+        var stopped = 0
         var ended = 0
         compose.setContent {
             StillwaterTheme(Palettes.default) {
-                VoiceModeBar(phase.value, 0.5f, 0.2f, { finished++ }, { interrupted++ }, { ended++ })
+                VoiceModeBar(phase.value, 0.5f, 0.2f, { finished++ }, { silenced++ }, { stopped++ }, { ended++ })
             }
         }
         compose.onNodeWithContentDescription("Listening").assertIsDisplayed()
@@ -86,16 +87,50 @@ class VoiceWaveformTest {
         phase.value = VoicePhase.THINKING
         compose.onNodeWithContentDescription("Thinking").assertIsDisplayed()
         compose.onNodeWithText("Thinking…").assertExists()
+        // Nothing is spoken yet: only the task can be stopped.
+        compose.onNodeWithText("Stop speaking").assertDoesNotExist()
+        compose.onNodeWithText("Stop task").assertIsDisplayed()
 
         phase.value = VoicePhase.SPEAKING
         compose.onNodeWithContentDescription("Speaking").assertIsDisplayed()
-        compose.onNodeWithText("Interrupt").performClick()
-        assertEquals(1, interrupted)
+        compose.onNodeWithText("Stop speaking").performClick()
+        assertEquals(1 to 0, silenced to stopped)
+        compose.onNodeWithText("Stop task").performClick()
+        assertEquals(1 to 1, silenced to stopped)
 
         phase.value = VoicePhase.WAITING_FOR_APPROVAL
         compose.onNodeWithText("Waiting for your approval…").assertIsDisplayed()
-        compose.onNodeWithText("Interrupt").assertDoesNotExist()
+        compose.onNodeWithText("Stop speaking").assertDoesNotExist()
+        compose.onNodeWithText("Stop task").assertDoesNotExist()
         compose.onNodeWithText("End voice mode").performClick()
         assertEquals(1, ended)
+    }
+
+    @Test fun `voice mode shows the live transcript and what waits to be sent`() {
+        var finished = 0
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                VoiceModeBar(
+                    VoicePhase.THINKING, 0.5f, 0f, { finished++ }, {}, {}, {},
+                    heard = "and only the PDFs", queued = listOf("rename them", "by date"),
+                )
+            }
+        }
+        compose.onNodeWithText("“and only the PDFs”").assertIsDisplayed()
+        compose.onNodeWithText("Sends when the reply is done: “rename them by date”").assertIsDisplayed()
+        compose.onNodeWithText("Stop task").assertIsDisplayed()
+        // While you talk over a reply you can still end your words at once.
+        compose.onNodeWithText("Done talking").performClick()
+        assertEquals(1, finished)
+    }
+
+    @Test fun `after stop speaking voice mode says the task keeps running`() {
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                VoiceModeBar(VoicePhase.THINKING, 0f, 0f, {}, {}, {}, {}, speechStopped = true)
+            }
+        }
+        compose.onNodeWithText("Speech stopped. The task keeps running; the reply stays in the chat.").assertIsDisplayed()
+        compose.onNodeWithText("Stop task").assertIsDisplayed()
     }
 }

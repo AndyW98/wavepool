@@ -22,6 +22,8 @@ robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 kover = "0.9.9"
 youtubedl = "0.18.1"
+sherpaOnnx = "2.0.4"
+commonsCompress = "1.28.0"
 tink = "1.24.0"
 markdownRenderer = "0.46.0"
 ink = "1.0.0"
@@ -78,6 +80,9 @@ androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "
 junit = { module = "junit:junit", version.ref = "junit" }
 youtubedl-library = { module = "io.github.junkfood02.youtubedl-android:library", version.ref = "youtubedl" }
 youtubedl-ffmpeg = { module = "io.github.junkfood02.youtubedl-android:ffmpeg", version.ref = "youtubedl" }
+# The release AAR from GitHub (not on Maven Central); see the ivy repository in settings.gradle.kts.
+sherpa-onnx = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx", version.ref = "sherpaOnnx" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core-ktx", version.ref = "androidxTestCore" }
 

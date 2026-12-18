@@ -1,7 +1,9 @@
 package app.stillwater.ai
 
 import android.content.Context
+import app.stillwater.ai.speech.DEFAULT_ELEVENLABS_MODEL
 import app.stillwater.ai.speech.DEFAULT_KOKORO_VOICE
+import app.stillwater.ai.speech.clampSpeechRate
 import app.stillwater.ai.speech.SpeechBackend
 import app.stillwater.ai.speech.SpeechSettings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,10 @@ class AiSettings(context: Context) {
         prefs.getString("speech_model", null) ?: "tts-1",
         prefs.getString("speech_voice", null) ?: "alloy",
         prefs.getString("on_device_voice", null) ?: DEFAULT_KOKORO_VOICE,
+        prefs.getString("android_voice", null),
+        clampSpeechRate(prefs.getFloat("speech_rate", 1f)),
+        prefs.getString("elevenlabs_voice", null),
+        prefs.getString("elevenlabs_model", null) ?: DEFAULT_ELEVENLABS_MODEL,
     ))
     val speech: StateFlow<SpeechSettings> = _speech.asStateFlow()
 
@@ -38,7 +44,9 @@ class AiSettings(context: Context) {
             .putString("speech_input_connection", value.inputConnectionId)
             .putString("speech_output_connection", value.outputConnectionId).putString("transcription_model", value.transcriptionModel)
             .putString("speech_model", value.speechModel).putString("speech_voice", value.voice)
-            .putString("on_device_voice", value.onDeviceVoice).apply()
+            .putString("on_device_voice", value.onDeviceVoice)
+            .putString("android_voice", value.androidVoice).putFloat("speech_rate", value.speechRate)
+            .putString("elevenlabs_voice", value.elevenLabsVoice).putString("elevenlabs_model", value.elevenLabsModel).apply()
         _speech.value = value
     }
 

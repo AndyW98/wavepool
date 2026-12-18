@@ -1,5 +1,7 @@
 package app.stillwater.ui.ai
 
+import app.stillwater.testing.testViewModelScope
+import kotlinx.coroutines.cancel
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ai.AiClient
@@ -20,14 +22,10 @@ import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ai.sandbox.settings
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
@@ -55,9 +53,9 @@ class ChatViewModelTest {
     private val requested = CompletableDeferred<AiRequest>()
     private val sentRequests = java.util.concurrent.ConcurrentLinkedQueue<AiRequest>()
     private val ended = CompletableDeferred<Unit>()
+    private val vmScope = testViewModelScope()
 
     @Before fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), StillwaterDatabase::class.java).build()
         settings = AiSettings(ApplicationProvider.getApplicationContext()).apply { setEnabled(true) }
         client = AiClient(settings) {
@@ -91,14 +89,16 @@ class ChatViewModelTest {
         vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)), { SandboxSettings.ALL_ON },
             sandboxes = sandboxes,
             collectionTitle = { id -> mapOf("notes" to "Trip notes", "score" to "Practice score")[id] },
+            scope = vmScope,
         ) { "File metadata" }
     }
 
+    // The view models run on vmScope, never Dispatchers.Main, so no setMain/resetMain here (#113).
     @After fun tearDown() {
+        vmScope.cancel()
         settings.setEnabled(false)
         runBlocking { client.cancelActive() }
         db.close()
-        Dispatchers.resetMain()
     }
 
     @Test fun `delivers streamed text and ordered instructions`() = runBlocking {
@@ -344,7 +344,7 @@ class ChatViewModelTest {
         assertEquals("older", settings.lastChatId)
 
         fun restarted() = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
-            { SandboxSettings.ALL_ON }, sandboxes = sandboxes) { "" }
+            { SandboxSettings.ALL_ON }, sandboxes = sandboxes, scope = vmScope) { "" }
         val again = restarted()
         again.selectRecent()
         assertEquals("the chat last open comes back after a restart", "older", again.selected.value?.chatId)
@@ -359,7 +359,7 @@ class ChatViewModelTest {
         val dao = db.ai()
         val state = androidx.lifecycle.SavedStateHandle()
         fun withState() = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
-            { SandboxSettings.ALL_ON }, sandboxes = sandboxes, drafts = state) { "" }
+            { SandboxSettings.ALL_ON }, sandboxes = sandboxes, drafts = state, scope = vmScope) { "" }
         val first = withState()
         first.setDraft("chat", "Half a thought")
         assertEquals("", first.draft("other"))

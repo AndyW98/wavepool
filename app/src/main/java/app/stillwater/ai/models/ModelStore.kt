@@ -181,6 +181,8 @@ class ModelStore(
         prefs.edit().putBoolean(customKey(useCase), false).remove(customShaKey(useCase)).apply()
         customFile(useCase).delete()
         defaultFile(useCase).delete()
+        // A model made of several files lives in its own folder, with the installed file inside it.
+        defaultFile(useCase).parentFile?.takeIf { it != root }?.deleteRecursively()
         states.getValue(useCase).value = ModelState.Missing
         refreshSharing(useCase)
     }
@@ -313,6 +315,7 @@ class ModelStore(
         fun matches(format: ModelFormat, header: ByteArray): Boolean = when (format) {
             ModelFormat.GGUF -> isGguf(header)
             ModelFormat.WHISPER_GGML -> isWhisperGgml(header)
+            ModelFormat.SHERPA_ONNX -> false
         }
 
         private fun ByteArray.startsWith(magic: ByteArray) = size >= magic.size && magic.indices.all { this[it] == magic[it] }

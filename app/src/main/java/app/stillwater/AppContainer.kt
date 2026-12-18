@@ -1,5 +1,6 @@
 package app.stillwater
 
+import app.stillwater.ai.speech.hasMicrophonePermission
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -121,6 +122,7 @@ class AppContainer(context: Context) {
         assistantPlugins.clear()
         aiSettings.forgetLegacySandboxSwitches()
         aiSettings.setLastSandboxId(null)
+        elevenLabsKey.clear()
         // #25: every sandbox's browser sign-ins. Default comes back under a new profile name in any case.
         appScope.launch(Dispatchers.Main) { runCatching { browserSession.forgetAll() } }
         partIsolation.cancelAll()
@@ -195,8 +197,21 @@ class AppContainer(context: Context) {
 
     val modelSetup = app.stillwater.ai.models.ModelSetup(
         http,
-        preparers = mapOf(app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT to app.stillwater.isolation.CheckpointConverter.preparer),
+        preparers = mapOf(
+            app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT to app.stillwater.isolation.CheckpointConverter.preparer,
+            app.stillwater.ai.models.ModelPreparation.SHERPA_ARCHIVE to app.stillwater.ai.models.SherpaArchive.preparer,
+        ),
     )
+
+    /**
+     * Who is using an on-device model now (#95): voice before the chat model before background jobs. Voice work runs on
+     * raised-priority threads; background jobs step aside while voice or the chat model is busy.
+     */
+    val onDeviceScheduler by lazy {
+        app.stillwater.ai.models.OnDeviceScheduler(
+            app.stillwater.ai.models.OnDeviceScheduler.voiceThreads(android.os.Process::setThreadPriority),
+        )
+    }
 
     /** The on-device chat model, kept loaded between replies; freed when the chat closes or AI turns off. */
     internal val localChatModel = app.stillwater.ai.provider.LocalChatModel(
@@ -205,6 +220,7 @@ class AppContainer(context: Context) {
             app.stillwater.ai.provider.ensureLocalModelMemory(app.stillwater.ai.provider.modelMemory(appContext), file.length())
         },
         scope = appScope,
+        scheduler = onDeviceScheduler,
     ).also { model -> aiSettings.onDisabled { model.releaseNow() } }
 
     /** Summaries the on-device model wrote of long chats' older messages (#23); in memory only, cleared when AI turns off. */
@@ -241,6 +257,33 @@ class AppContainer(context: Context) {
         app.stillwater.ai.speech.WhisperEngine.open(file)
     }
 
+    /**
+     * Every speech recognition backend behind one interface (#72): Android's services, whisper.cpp and sherpa-onnx
+     * streaming. The speech benchmark (debug builds) compares them; voice mode will pick one by its id.
+     */
+    val asrBackends: List<app.stillwater.ai.speech.asr.SpeechRecognitionBackend> by lazy {
+        val liveSpeech = app.stillwater.ai.models.UseCase.LIVE_SPEECH
+        listOf(
+            app.stillwater.ai.speech.asr.AndroidSpeechBackend(appContext, onDevice = false),
+            app.stillwater.ai.speech.asr.AndroidSpeechBackend(appContext, onDevice = true),
+            app.stillwater.ai.speech.asr.WhisperBackend(
+                { speechEngines.open(it) },
+                ready = { modelStore.readyFile(app.stillwater.ai.models.UseCase.SPEAK_TO_ASSISTANT) != null },
+            ),
+            app.stillwater.ai.speech.asr.SherpaStreamingBackend(
+                decoders = {
+                    if (!aiSettings.enabled.value) throw app.stillwater.ai.provider.AiProviderException("AI is off.")
+                    val file = modelStore.readyFile(liveSpeech)
+                        ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(liveSpeech))
+                    app.stillwater.ai.speech.asr.SherpaOnnxDecoder.open(checkNotNull(file.parentFile))
+                },
+                ready = { modelStore.readyFile(liveSpeech) != null },
+                setUpHint = app.stillwater.ai.models.setUpFirstMessage(liveSpeech),
+                scheduler = onDeviceScheduler,
+            ),
+        )
+    }
+
     /** Microphone and playback levels shared by chat speech and Kokoro playback (the voice waveform). */
     val speechLevels = app.stillwater.ai.speech.SpeechLevels()
 
@@ -252,11 +295,25 @@ class AppContainer(context: Context) {
         val file = modelStore.readyFile(useCase)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
         app.stillwater.ai.speech.KokoroEngine.open(file)
-    })
-    val aiSpeech = app.stillwater.ai.speech.AiSpeech(
-        appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech { speechEngines.open(it) },
-        readOnDevice = localReadAloud, levels = speechLevels,
+    }, scheduler = onDeviceScheduler)
+    /** The owner's ElevenLabs key for cloud voices (#103); wiped with the other AI keys. */
+    internal val elevenLabsKey = app.stillwater.ai.speech.ElevenLabsKey(appContext, aiKeyStore)
+    internal val elevenLabs = app.stillwater.ai.speech.ElevenLabsTtsProvider(
+        http, elevenLabsKey, enabled = { aiSettings.enabled.value },
+        play = { audio ->
+            val onLevel: ((Float) -> Unit)? = if (appContext.hasMicrophonePermission()) speechLevels::output else null
+            app.stillwater.ai.speech.playSpeech(audio, onLevel)
+        },
     )
+    val aiSpeech = app.stillwater.ai.speech.AiSpeech(
+        appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech(onDeviceScheduler) { speechEngines.open(it) },
+        readOnDevice = localReadAloud, levels = speechLevels, extraTts = listOf(elevenLabs),
+    )
+    /** The voice call under way (#93): it outlives the chat screen; turning AI off hangs it up. */
+    val voiceCalls = app.stillwater.ai.speech.VoiceCalls(CoroutineScope(appScope.coroutineContext + Dispatchers.Main))
+        .also { calls -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { calls.end() } } }
+    /** Live assistant tasks across chats (#93), for the shell's strip. */
+    val assistantStatus = app.stillwater.ai.agent.AssistantStatus()
 
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)
 
@@ -291,6 +348,13 @@ class AppContainer(context: Context) {
 
     /** True while the microphone records; part isolation steps aside meanwhile. Overridable for tests. */
     var recordingInProgress: () -> kotlinx.coroutines.flow.Flow<Boolean> = { takeRecorder.state.map { it != null } }
+
+    /**
+     * True while background model jobs (transcription, part isolation) must step aside: the microphone records, or
+     * voice or the on-device chat model is using a model ([onDeviceScheduler], #95).
+     */
+    fun backgroundJobsMustWait(): kotlinx.coroutines.flow.Flow<Boolean> =
+        onDeviceScheduler.mustYield(app.stillwater.ai.models.JobPriority.BACKGROUND, recordingInProgress())
 
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =

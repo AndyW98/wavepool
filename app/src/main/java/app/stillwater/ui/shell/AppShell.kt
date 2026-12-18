@@ -76,6 +76,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -100,6 +101,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import app.stillwater.ai.agent.mostUrgent
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -301,12 +303,46 @@ fun StillwaterRoot(
     }
     BackHandler(enabled = showBrowser && !phoneSheet) { hideBrowser() }
 
+    // #93: the voice call and live tasks outlive the chat screen; the strip shows them while the chat is out of sight.
+    val voiceCalls = appContainer().voiceCalls
+    val assistantStatus = appContainer().assistantStatus
+    val call by voiceCalls.active.collectAsStateWithLifecycle()
+    val liveTasks by assistantStatus.tasks.collectAsStateWithLifecycle()
+    // No call goes on under the lock screen or in the background (background voice is a later iteration).
+    LaunchedEffect(locked) { if (locked) voiceCalls.end() }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) voiceCalls.end()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val chatVisible = (screen == Screen.Chat && !showBrowser) || phoneSheet || dockChat
+    val stripTask = liveTasks.mostUrgent()
+    val showStrip = aiEnabled && !locked && !chatVisible && !fullscreen && (call != null || stripTask != null)
+    val openAssistant: (String) -> Unit = { chatId ->
+        assistantStatus.requestOpen(chatId)
+        when (stripTarget(screen == Screen.Chat, chatScreen, screen == Screen.Library && widthClass != WindowWidthSizeClass.Expanded)) {
+            StripTarget.HIDE_BROWSER -> hideBrowser()
+            StripTarget.COMPANION -> {
+                browser.hide()
+                chatCollapsed = false
+                chatOpen = true
+            }
+            StripTarget.HOME -> {
+                hideBrowser()
+                vm.goHome()
+            }
+        }
+    }
+
     // Surface sets the default content colour; without it, text outside other surfaces is black.
     Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) {
         val dockWidth = (maxWidth - 76.dp).coerceAtLeast(0.dp) * .35f
         val modalChat = chatFocused && showChat || phoneSheet
         val mediaLayout = Modifier.fillMaxSize().then(if (modalChat) Modifier.semantics { hideFromAccessibility() } else Modifier)
         Column(if (fullscreen) mediaLayout else mediaLayout.safeDrawingPadding()) {
+            if (showStrip) AssistantStrip(call, stripTask, onOpen = openAssistant, onEndCall = voiceCalls::end)
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (wide && !fullscreen) SourceRail(vm)
                 Box(
@@ -437,7 +473,7 @@ fun StillwaterRoot(
                     Spacer(Modifier.width(dockWidth))
                 }
             }
-            if (showChat && browsing && chatCollapsed && !dockChat) {
+            if (showChat && browsing && chatCollapsed && !dockChat && !(showStrip && stripTask != null)) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = Sw.Card, contentColor = Sw.Text,
