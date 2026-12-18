@@ -215,14 +215,17 @@ internal fun ChatSpeechControls(
         val phase by talk.phase.collectAsStateWithLifecycle()
         val heard by talk.heard.collectAsStateWithLifecycle()
         val queued by talk.queued.collectAsStateWithLifecycle()
+        val speechStopped by talk.speechStopped.collectAsStateWithLifecycle()
         VoiceModeBar(
             phase = phase,
             heard = heard,
             queued = queued,
+            speechStopped = speechStopped,
             inputLevel = inputLevel,
             outputLevel = outputLevel,
             onFinishTalking = talk::finishTalking,
-            onInterrupt = talk::interrupt,
+            onStopSpeaking = talk::stopSpeaking,
+            onStopTask = talk::stopTask,
             onEnd = { currentJob?.cancel() },
         )
     } else if (status != null) {
@@ -275,19 +278,25 @@ private fun SpeechStatusRow(
     }
 }
 
-/** Voice mode: who is talking, and the push-to-talk, interrupt and end controls. */
+/**
+ * Voice mode: who is talking, and the push-to-talk, stop and end controls. **Stop speaking** silences the reply and
+ * leaves the task running; **Stop task** cancels the work (#68).
+ */
 @Composable
 internal fun VoiceModeBar(
     phase: VoicePhase,
     inputLevel: Float,
     outputLevel: Float,
     onFinishTalking: () -> Unit,
-    onInterrupt: () -> Unit,
+    onStopSpeaking: () -> Unit,
+    onStopTask: () -> Unit,
     onEnd: () -> Unit,
     /** What you are saying now (live transcript); empty between utterances. */
     heard: String = "",
     /** What you said while the reply was under way, to be sent when it is done. */
     queued: List<String> = emptyList(),
+    /** Speech was stopped for the reply under way; the assistant is still working. */
+    speechStopped: Boolean = false,
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -304,6 +313,9 @@ internal fun VoiceModeBar(
                 else -> Text(phase.label, color = Sw.Text)
             }
         }
+        if (speechStopped && (phase == VoicePhase.THINKING || phase == VoicePhase.WAITING_FOR_APPROVAL)) {
+            Text("Speech stopped. The task keeps running; the reply stays in the chat.", color = Sw.TextDim)
+        }
         if (heard.isNotBlank()) Text("“$heard”", color = Sw.TextDim, maxLines = 3)
         if (queued.isNotEmpty()) {
             Text("Sends when the reply is done: “${queued.joinToString(" ")}”", color = Sw.TextDim, maxLines = 3)
@@ -312,8 +324,11 @@ internal fun VoiceModeBar(
             if (phase == VoicePhase.LISTENING || heard.isNotBlank()) {
                 FilledTonalButton(onClick = onFinishTalking) { Text("Done talking") }
             }
+            if (phase == VoicePhase.SPEAKING) {
+                FilledTonalButton(onClick = onStopSpeaking) { Text("Stop speaking") }
+            }
             if (phase == VoicePhase.THINKING || phase == VoicePhase.SPEAKING) {
-                FilledTonalButton(onClick = onInterrupt) { Text("Interrupt") }
+                TextButton(onClick = onStopTask) { Text("Stop task") }
             }
             TextButton(onClick = onEnd) { Text("End voice mode") }
         }

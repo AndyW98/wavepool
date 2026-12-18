@@ -214,7 +214,7 @@ part of it), and each next sentence is prepared while the current one plays, so 
 whole answer. This works with every chat connection (on this device or a server) and every **Text to
 speech** choice. Tap **Read aloud** while a reply is still being written to follow it as it streams.
 Formatting, code blocks and web addresses are skipped; a link is read as its text. **Stop speech**,
-sending a new message, or interrupting in voice mode stops the speech at once.
+sending a new message, or **Stop speaking** in voice mode stops the speech at once.
 
 ### Voice mode
 
@@ -225,14 +225,24 @@ you said, reads the reply aloud as it streams in, and keeps listening. It works 
 
 You can keep talking while the assistant works. What you say while a reply is being written, while an action
 runs or while the reply is read aloud doesn't stop it: it shows under **Sends when the reply is done** and is
-sent as your next message as soon as the reply has finished. To stop the reply instead, tap **Interrupt**.
+sent as your next message as soon as the reply has finished.
+
+**Stop speaking** and **Stop task** are different:
+
+- **Stop speaking** (or just say "stop", "stop talking" or "be quiet") silences the reply at once. The
+  assistant keeps working: actions keep running, the full reply still appears in the chat, and the bar shows
+  **Speech stopped. The task keeps running**. The next reply is read aloud as usual. With live speech
+  recognition you can also simply talk over the reply: it goes quiet as soon as you say a couple of words,
+  and what you say is sent next. Saying "stop" never cancels anything and isn't sent as a message.
+- **Stop task** cancels the work itself (the writing and any action that's running), like **Stop** in the
+  chat. Anything you said meanwhile is sent next. Stopping work is a button only; no voice command does it.
 
 - **Listening…**: speak, then pause; Wave Pool notices the pause and sends. Tap **Done talking** to send
   straight away (push to talk).
 - **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written
   (and actions run).
-- **Speaking…**: the reply is read aloud. Tap **Interrupt** to stop it (both the speech and the writing);
-  anything you said meanwhile is sent next.
+- **Speaking…**: the reply is read aloud. Tap **Stop speaking** to silence it while the assistant carries on,
+  or **Stop task** to cancel the work.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
   usual and the microphone stays off until you decide. Nothing you say can approve an action.
 - **End voice mode** stops everything. Closing the chat, leaving Wave Pool or turning AI off also ends it.
@@ -241,7 +251,7 @@ How continuous it is depends on the speech to text choice:
 
 - **On this device** with [Live speech recognition](#live-speech-recognition-preview) set up: a continuous
   conversation. Your words appear in quotes as you say them, the microphone stays on while the assistant
-  speaks, and you can talk over it. The microphone uses the phone's echo cancellation, and words that sound
+  speaks, and you can talk over it to make it stop speaking. The microphone uses the phone's echo cancellation, and words that sound
   like the reply coming back through the speaker are ignored. Headphones work best. Live recognition is
   English only for now.
 - Any other choice (or before the live model is set up): Wave Pool listens while the assistant thinks and runs

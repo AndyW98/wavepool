@@ -1065,14 +1065,22 @@ coroutines side by side, so the user can keep talking while the agent thinks, ru
   approval), sends everything queued joined by spaces through `ask`, and speaks the streamed reply with
   `speakStream`. Utterances that arrive meanwhile never cancel the turn (`ChatSession.send` refuses while busy
   anyway); they are sent together as the next turn once the reply, its tools and its speech are done.
-  `interrupt()` cancels the reply's coroutine and calls `stopReply` (the chat's Stop); the queue is kept.
+- **Stop speaking vs stop work (#68):** the reply's `speak` runs in its own child job (`voice`) of the turn.
+  `stopSpeaking()` sets `speechStopped` and cancels only that job; the turn then collects the rest of the reply
+  text quietly (`ask`'s flow is re-collected; it ends when the chat's turn finishes), so the agent, its tools
+  and approvals carry on and the queue is sent when it is done. `speechStopped` resets at the next turn.
+  `stopTask()` cancels the turn's coroutine and calls `stopReply` (the chat's Stop); the queue is kept.
+- **Barge-in:** with full duplex ears, while the reply plays a non-echo partial that is a stop phrase or has
+  `BARGE_IN_WORDS` (2) words, or any non-echo utterance, calls `stopSpeaking()`. While a turn runs, an utterance
+  that `isStopSpeakingCommand` ("stop", "be quiet", "that's enough", with fillers like "okay"/"please") only
+  silences and is not queued. No voice phrase calls `stopTask()`.
 - It ends with an `AiProviderException` when `aiEnabled` turns false (the request is also cancelled by
   `AiClient`), and with the ears' error if the microphone or recognizer fails.
 
 All ports are plain lambdas or interfaces, so `VoiceConversationTest` and `VoiceEarsTest` drive it with fakes.
 The chat panel's `ChatSpeechControls` builds it from the chat's connection and the speech settings and shows
-`VoiceModeBar` (phase, live transcript, what waits to be sent). Silencing speech when the user starts talking
-over it (barge-in without cancelling the task) is #68; scheduling ASR, TTS and the LLM on the device is #95.
+`VoiceModeBar` (phase, live transcript, what waits to be sent, **Stop speaking** while speaking, **Stop task**
+while a turn runs). Scheduling ASR, TTS and the LLM on the device is #95.
 
 ### Voice waveform
 
