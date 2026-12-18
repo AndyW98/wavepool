@@ -104,7 +104,9 @@ class ChatHomeUiTest {
         awaitText("Trip planning")
         compose.onNodeWithText("Message").performTextInput("Half a thought")
 
-        click("Files")
+        // #90: Files is in the header's Tools menu.
+        click("Tools")
+        compose.onNodeWithText("Files").performSemanticsAction(SemanticsActions.OnClick)
         awaitText("All files")
         compose.onNodeWithText("Half a thought").assertDoesNotExist()
         assertFalse(backLeavesApp())
@@ -165,7 +167,9 @@ class ChatHomeUiTest {
         seed(aiOn = true)
         val vm = show(WindowWidthSizeClass.Expanded)
         awaitText("Trip planning")
-        compose.onNodeWithContentDescription("Files").assertDoesNotExist()
+        // The rail has Settings and Downloads; the header has only the Tools menu.
+        compose.onNodeWithContentDescription("Tools").assertExists()
+        assertEquals(1, compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().size)
         click("Downloads")
         compose.waitUntil(15_000) { vm.screen.value == Screen.Downloads }
         systemBack()
