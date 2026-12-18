@@ -47,23 +47,23 @@ jobs:
       - name: Signing key
         id: signing
         env:
-          KEYSTORE_BASE64: ${{ secrets.STILLWATER_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.STILLWATER_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.STILLWATER_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.STILLWATER_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.WAVE_POOL_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.WAVE_POOL_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.WAVE_POOL_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.WAVE_POOL_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Release skipped::Add the STILLWATER_KEYSTORE_BASE64, STILLWATER_KEYSTORE_PASSWORD, STILLWATER_KEY_ALIAS and STILLWATER_KEY_PASSWORD secrets to publish releases (docs/developer/releasing.md). Showing what would be released instead."
+            echo "::warning title=Release skipped::Add the WAVE_POOL_KEYSTORE_BASE64, WAVE_POOL_KEYSTORE_PASSWORD, WAVE_POOL_KEY_ALIAS and WAVE_POOL_KEY_PASSWORD secrets to publish releases (docs/developer/releasing.md). Showing what would be released instead."
             exit 0
           fi
           umask 077
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           {
-            printf 'export STILLWATER_KEYSTORE_FILE=%q\n' "$RUNNER_TEMP/release.jks"
-            printf 'export STILLWATER_KEYSTORE_PASSWORD=%q\n' "$KEYSTORE_PASSWORD"
-            printf 'export STILLWATER_KEY_ALIAS=%q\n' "$KEY_ALIAS"
-            printf 'export STILLWATER_KEY_PASSWORD=%q\n' "$KEY_PASSWORD"
+            printf 'export WAVE_POOL_KEYSTORE_FILE=%q\n' "$RUNNER_TEMP/release.jks"
+            printf 'export WAVE_POOL_KEYSTORE_PASSWORD=%q\n' "$KEYSTORE_PASSWORD"
+            printf 'export WAVE_POOL_KEY_ALIAS=%q\n' "$KEY_ALIAS"
+            printf 'export WAVE_POOL_KEY_PASSWORD=%q\n' "$KEY_PASSWORD"
           } > "$RUNNER_TEMP/signing.env"
           echo "present=true" >> "$GITHUB_OUTPUT"
 
@@ -72,7 +72,7 @@ jobs:
         run: npx semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STILLWATER_SIGNING_ENV: ${{ runner.temp }}/signing.env
+          WAVE_POOL_SIGNING_ENV: ${{ runner.temp }}/signing.env
 
       # Repair: semantic-release pushed the tag and CHANGELOG commit but failed before creating the
       # GitHub Release (it won't retry, because the tag exists). Rebuild that tag's APKs and publish
@@ -81,7 +81,7 @@ jobs:
         if: steps.signing.outputs.present == 'true' && inputs.repair_tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STILLWATER_SIGNING_ENV: ${{ runner.temp }}/signing.env
+          WAVE_POOL_SIGNING_ENV: ${{ runner.temp }}/signing.env
           TAG: ${{ inputs.repair_tag }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::repair_tag must look like v1.2.3"; exit 1; }
