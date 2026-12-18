@@ -84,6 +84,7 @@ class ChatSession(
     private val browserSandboxFor: suspend (String?) -> app.stillwater.ai.browser.BrowserSandbox? = { null },
     /** Where this chat's live task is published for the rest of the app (#93); null keeps it to the chat. */
     private val status: AssistantStatus? = null,
+    private val sandboxTargetFor: suspend (String?) -> ExecutionTarget? = { ExecutionTarget.BUILT_IN },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -221,6 +222,11 @@ class ChatSession(
         var completed = false
         try {
             val chat = dao.getChat(chatId) ?: return
+            val target = sandboxTargetFor(chat.sandboxId)?.withThreadOverrides(chat)
+            if (target != ExecutionTarget.BUILT_IN) {
+                _error.value = "This chat’s execution host or harness is unavailable."
+                return
+            }
             val onDeviceOnly = sandboxFor(chat.sandboxId).onDeviceOnly
             val connection = connectionFor(chat, onDeviceOnly)
             if (connection == null) {

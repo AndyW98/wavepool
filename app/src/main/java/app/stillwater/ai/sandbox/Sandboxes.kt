@@ -2,6 +2,7 @@ package app.stillwater.ai.sandbox
 
 import android.content.SharedPreferences
 import android.util.Log
+import app.stillwater.ai.agent.ExecutionTarget
 import app.stillwater.ai.browser.BrowserSandbox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +62,15 @@ class Sandboxes(
     suspend fun settingsForChat(sandboxId: String?): SandboxSettings =
         if (sandboxId == null || sandboxId == DEFAULT_ID) ensureDefault().settings
         else dao.get(sandboxId)?.settings ?: SandboxSettings.ALL_OFF
+
+    suspend fun executionTargetForChat(sandboxId: String?): ExecutionTarget? {
+        val sandbox = if (sandboxId == null || sandboxId == DEFAULT_ID) ensureDefault() else dao.get(sandboxId) ?: return null
+        val builtIn = ExecutionTarget.BUILT_IN
+        return ExecutionTarget(
+            sandbox.executionHostId ?: builtIn.hostId,
+            sandbox.harnessId ?: builtIn.harnessId,
+        )
+    }
 
     /** The folder a chat's tools use, like [settingsForChat]: Default's for null, none for a sandbox that no longer exists. */
     suspend fun folderForChat(sandboxId: String?): File? =

@@ -83,7 +83,7 @@ internal class ChatViewModel(
     fun sessionFor(id: String): ChatSession = sessions.getOrPut(id) {
         ChatSession(
             id, dao, agent, sandboxFor, client, sessionScope, sandboxes::folderForChat, activityLog,
-            sandboxes::browserSandboxForChat, status,
+            sandboxes::browserSandboxForChat, status, sandboxes::executionTargetForChat,
         ).also { session ->
             sessionScope.launch { session.restore() }
         }

@@ -198,6 +198,25 @@ class ChatSessionTest {
         assertEquals(TaskPhase.STOPPED, session.task.value?.phase)
     }
 
+    @Test fun `an unavailable inherited host refuses the request before opening a provider`() = runBlocking {
+        val client = AiClient(settings) { error("Unavailable hosts must not use a local provider") }
+        val session = ChatSession(
+            "chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this,
+            sandboxTargetFor = { ExecutionTarget("remote", "wavepool") },
+        )
+        session.send("hello")?.join()
+        assertEquals(TaskPhase.FAILED, session.task.value?.phase)
+        assertTrue(session.messages.first().isEmpty())
+    }
+
+    @Test fun `a thread overrides either part of the sandbox execution target independently`() = runBlocking {
+        val chat = checkNotNull(db.ai().getChat("chat"))
+        val target = ExecutionTarget("remote", "custom")
+        assertEquals(target, target.withThreadOverrides(chat))
+        assertEquals(ExecutionTarget("android", "custom"), target.withThreadOverrides(chat.copy(executionHostId = "android")))
+        assertEquals(ExecutionTarget("remote", "wavepool"), target.withThreadOverrides(chat.copy(harnessId = "wavepool")))
+    }
+
     @Test fun `restoring a partial response marks it stopped and drops pending approvals`() = runBlocking {
         db.ai().insertMessage(AiMessageEntity("draft", "chat", AiRole.ASSISTANT, "Partial", ChatSession.STREAMING, 2))
         val client = AiClient(settings) { error("Restoring must not build a provider") }

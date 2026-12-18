@@ -60,6 +60,9 @@ data class AiChatEntity(
     val collectionJson: String? = null,
     /** The sandbox this chat belongs to; null means the Default sandbox. Deleting a sandbox deletes its chats. */
     val sandboxId: String? = null,
+    /** A null override inherits the sandbox selection. */
+    val executionHostId: String? = null,
+    val harnessId: String? = null,
 )
 
 @Entity(
