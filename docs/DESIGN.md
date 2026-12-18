@@ -11,8 +11,8 @@ starting at 1.0.0. "Wave Pool" is a working name.
 ## Where the plan lives
 
 - **Roadmap:** the GitHub milestones M0–M5 in the
-  [wave-pool repository](https://github.com/AndyW98/wave-pool/milestones).
-- **Open decisions:** [issue #28](https://github.com/AndyW98/wave-pool/issues/28). Ask the owner
+  [wavepool repository](https://github.com/AndyW98/wavepool/milestones).
+- **Open decisions:** [issue #28](https://github.com/AndyW98/wavepool/issues/28). Ask the owner
   there before building on an undecided point.
 
 ## What no longer applies

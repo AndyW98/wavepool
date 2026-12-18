@@ -319,7 +319,7 @@ reader's open `PdfPages` document. The stored image attachment is represented by
 
 A sandbox is a named folder of the assistant's own plus the capability settings for chats in it.
 It is not a view onto the library: library access is one of its settings
-([#28](https://github.com/AndyW98/wave-pool/issues/28) assumption).
+([#28](https://github.com/AndyW98/wavepool/issues/28) assumption).
 
 - **Table** `ai_sandboxes` (`SandboxEntity`, `SandboxDao`, schema v20): `id`, `name`, `folder`,
   `createdAt`, `updatedAt`, and the settings `network` and `codeExecution` (`SandboxSwitch`:
