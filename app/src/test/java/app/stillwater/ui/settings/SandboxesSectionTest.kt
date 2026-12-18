@@ -5,7 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -39,6 +39,11 @@ import org.robolectric.annotation.Config
  * A tall window: the section isn't scrollable on its own, and in a shorter window (Robolectric's default
  * 320×470dp, or even 800dp) the open sandbox's library chips, Browser switch and Rename / Delete buttons are
  * laid out below the bottom edge, so clicks on them never arrive and the tests time out.
+ *
+ * The v2 rule runs composition effects on a StandardTestDispatcher, on the main thread as on a device. The v1
+ * rule's UnconfinedTestDispatcher resumed `produceState` on Room's `arch_disk_io` thread, so the delete
+ * dialog's chat count was written from that thread while the dialog was composing on the main thread. In 18 of
+ * 300 repeated runs the write was lost and the dialog kept "its chats" until the wait timed out.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w1280dp-h2000dp-mdpi")
