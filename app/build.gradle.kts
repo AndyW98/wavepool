@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 import java.util.Properties
 
 plugins {
@@ -98,6 +100,8 @@ android {
             useLegacyPackaging = true
             // These are zip archives named .so, not ELF files; with an NDK configured, stripping them only logs errors.
             keepDebugSymbols += setOf("**/libffmpeg.zip.so", "**/libpython.zip.so")
+            // sherpa-onnx's C and C++ API libraries: its JNI library needs only libonnxruntime.so.
+            excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         }
         resources {
             excludes += setOf(
@@ -146,6 +150,22 @@ kover {
         }
     }
 }
+
+// The sherpa-onnx AAR comes from a GitHub release asset, which Gradle can't verify on its own: pin its SHA-256
+// (update both when bumping sherpaOnnx in libs.versions.toml).
+val sherpaOnnxSha256 = "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
+val verifySherpaOnnx by tasks.registering {
+    val aar = configurations.detachedConfiguration(
+        dependencies.create("com.k2fsa.sherpa.onnx:sherpa-onnx:${libs.versions.sherpaOnnx.get()}@aar"),
+    )
+    inputs.files(aar)
+    doLast {
+        val bytes = aar.singleFile.readBytes()
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(digest == sherpaOnnxSha256) { "sherpa-onnx AAR checksum mismatch: $digest" }
+    }
+}
+tasks.named("preBuild") { dependsOn(verifySherpaOnnx) }
 
 // ShellRenderTest renders screenshots for the docs. Robolectric's native graphics can't share a
 // JVM with the other Robolectric tests (or a long-lived Gradle daemon), so it only runs on request:
@@ -217,6 +237,11 @@ dependencies {
 
     implementation(libs.youtubedl.library)
     implementation(libs.youtubedl.ffmpeg)
+    // Bzip2 + tar for the sherpa-onnx model release; also replaces the old 1.12 that youtubedl-android pulls in.
+    implementation(libs.commons.compress)
+
+    // Streaming speech recognition (#72). Only its JNI library and ONNX Runtime are packaged (see packaging).
+    implementation(libs.sherpa.onnx) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
