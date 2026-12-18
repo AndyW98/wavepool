@@ -191,8 +191,8 @@ long question, and on older phones).
 
 **Live speech recognition (English, preview)** in **Settings → AI → What do you want to use it for?** sets up a
 small streaming model ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), about 130 MB to download and 45 MB
-on the phone). It recognises words while you are still speaking, on the phone itself. For now it is used only
-to compare speech recognition engines on your phone; voice mode will use it in a later version.
+on the phone). It recognises words while you are still speaking, on the phone itself. When **Speech to text** is
+**On this device** and this model is set up, voice mode uses it for a continuous conversation (see below).
 
 ### Read aloud on this device
 
@@ -220,16 +220,33 @@ sending a new message, or interrupting in voice mode stops the speech at once.
 
 With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** under the chat to
 talk with the assistant hands-free (allow microphone access when prompted). Wave Pool listens, sends what
-you said, reads the reply aloud as it streams in, and then listens again. It works with any connection; with
+you said, reads the reply aloud as it streams in, and keeps listening. It works with any connection; with
 **On this device** for both speech directions and an on-device chat connection it works without a network.
+
+You can keep talking while the assistant works. What you say while a reply is being written, while an action
+runs or while the reply is read aloud doesn't stop it: it shows under **Sends when the reply is done** and is
+sent as your next message as soon as the reply has finished. To stop the reply instead, tap **Interrupt**.
 
 - **Listening…**: speak, then pause; Wave Pool notices the pause and sends. Tap **Done talking** to send
   straight away (push to talk).
-- **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written.
-- **Speaking…**: tap **Interrupt** to stop the reply (both the speech and the writing) and talk again.
+- **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written
+  (and actions run).
+- **Speaking…**: the reply is read aloud. Tap **Interrupt** to stop it (both the speech and the writing);
+  anything you said meanwhile is sent next.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
-  usual and the microphone stays off until you decide.
+  usual and the microphone stays off until you decide. Nothing you say can approve an action.
 - **End voice mode** stops everything. Closing the chat, leaving Wave Pool or turning AI off also ends it.
+
+How continuous it is depends on the speech to text choice:
+
+- **On this device** with [Live speech recognition](#live-speech-recognition-preview) set up: a continuous
+  conversation. Your words appear in quotes as you say them, the microphone stays on while the assistant
+  speaks, and you can talk over it. The microphone uses the phone's echo cancellation, and words that sound
+  like the reply coming back through the speaker are ignored. Headphones work best. Live recognition is
+  English only for now.
+- Any other choice (or before the live model is set up): Wave Pool listens while the assistant thinks and runs
+  actions, but turns the microphone off while the reply is read aloud, so it never hears itself. Your words
+  appear once you have finished speaking.
 
 A small waveform shows who is talking. While Wave Pool listens (in voice mode or when you **Dictate**), the
 bars move with your voice, in the accent colour, so you can see that the microphone hears you. While the

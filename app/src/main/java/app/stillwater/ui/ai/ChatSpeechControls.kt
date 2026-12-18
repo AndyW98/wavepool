@@ -42,7 +42,13 @@ import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.UtteranceEars
 import app.stillwater.ai.speech.VoiceConversation
+import app.stillwater.ai.speech.VoiceEars
+import app.stillwater.ai.speech.asr.AsrBackendId
+import app.stillwater.ai.speech.asr.AsrException
+import app.stillwater.ai.speech.chooseVoiceEars
+import app.stillwater.ai.speech.microphoneAudio
 import app.stillwater.ai.speech.VoicePhase
 import app.stillwater.ai.speech.hasMicrophonePermission
 import app.stillwater.ai.speech.listenTimeoutMs
@@ -92,11 +98,8 @@ internal fun ChatSpeechControls(
     val stop by rememberUpdatedState(stopTurn)
     val dictated by rememberUpdatedState(onDictated)
 
-    fun conversation() = VoiceConversation(
-        listen = { onTranscribing ->
-            withTimeoutOrNull(listenTimeoutMs(speech)) { c.aiSpeech.listen(speech, inputConnection, session.onDeviceOnly(), onTranscribing) }.orEmpty()
-        },
-        finishListening = c.aiSpeech::finishListening,
+    fun conversation(ears: VoiceEars) = VoiceConversation(
+        ears = ears,
         ask = { words ->
             val previous = session.messages.first().lastOrNull()?.id
             val turn = send(words)
@@ -111,6 +114,21 @@ internal fun ChatSpeechControls(
         approvalPending = session.pendingApproval.map { it != null },
     )
 
+    /** Live (streaming) ears when speech to text is on this device and its model is set up, else one utterance at a time. */
+    @android.annotation.SuppressLint("MissingPermission") // Voice mode starts only after microphone access is granted.
+    suspend fun ears(): VoiceEars = chooseVoiceEars(
+        speech,
+        live = c.asrBackends.firstOrNull { it.id == AsrBackendId.SHERPA_STREAMING },
+        microphone = { microphoneAudio(c.aiSpeech.levels::input) },
+    ) {
+        UtteranceEars(
+            listen = { onTranscribing ->
+                withTimeoutOrNull(listenTimeoutMs(speech)) { c.aiSpeech.listen(speech, inputConnection, session.onDeviceOnly(), onTranscribing) }.orEmpty()
+            },
+            finish = c.aiSpeech::finishListening,
+        )
+    }
+
     fun start(action: SpeechAction) {
         if (currentJob?.isCompleted == false) return
         error = null
@@ -120,7 +138,6 @@ internal fun ChatSpeechControls(
         }
         currentAction = action
         val streaming = busy
-        val talk = if (action == SpeechAction.VOICE) conversation().also { voice = it } else null
         currentJob = scope.launch {
             try {
                 c.aiClient.request {
@@ -139,7 +156,7 @@ internal fun ChatSpeechControls(
                             }.orEmpty().trim()
                             if (words.isEmpty()) error = "No speech detected." else dictated(words)
                         }
-                        SpeechAction.VOICE -> checkNotNull(talk).run()
+                        SpeechAction.VOICE -> conversation(ears()).also { voice = it }.run()
                     }
                 }
             } catch (e: CancellationException) {
@@ -149,6 +166,9 @@ internal fun ChatSpeechControls(
                 if (action == SpeechAction.VOICE) stop()
                 error = e.message
             } catch (e: AiKeyException) {
+                error = e.message
+            } catch (e: AsrException) {
+                if (action == SpeechAction.VOICE) stop()
                 error = e.message
             } catch (_: Exception) {
                 error = "Speech couldn't finish. Check your audio settings."
@@ -193,8 +213,12 @@ internal fun ChatSpeechControls(
     val outputLevel by c.aiSpeech.levels.output.collectAsStateWithLifecycle()
     if (talk != null) {
         val phase by talk.phase.collectAsStateWithLifecycle()
+        val heard by talk.heard.collectAsStateWithLifecycle()
+        val queued by talk.queued.collectAsStateWithLifecycle()
         VoiceModeBar(
             phase = phase,
+            heard = heard,
+            queued = queued,
             inputLevel = inputLevel,
             outputLevel = outputLevel,
             onFinishTalking = talk::finishTalking,
@@ -260,6 +284,10 @@ internal fun VoiceModeBar(
     onFinishTalking: () -> Unit,
     onInterrupt: () -> Unit,
     onEnd: () -> Unit,
+    /** What you are saying now (live transcript); empty between utterances. */
+    heard: String = "",
+    /** What you said while the reply was under way, to be sent when it is done. */
+    queued: List<String> = emptyList(),
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -276,11 +304,16 @@ internal fun VoiceModeBar(
                 else -> Text(phase.label, color = Sw.Text)
             }
         }
+        if (heard.isNotBlank()) Text("“$heard”", color = Sw.TextDim, maxLines = 3)
+        if (queued.isNotEmpty()) {
+            Text("Sends when the reply is done: “${queued.joinToString(" ")}”", color = Sw.TextDim, maxLines = 3)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            when (phase) {
-                VoicePhase.LISTENING -> FilledTonalButton(onClick = onFinishTalking) { Text("Done talking") }
-                VoicePhase.THINKING, VoicePhase.SPEAKING -> FilledTonalButton(onClick = onInterrupt) { Text("Interrupt") }
-                else -> Unit
+            if (phase == VoicePhase.LISTENING || heard.isNotBlank()) {
+                FilledTonalButton(onClick = onFinishTalking) { Text("Done talking") }
+            }
+            if (phase == VoicePhase.THINKING || phase == VoicePhase.SPEAKING) {
+                FilledTonalButton(onClick = onInterrupt) { Text("Interrupt") }
             }
             TextButton(onClick = onEnd) { Text("End voice mode") }
         }

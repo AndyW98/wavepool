@@ -774,7 +774,7 @@ Kokoro and the local LLM use the same isolation.
 
 ## Speech recognition backends (`ai/speech/asr`, #72)
 
-One interface over every speech recognition engine, so the benchmark (and later voice mode) picks one by id
+One interface over every speech recognition engine, so the benchmark and voice mode pick one by id
 instead of branching on engines.
 
 - **Interface.** `SpeechRecognitionBackend.recognize(audio: Flow<FloatArray>, language)` takes 16 kHz mono
@@ -1044,16 +1044,35 @@ it against `MockWebServer`; real voices and playback need a device and a key.
 
 ### Voice mode
 
-`VoiceConversation` (`ai/speech`) owns the hands-free loop and exposes its `VoicePhase` as a `StateFlow`:
-listen (`AiSpeech.listen`, which ends on a pause or on `finishListening()` for push to talk: a flag in the
-`AudioRecord` loop, or `SpeechRecognizer.stopListening()`), send, speak the streamed reply through
-`speakStream`, and listen again. Its ports are plain lambdas, so tests drive it with fakes. `interrupt()`
-cancels the reply's coroutine (speech and synthesis) and calls `stopReply` (the chat's Stop). Before
-listening it waits while `approvalPending` is true, and while a reply waits for an approval the phase is
-`WAITING_FOR_APPROVAL`; approvals go through the normal `ChatSession` card. It ends with an
-`AiProviderException` when `aiEnabled` turns false (the request is also cancelled by `AiClient`). The chat
-panel's `ChatSpeechControls` builds it from the chat's connection and the speech settings and shows
-`VoiceModeBar`. Voice activity detection is still the simple level threshold in `recordSpeech`.
+`VoiceConversation` (`ai/speech`) owns the continuous conversation (#67). Listening and replying run as two
+coroutines side by side, so the user can keep talking while the agent thinks, runs tools or speaks:
+
+- **Ears** (`VoiceEars`, `VoiceEars.kt`) listen until cancelled and emit `VoiceInput`: `Partial` (live
+  transcript, shown as `heard`), `Transcribing`, and `Utterance`. `StreamingEars` feeds one open microphone
+  (`microphoneAudio`: `AudioRecord` with `VOICE_COMMUNICATION`, plus `AcousticEchoCanceler` and
+  `NoiseSuppressor` where available, 100 ms chunks) into a streaming `SpeechRecognitionBackend` (sherpa-onnx);
+  each endpoint ends an utterance without closing the microphone, and push to talk ends the recognizer's input
+  so it finishes the utterance, then a new recognition starts on the same channel. `UtteranceEars` loops over
+  `AiSpeech.listen` (Android services, audio server, Whisper). `chooseVoiceEars` picks streaming only when
+  speech to text is `ON_DEVICE` and `UseCase.LIVE_SPEECH` is set up.
+- **Duplex:** `StreamingEars.fullDuplex` is true, so the microphone stays on while the reply plays;
+  `UtteranceEars` is half duplex (no echo cancellation), so `VoiceConversation` cancels its `hear()` while the
+  reply is audible (from the first `onPlaying` to the end of `speak`). Either way `hear()` is cancelled while
+  `approvalPending` is true, so nothing said can race an approval card.
+- **Echo guard:** with full duplex ears, a partial or utterance that arrives while speaking (or within
+  `ECHO_TAIL_MS` after) and whose words are mostly words of the reply (`isLikelyEcho`, 75 %) is dropped.
+- **Turns:** utterances go into `queued`. The turn loop waits for a non-empty queue (and for no pending
+  approval), sends everything queued joined by spaces through `ask`, and speaks the streamed reply with
+  `speakStream`. Utterances that arrive meanwhile never cancel the turn (`ChatSession.send` refuses while busy
+  anyway); they are sent together as the next turn once the reply, its tools and its speech are done.
+  `interrupt()` cancels the reply's coroutine and calls `stopReply` (the chat's Stop); the queue is kept.
+- It ends with an `AiProviderException` when `aiEnabled` turns false (the request is also cancelled by
+  `AiClient`), and with the ears' error if the microphone or recognizer fails.
+
+All ports are plain lambdas or interfaces, so `VoiceConversationTest` and `VoiceEarsTest` drive it with fakes.
+The chat panel's `ChatSpeechControls` builds it from the chat's connection and the speech settings and shows
+`VoiceModeBar` (phase, live transcript, what waits to be sent). Silencing speech when the user starts talking
+over it (barge-in without cancelling the task) is #68; scheduling ASR, TTS and the LLM on the device is #95.
 
 ### Voice waveform
 
