@@ -45,6 +45,7 @@ import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.speech.SpeechBackend
 import app.stillwater.ai.speech.UtteranceEars
+import app.stillwater.ai.speech.VoiceCallService
 import app.stillwater.ai.speech.VoiceConversation
 import app.stillwater.ai.speech.VoiceEars
 import app.stillwater.ai.speech.asr.AsrBackendId
@@ -120,6 +121,7 @@ internal fun ChatSpeechControls(
         },
         speak = { text, onPlaying -> c.aiSpeech.speakStream(text, speech, outputConnection, session.onDeviceOnly(), onPlaying) },
         stopReply = { stop() },
+        steerReply = session::steer,
         aiEnabled = c.aiSettings.enabled,
         approvalPending = session.pendingApproval.map { it != null },
     )
@@ -251,6 +253,19 @@ internal fun ChatSpeechControls(
             onStopTask = talk::stopTask,
             onEnd = { currentJob?.cancel(); c.voiceCalls.end() },
         )
+        val activeCall = call?.takeIf { it.conversation === talk }
+        if (activeCall != null) {
+            val runningInBackground by activeCall.foregroundService.collectAsStateWithLifecycle()
+            if (runningInBackground) {
+                Text("Voice can continue in the background.", color = Sw.TextDim)
+            } else {
+                TextButton(onClick = {
+                    if (!VoiceCallService.start(context, activeCall)) {
+                        error = "Background voice needs notifications and an active Wave Pool window."
+                    }
+                }) { Text("Keep voice on in background") }
+            }
+        }
     } else if (status != null) {
         SpeechStatusRow(
             status = status.orEmpty(),

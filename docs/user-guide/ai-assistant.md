@@ -244,6 +244,8 @@ sent as your next message as soon as the reply has finished.
 - **Speaking…**: the reply is read aloud. Tap **Stop speaking** to silence it while the assistant carries on,
   or **Stop task** to cancel the work. **Pause** on the task card lets the current step finish and waits
   before the next model request or action. **Resume** continues from that point.
+  While an action is running, say “Redirect task” followed by your instruction to steer the next model step.
+  The active tool round finishes before the assistant receives the new instruction.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
   usual and the microphone stays off until you decide. Nothing you say can approve an action.
 - **End voice mode** stops the call and its current task. Locking Wave Pool or turning AI off also ends the call.
@@ -251,6 +253,9 @@ sent as your next message as soon as the reply has finished.
   finish while Android keeps the process alive. Open the chat to see its progress or answer an approval.
   If Android closes the process during a reply, the chat shows the partial response as stopped. Wave Pool
   leaves any completed actions in place and does not automatically repeat the request.
+- Tap **Keep voice on in background** during a call to keep listening and speaking with the screen off
+  or another app open. Wave Pool needs notifications enabled and starts the service from its open window.
+  Use **End call** in the notification to stop it. Android can still end the process to reclaim resources.
 
 How continuous it is depends on the speech to text choice:
 

@@ -30,6 +30,7 @@ import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.ai.sandbox.SandboxVerdict
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -97,11 +98,13 @@ class AiAgent(
          */
         browserSandbox: suspend () -> BrowserSandbox? = { null },
         beforeStep: suspend () -> Unit = {},
+        takeSteering: suspend () -> List<String> = { emptyList() },
         decide: suspend (PendingApproval) -> Decision,
     ): Flow<AgentEvent> = flow {
         val messages = history.toMutableList()
         repeat(maxRounds + 1) { round ->
             beforeStep()
+            messages += takeSteering().map { AiMessage(AiRole.USER, it) }
             val offered = if (toolsEnabled) {
                 val settings = sandbox()
                 registry.actions.filter {
@@ -117,31 +120,38 @@ class AiAgent(
                 else listOf(AiMessage(AiRole.SYSTEM, "${AiContext.BROWSER_NOTE}\n\n${system.text}")) + messages.drop(1)
             } else messages.toList()
 
-            // #24: the last check before anything is sent. The chat's connection was chosen for its sandbox, but the
-            // sandbox may have changed since; an on-device-only sandbox never reaches another provider.
-            if (!OnDeviceOnly.allows(sandbox().onDeviceOnly, provider)) {
-                emit(AgentEvent.Failed(OnDeviceOnly.CLOUD_REFUSED))
-                return@flow
-            }
             val text = StringBuilder()
             var calls = emptyList<AiToolCall>()
-            var failure: String? = null
+            var failure: AiEvent.Failed? = null
             val context = AgentEvent.Context(requestMessages.sumOf { it.images.size }, offered.size)
-            emit(context)
-            provider.chat(AiRequest(model, requestMessages, offered.map { it.toolSpec() })).collect { event ->
-                when (event) {
-                    is AiEvent.Text -> {
-                        text.append(event.delta)
-                        emit(AgentEvent.Text(event.delta))
-                    }
-                    is AiEvent.ToolCalls -> calls = event.calls
-                    is AiEvent.InputUsage -> emit(context.copy(reportedTokens = event.tokens))
-                    is AiEvent.Fitted -> emit(AgentEvent.ContextFitted(event.cut))
-                    is AiEvent.Failed -> failure = event.message
-                    AiEvent.Done -> Unit
+            val request = AiRequest(model, requestMessages, offered.map { it.toolSpec() })
+            for (attempt in 0..1) {
+                // Re-check before sending, including on reconnect. A sandbox can become device-only while we wait.
+                if (!OnDeviceOnly.allows(sandbox().onDeviceOnly, provider)) {
+                    emit(AgentEvent.Failed(OnDeviceOnly.CLOUD_REFUSED))
+                    return@flow
                 }
+                failure = null
+                emit(context)
+                provider.chat(request).collect { event ->
+                    when (event) {
+                        is AiEvent.Text -> {
+                            text.append(event.delta)
+                            emit(AgentEvent.Text(event.delta))
+                        }
+                        is AiEvent.ToolCalls -> calls = event.calls
+                        is AiEvent.InputUsage -> emit(context.copy(reportedTokens = event.tokens))
+                        is AiEvent.Fitted -> emit(AgentEvent.ContextFitted(event.cut))
+                        is AiEvent.Failed -> failure = event
+                        AiEvent.Done -> Unit
+                    }
+                }
+                if (attempt != 0 || failure?.retryable != true || text.isNotEmpty() || calls.isNotEmpty()) break
+                // Only re-send a model request before it produced output. Completed tool rounds stay in history.
+                delay(1_000)
+                beforeStep()
             }
-            failure?.let { emit(AgentEvent.Failed(it)); return@flow }
+            failure?.let { emit(AgentEvent.Failed(it.message)); return@flow }
             if (calls.isEmpty()) {
                 emit(AgentEvent.Done)
                 return@flow

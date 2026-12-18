@@ -56,6 +56,7 @@ class VoiceConversation(
     private val approvalPending: Flow<Boolean>,
     /** Milliseconds, for the echo tail after speech ends; tests pass the test scheduler's clock. */
     private val clock: () -> Long = System::currentTimeMillis,
+    private val steerReply: (String) -> Boolean = { false },
 ) {
     private val _phase = MutableStateFlow(VoicePhase.IDLE)
     val phase: StateFlow<VoicePhase> = _phase.asStateFlow()
@@ -169,7 +170,9 @@ class VoiceConversation(
                     stopSpeaking()
                 } else {
                     if (speaking.value) stopSpeaking()
-                    _queued.update { it + words }
+                    val direction = words.takeIf { turn?.isActive == true && it.startsWith("redirect task ", ignoreCase = true) }
+                        ?.drop("redirect task ".length)?.trim()
+                    if (direction == null || !steerReply(direction)) _queued.update { it + words }
                 }
             }
         }

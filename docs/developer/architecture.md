@@ -337,6 +337,8 @@ The app owns chat sessions and their in-flight replies so reopening a screen rec
 same job and approval prompt. Room stores chat history and completed tool rounds. If the process
 dies, reopening a chat marks an unfinished draft as stopped and never automatically replays it.
 Tool actions may have already taken effect even when the process stopped before saving their result.
+A transient model connection failure can retry the current request once when it has produced
+no text or tool calls. Completed tool rounds stay in the request history.
 
 ### Sandboxes (`ai/sandbox`)
 

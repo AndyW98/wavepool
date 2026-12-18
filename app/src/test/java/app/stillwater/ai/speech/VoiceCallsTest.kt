@@ -49,6 +49,18 @@ class VoiceCallsTest {
         assertTrue(reason.await() is VoiceBackgrounded)
     }
 
+    @Test fun `a foreground service allows the call to continue after the app backgrounds`() = runBlocking {
+        val calls = VoiceCalls(CoroutineScope(Job()))
+        val job = launch { awaitCancellation() }
+        val call = calls.begin("chat", conversation(), job)
+        call.foregroundService.value = true
+        calls.background()
+        assertTrue(job.isActive)
+        calls.end()
+        job.join()
+        assertTrue(job.isCancelled)
+    }
+
     @Test fun `a new call ends the one before and an old finish doesn't clear it`() = runBlocking {
         val calls = VoiceCalls(CoroutineScope(Job()))
         val first = conversation()

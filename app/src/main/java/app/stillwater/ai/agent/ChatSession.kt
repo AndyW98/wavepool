@@ -109,6 +109,7 @@ class ChatSession(
      */
     val task = _task.asStateFlow()
     private val pauseRequested = MutableStateFlow(false)
+    private val steering = MutableStateFlow<List<String>>(emptyList())
     private val editing = Mutex()
     private var response: Job? = null
     private var retryTurn: Turn? = null
@@ -152,6 +153,7 @@ class ChatSession(
         _error.value = null
         retryTurn = turn
         pauseRequested.value = false
+        steering.value = emptyList()
         setTask(LiveTask(chatId, System.currentTimeMillis()))
         val job = scope.launch(start = CoroutineStart.LAZY) {
             client.request { editing.withLock { reply(turn) } }
@@ -171,6 +173,13 @@ class ChatSession(
     fun stop() {
         retryTurn = null
         response?.cancel()
+    }
+
+    /** Redirect at the next model step, after results from the current tool round have been saved. */
+    internal fun steer(text: String): Boolean {
+        if (_task.value?.phase != TaskPhase.RUNNING || text.isBlank()) return false
+        steering.value = steering.value + text
+        return true
     }
 
     fun togglePause() {
@@ -275,7 +284,17 @@ class ChatSession(
             agent.run(
                 provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
                 sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox,
-                beforeStep = ::awaitResume, decide = ::ask,
+                beforeStep = ::awaitResume,
+                takeSteering = {
+                    val instructions = steering.value
+                    if (instructions.isNotEmpty()) {
+                        steering.value = emptyList()
+                        val current = checkNotNull(draft)
+                        dao.insertBeforeDraft(instructions.map { message(AiRole.USER, it, null, at) }, current)
+                    }
+                    instructions
+                },
+                decide = ::ask,
             ).collect { event ->
                 val current = checkNotNull(draft)
                 updateTask { it.on(event) }

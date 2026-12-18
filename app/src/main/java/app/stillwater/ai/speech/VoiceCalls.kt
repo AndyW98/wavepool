@@ -14,7 +14,8 @@ internal class VoiceBackgrounded : CancellationException("Voice moved to the bac
 /**
  * The voice call (voice mode, #67) under way, if any (#93). One call at a time across the app. The call runs in
  * [scope], which outlives the chat screen, so it keeps going while the owner opens Files, the browser or a file; the
- * shell shows a call strip there. It still ends when the app leaves the foreground, the app locks or AI is turned off.
+ * shell shows a call strip there. The microphone closes when the app goes to the background unless the owner starts
+ * the foreground voice service. Locking the app or turning off AI ends the call.
  */
 class VoiceCalls(
     /** Where calls run: the app's scope on the main thread, not a screen's. */
@@ -28,6 +29,7 @@ class VoiceCalls(
         val conversation: VoiceConversation,
         private val job: Job?,
     ) {
+        internal val foregroundService = MutableStateFlow(false)
         internal fun cancel(cause: CancellationException? = null) { job?.cancel(cause) }
     }
 
@@ -47,7 +49,7 @@ class VoiceCalls(
     }
 
     fun background() {
-        _active.value?.cancel(VoiceBackgrounded())
+        _active.value?.takeUnless { it.foregroundService.value }?.cancel(VoiceBackgrounded())
     }
 
     /** Hangs up the call under way, from anywhere (the strip's **End**, locking, AI turned off). */

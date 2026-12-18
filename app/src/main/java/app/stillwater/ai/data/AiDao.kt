@@ -150,6 +150,12 @@ interface AiDao {
         insertMessage(next)
     }
 
+    @Transaction
+    suspend fun insertBeforeDraft(messages: List<AiMessageEntity>, draft: AiMessageEntity) {
+        deleteMessage(draft.id)
+        insertMessages(messages + draft)
+    }
+
     // Approvals
     @Query("SELECT * FROM ai_approvals WHERE actionId = :actionId")
     suspend fun getApproval(actionId: String): AiApprovalEntity?
