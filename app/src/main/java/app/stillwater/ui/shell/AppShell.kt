@@ -312,7 +312,7 @@ fun StillwaterRoot(
     LaunchedEffect(locked) { if (locked) voiceCalls.end() }
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) voiceCalls.end()
+            if (event == Lifecycle.Event.ON_STOP) voiceCalls.background()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }

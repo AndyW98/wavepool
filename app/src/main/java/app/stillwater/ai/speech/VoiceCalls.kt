@@ -1,11 +1,15 @@
 package app.stillwater.ai.speech
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+
+/** Close the microphone and speaker when leaving the foreground while the sent reply finishes independently. */
+internal class VoiceBackgrounded : CancellationException("Voice moved to the background")
 
 /**
  * The voice call (voice mode, #67) under way, if any (#93). One call at a time across the app. The call runs in
@@ -24,7 +28,7 @@ class VoiceCalls(
         val conversation: VoiceConversation,
         private val job: Job?,
     ) {
-        internal fun cancel() { job?.cancel() }
+        internal fun cancel(cause: CancellationException? = null) { job?.cancel(cause) }
     }
 
     private val _active = MutableStateFlow<Call?>(null)
@@ -40,6 +44,10 @@ class VoiceCalls(
     /** The call's job ended: forget it (unless another call replaced it). */
     fun finished(conversation: VoiceConversation) {
         _active.update { if (it?.conversation === conversation) null else it }
+    }
+
+    fun background() {
+        _active.value?.cancel(VoiceBackgrounded())
     }
 
     /** Hangs up the call under way, from anywhere (the strip's **End**, locking, AI turned off). */

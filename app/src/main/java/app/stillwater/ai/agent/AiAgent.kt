@@ -96,10 +96,12 @@ class AiAgent(
          * rules. Null (no sandbox, or it was deleted) refuses browser calls.
          */
         browserSandbox: suspend () -> BrowserSandbox? = { null },
+        beforeStep: suspend () -> Unit = {},
         decide: suspend (PendingApproval) -> Decision,
     ): Flow<AgentEvent> = flow {
         val messages = history.toMutableList()
         repeat(maxRounds + 1) { round ->
+            beforeStep()
             val offered = if (toolsEnabled) {
                 val settings = sandbox()
                 registry.actions.filter {
@@ -152,6 +154,7 @@ class AiAgent(
             messages += AiMessage(AiRole.ASSISTANT, text.toString(), toolCalls = calls)
             val images = mutableListOf<ByteArray>()
             val results = calls.map { call ->
+                beforeStep()
                 val registered = registry[call.name]?.takeIf { provider.allowsTool(it.id) }
                 val browser = registered is BrowserAction || call.name.startsWith("browser_")
                 val result = if (browser) {

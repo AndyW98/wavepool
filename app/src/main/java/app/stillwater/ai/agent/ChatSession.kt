@@ -107,6 +107,7 @@ class ChatSession(
      * the reply ends so a failure stays visible; replaced by the next reply, cleared by [dismissTask].
      */
     val task = _task.asStateFlow()
+    private val pauseRequested = MutableStateFlow(false)
     private val editing = Mutex()
     private var response: Job? = null
     private var retryTurn: Turn? = null
@@ -120,7 +121,13 @@ class ChatSession(
     private var decision: CompletableDeferred<Decision>? = null
 
     suspend fun restore() {
-        client.request { editing.withLock { dao.stopDrafts(chatId, STREAMING) } }
+        client.request {
+            editing.withLock {
+                val interruptedAt = dao.latestDraftTime(chatId, STREAMING) ?: return@withLock
+                dao.stopDrafts(chatId, STREAMING)
+                if (_task.value == null) setTask(LiveTask(chatId, interruptedAt).stopped())
+            }
+        }
     }
 
     fun send(
@@ -143,6 +150,7 @@ class ChatSession(
         if (!client.enabled || response?.isCompleted == false || (turn.text.isBlank() && turn.images.isEmpty())) return null
         _error.value = null
         retryTurn = turn
+        pauseRequested.value = false
         setTask(LiveTask(chatId, System.currentTimeMillis()))
         val job = scope.launch(start = CoroutineStart.LAZY) {
             client.request { editing.withLock { reply(turn) } }
@@ -162,6 +170,19 @@ class ChatSession(
     fun stop() {
         retryTurn = null
         response?.cancel()
+    }
+
+    fun togglePause() {
+        if (_task.value?.active != true) return
+        val requested = !pauseRequested.value
+        updateTask { it.copy(pauseRequested = requested, paused = requested && it.paused) }
+        pauseRequested.value = requested
+    }
+
+    private suspend fun awaitResume() {
+        if (!pauseRequested.value) return
+        updateTask { it.copy(paused = true) }
+        pauseRequested.first { !it }
     }
 
     internal suspend fun stopAndWait() {
@@ -247,7 +268,8 @@ class ChatSession(
             }
             agent.run(
                 provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
-                sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox, decide = ::ask,
+                sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox,
+                beforeStep = ::awaitResume, decide = ::ask,
             ).collect { event ->
                 val current = checkNotNull(draft)
                 updateTask { it.on(event) }
@@ -274,7 +296,9 @@ class ChatSession(
                     }
                     is AgentEvent.ContextFitted -> _contextCut.value = event.cut
                     AgentEvent.Done -> completed = true
-                    is AgentEvent.ActionStarted, is AgentEvent.ActionResult, is AgentEvent.NeedsApproval -> Unit
+                    // An action can change state before its tool round is recorded. Never offer a replay of that turn.
+                    is AgentEvent.ActionStarted -> retryTurn = null
+                    is AgentEvent.ActionResult, is AgentEvent.NeedsApproval -> Unit
                 }
             }
         } catch (e: CancellationException) {

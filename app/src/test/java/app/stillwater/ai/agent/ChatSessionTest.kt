@@ -203,6 +203,9 @@ class ChatSessionTest {
         val client = AiClient(settings) { error("Restoring must not build a provider") }
         val session = ChatSession("chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this)
         session.restore()
+        session.restore()
+        assertEquals(TaskPhase.STOPPED, session.task.value?.phase)
+        assertEquals(2L, session.task.value?.startedAt)
         assertEquals("Partial\n\n(Stopped)", db.ai().observeMessages("chat").first().single().content)
         assertNull(session.pendingApproval.value)
     }

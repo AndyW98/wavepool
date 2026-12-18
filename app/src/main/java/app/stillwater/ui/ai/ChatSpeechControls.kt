@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.AiKeyException
 import app.stillwater.ai.agent.ChatSession
+import app.stillwater.ai.agent.TaskPhase
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiProviderException
@@ -104,8 +105,14 @@ internal fun ChatSpeechControls(
         ears = ears,
         ask = { words ->
             val previous = session.messages.first().lastOrNull()?.id
+            val previousTask = session.task.value?.startedAt
             val turn = send(words)
-            liveReplyText(session.messages, previous) {
+            val progress = session.task.map { task ->
+                if (task != null && task.startedAt != previousTask && task.phase == TaskPhase.RUNNING) {
+                    "I’m working on an action."
+                } else ""
+            }
+            liveReplyText(session.messages, previous, progress) {
                 turn.join()
                 session.error.first()?.let { throw AiProviderException(it) }
             }
@@ -168,7 +175,7 @@ internal fun ChatSpeechControls(
                     }
                 }
             } catch (e: CancellationException) {
-                if (action == SpeechAction.VOICE) stop()
+                if (action == SpeechAction.VOICE && e !is app.stillwater.ai.speech.VoiceBackgrounded) stop()
                 throw e
             } catch (e: AiProviderException) {
                 if (action == SpeechAction.VOICE) stop()
@@ -213,8 +220,11 @@ internal fun ChatSpeechControls(
         if (currentAction == SpeechAction.READ && currentJob?.isActive == true) currentJob?.cancel()
     }
     DisposableEffect(Unit) { onDispose { activeChanged(false) } }
-    DisposableEffect(lifecycle, active) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) active?.cancel() }
+    DisposableEffect(lifecycle, active, currentAction) {
+        val action = currentAction
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && action != SpeechAction.VOICE) active?.cancel()
+        }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }

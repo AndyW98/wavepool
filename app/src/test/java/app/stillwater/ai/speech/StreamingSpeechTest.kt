@@ -181,9 +181,14 @@ class StreamingSpeechTest {
             AiMessageEntity("a", "chat", AiRole.ASSISTANT, text, null, 0),
         )
         val messages = MutableStateFlow(reply(""))
+        val progress = MutableStateFlow("")
         val done = CompletableDeferred<Unit>()
         val seen = mutableListOf<String>()
-        val job = launch { liveReplyText(messages, "user") { done.await() }.collect { seen += it } }
+        val job = launch { liveReplyText(messages, "user", progress) { done.await() }.collect { seen += it } }
+        runCurrent()
+        progress.value = "Working."
+        runCurrent()
+        progress.value = ""
         runCurrent()
         messages.value = reply("Hello.")
         runCurrent()
@@ -191,6 +196,6 @@ class StreamingSpeechTest {
         runCurrent()
         done.complete(Unit)
         job.join()
-        assertEquals(listOf("", "Hello.", "Hello. Bye.", "Hello. Bye."), seen)
+        assertEquals(listOf("", "Working.\n", "Working.\nHello.", "Working.\nHello. Bye."), seen.distinct())
     }
 }

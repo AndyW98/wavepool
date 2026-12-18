@@ -84,7 +84,15 @@ internal fun formatElapsed(ms: Long): String {
 }
 
 /** What the assistant is doing, in a few words. */
-internal fun taskHeadline(task: LiveTask): String = when (task.phase) {
+internal fun taskHeadline(task: LiveTask): String {
+    if (task.active && task.phase != TaskPhase.WAITING_FOR_APPROVAL) {
+        if (task.paused) return "Paused"
+        if (task.pauseRequested) return "Pausing after this step"
+    }
+    return taskPhaseHeadline(task)
+}
+
+private fun taskPhaseHeadline(task: LiveTask): String = when (task.phase) {
     TaskPhase.THINKING -> "Thinking"
     TaskPhase.WRITING -> "Writing the reply"
     TaskPhase.RUNNING -> task.running?.let { "Running ${it.label}" } ?: "Running"
@@ -136,6 +144,7 @@ internal fun LiveTaskCard(
     density: TaskDensity,
     onRetry: (() -> Unit)?,
     onDismiss: () -> Unit,
+    onTogglePause: (() -> Unit)? = null,
 ) {
     var expanded by rememberSaveable(task.startedAt, density) { mutableStateOf(density.expandedByDefault) }
     val elapsed = rememberElapsed(task.startedAt, task.active)
@@ -180,6 +189,9 @@ internal fun LiveTaskCard(
                         Icon(Icons.Rounded.Close, "Dismiss", Modifier.size(16.dp), tint = Sw.TextDim)
                     }
                 }
+            }
+            if (task.active && task.approval == null && onTogglePause != null) {
+                TextButton(onClick = onTogglePause) { Text(if (task.pauseRequested) "Resume" else "Pause") }
             }
             if (expanded && task.steps.isNotEmpty()) {
                 Column(

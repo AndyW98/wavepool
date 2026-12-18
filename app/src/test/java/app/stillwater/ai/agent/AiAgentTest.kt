@@ -452,6 +452,15 @@ class AiAgentTest {
         assertTrue(noVision.requests.all { it.tools.isEmpty() && it.messages.all { message -> message.images.isEmpty() } })
     }
 
+    @Test fun `the step gate runs before each model request and tool action`() = runBlocking {
+        val provider = ScriptedProvider(listOf(call))
+        val boundaries = mutableListOf<Pair<Int, Int>>()
+        agent.run(provider, "model", emptyList(), true, allOn, beforeStep = {
+            boundaries += provider.requests.size to runs
+        }) { error("No prompt expected") }.toList()
+        assertEquals(listOf(0 to 0, 1 to 0, 1 to 1), boundaries)
+    }
+
     // ---- sandbox policy ----
 
     private fun fixed(settings: SandboxSettings): suspend () -> SandboxSettings = { settings }

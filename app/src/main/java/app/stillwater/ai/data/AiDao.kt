@@ -134,6 +134,12 @@ interface AiDao {
     )
     suspend fun stopDrafts(chatId: String, marker: String)
 
+    @Query(
+        """SELECT createdAt FROM ai_messages WHERE chatId = :chatId AND role = 'ASSISTANT'
+           AND toolCallJson = :marker ORDER BY createdAt DESC, rowid DESC LIMIT 1""",
+    )
+    suspend fun latestDraftTime(chatId: String, marker: String): Long?
+
     @Query("DELETE FROM ai_messages WHERE id = :id")
     suspend fun deleteMessage(id: String)
 

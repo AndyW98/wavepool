@@ -314,6 +314,9 @@ class AppContainer(context: Context) {
         .also { calls -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { calls.end() } } }
     /** Live assistant tasks across chats (#93), for the shell's strip. */
     val assistantStatus = app.stillwater.ai.agent.AssistantStatus()
+    // Chat screens share these sessions and access them on Main.
+    internal val chatSessions = mutableMapOf<String, app.stillwater.ai.agent.ChatSession>()
+    internal val chatSessionScope = CoroutineScope(appScope.coroutineContext + Dispatchers.Main.immediate)
 
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)
 
