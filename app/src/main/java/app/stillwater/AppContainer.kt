@@ -1,5 +1,6 @@
 package app.stillwater
 
+import app.stillwater.ai.speech.hasMicrophonePermission
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -121,6 +122,7 @@ class AppContainer(context: Context) {
         assistantPlugins.clear()
         aiSettings.forgetLegacySandboxSwitches()
         aiSettings.setLastSandboxId(null)
+        elevenLabsKey.clear()
         // #25: every sandbox's browser sign-ins. Default comes back under a new profile name in any case.
         appScope.launch(Dispatchers.Main) { runCatching { browserSession.forgetAll() } }
         partIsolation.cancelAll()
@@ -282,9 +284,18 @@ class AppContainer(context: Context) {
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
         app.stillwater.ai.speech.KokoroEngine.open(file)
     })
+    /** The owner's ElevenLabs key for cloud voices (#103); wiped with the other AI keys. */
+    internal val elevenLabsKey = app.stillwater.ai.speech.ElevenLabsKey(appContext, aiKeyStore)
+    internal val elevenLabs = app.stillwater.ai.speech.ElevenLabsTtsProvider(
+        http, elevenLabsKey, enabled = { aiSettings.enabled.value },
+        play = { audio ->
+            val onLevel: ((Float) -> Unit)? = if (appContext.hasMicrophonePermission()) speechLevels::output else null
+            app.stillwater.ai.speech.playSpeech(audio, onLevel)
+        },
+    )
     val aiSpeech = app.stillwater.ai.speech.AiSpeech(
         appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech { speechEngines.open(it) },
-        readOnDevice = localReadAloud, levels = speechLevels,
+        readOnDevice = localReadAloud, levels = speechLevels, extraTts = listOf(elevenLabs),
     )
 
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)

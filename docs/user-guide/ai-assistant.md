@@ -155,6 +155,28 @@ OpenAI-compatible audio uses the selected connection. Set the transcription mode
 `/audio/transcriptions`, and the speech model and voice for `/audio/speech`. Audio connections
 can follow the current chat or use a different server.
 
+The **Text to speech** choice is separate from the chat model: any chat connection can be read aloud by any
+voice. Wave Pool never switches to another text-to-speech choice on its own; if the chosen one can't speak,
+you see why. **Speaking speed** (0.75× to 2×) applies to every choice. With **Android speech services**, the
+**Voice** drop-down lists the voices installed on the phone (your language first; "online" voices need the
+network), or **System default** to follow Android's own text-to-speech settings. **Test** plays a short
+sample. In a chat whose sandbox keeps everything on this device, only **On this device** can read aloud.
+
+### ElevenLabs voices
+
+Choose **ElevenLabs (cloud)** for **Text to speech** to read replies with a voice from your own
+[ElevenLabs](https://elevenlabs.io) account. Paste your ElevenLabs API key and tap **Save key**: it is
+encrypted on this phone, and **Remove key**, **Reset keys** or **Delete all AI data** forget it. Then pick a
+**Voice** from your account (the list includes voices you saved or cloned there). **Model** starts as
+`eleven_flash_v2_5`, ElevenLabs' fast, lower-cost model; you can type another model id. When the key is
+allowed to read your account, Settings shows how many ElevenLabs characters you've used this billing period.
+ElevenLabs speaks between 0.7× and 1.2×, so a faster **Speaking speed** uses 1.2×.
+
+Every reply read aloud this way is sent to ElevenLabs and uses your ElevenLabs credits. Wave Pool only
+uses ElevenLabs while it's the chosen **Text to speech** option, never as a fallback, and only while AI is on.
+Chats in an on-device-only sandbox refuse it. If your key is rejected, your credits run out or ElevenLabs is
+rate limiting, reading aloud stops with a message saying so. ElevenLabs can't be used for speech to text.
+
 ### Speech to text on this device
 
 Choose **On this device** for **Speech to text** to transcribe what you say on the phone itself, with
@@ -459,7 +481,7 @@ Turn on **On-device model only** for a sandbox whose chats should never leave th
 - If there is no on-device connection, the chat doesn't fall back to the cloud: it says so and can't
   send until you add one or move the chat to another sandbox.
 - Speaking to the assistant and reading replies aloud work only with **On this device** speech.
-  **OpenAI-compatible audio** and **Android speech services** (which may send audio to their
+  **OpenAI-compatible audio**, **ElevenLabs (cloud)** and **Android speech services** (which may send audio to their
   provider) are refused with a message saying so.
 - The top of the chat shows **On-device model only: nothing in this chat is sent to a cloud model**,
   and the sandbox's summary ends in **On-device model only**.
