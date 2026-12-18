@@ -466,6 +466,15 @@ class ChatSession(
             _approvalReceipt.value = ApprovalReceipt(LiveTask.labelFor(approval.action.id), outcome)
             _pendingApproval.value = null
             decision = null
+            val auditOutcome = when (outcome) {
+                ApprovalOutcome.APPROVED -> app.stillwater.ai.sandbox.ActivityOutcome.DONE
+                ApprovalOutcome.DENIED -> app.stillwater.ai.sandbox.ActivityOutcome.DENIED
+                ApprovalOutcome.EXPIRED -> app.stillwater.ai.sandbox.ActivityOutcome.REFUSED
+            }
+            activityLog?.record(
+                original.sandboxId ?: Sandboxes.DEFAULT_ID, chatId,
+                SandboxActivity.ToolCall("permission_${approval.action.id}", approval.argumentsJson, auditOutcome, outcome.label),
+            )
         }
     }
 

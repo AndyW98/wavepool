@@ -646,6 +646,16 @@ Trash, files still being added, and files on your other devices can't be copied 
 linked file (one kept where it was, with **Copy into the library** off) is copied from where it is, as long as Wave Pool
 can still read it there.
 
+### Approve an environment change
+
+The assistant can request one empty folder at an exact path in the active sandbox. The permission
+card names the sandbox, path, and reason. **Allow once** applies only to that request. The folder
+stays until removed through Files. Missing parents cause the request to fail without writing anything.
+The request cannot install packages, change network settings, or grant lasting tool permissions.
+
+Permission prompts remain beside the composer. A prompt expires after two minutes or when its
+sandbox or execution host changes. The chat shows its decision and sandbox activity records the outcome.
+
 ### Sandbox activity
 
 Each sandbox keeps a log of what happened in it: what the assistant read, wrote, ran and fetched there,

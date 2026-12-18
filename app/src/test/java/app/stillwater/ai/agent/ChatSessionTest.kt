@@ -169,9 +169,35 @@ class ChatSessionTest {
         val task = checkNotNull(session.task.value)
         assertEquals(TaskPhase.DONE, task.phase)
         assertEquals(listOf(StepState.DENIED), task.steps.map { it.state })
+        assertEquals(ApprovalOutcome.DENIED, session.approvalReceipt.value?.outcome)
         assertTrue(status.tasks.value.isEmpty())
         session.dismissTask()
         assertNull(session.task.value)
+    }
+
+    @Test fun `a permission prompt expires without running the tool`() = runBlocking {
+        val action = object : AiAction {
+            override val id = "search_library"
+            override val description = "Find a file"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = false
+            override suspend fun run(argumentsJson: String): String = error("Expired permission ran")
+        }
+        var round = 0
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = flow {
+                if (round++ == 0) emit(AiEvent.ToolCalls(listOf(AiToolCall("one", action.id, "{}"))))
+                else emit(AiEvent.Text("No action run"))
+                emit(AiEvent.Done)
+            }
+        }
+        val session = ChatSession("chat", db.ai(), AiAgent(AiActionRegistry(listOf(action)), AiApprovals(db.ai())),
+            { SandboxSettings.ALL_ON }, AiClient(settings) { provider }, this, approvalTimeoutMs = 50)
+        withTimeout(5_000) { checkNotNull(session.send("Find a file")).join() }
+        assertNull(session.pendingApproval.value)
+        assertEquals(ApprovalOutcome.EXPIRED, session.approvalReceipt.value?.outcome)
+        assertEquals(StepState.DENIED, session.task.value?.steps?.single()?.state)
     }
 
     @Test fun `a failed reply keeps its task with the error, and stopping marks it stopped`() = runBlocking<Unit> {
