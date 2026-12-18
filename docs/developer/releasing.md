@@ -55,16 +55,16 @@ rm key.pem cert.pem
 base64 -w0 stillwater-release.jks > keystore.b64
 ```
 
-The result is a PKCS12 keystore with the alias `stillwater`, which Gradle signs with directly.
+The result is a PKCS12 keystore with the alias `stillwater`, which Gradle signs with directly. The alias value stays `stillwater` for the existing keystore (it is not re-keyed); only the secret's name is `WAVE_POOL_KEY_ALIAS`.
 
 In GitHub: **Settings → Secrets and variables → Actions → New repository secret**:
 
 | Secret | Value |
 |---|---|
-| `STILLWATER_KEYSTORE_BASE64` | contents of `keystore.b64` |
-| `STILLWATER_KEYSTORE_PASSWORD` | the keystore password you chose |
-| `STILLWATER_KEY_ALIAS` | `stillwater` |
-| `STILLWATER_KEY_PASSWORD` | the key password (same as the keystore password unless you set another) |
+| `WAVE_POOL_KEYSTORE_BASE64` | contents of `keystore.b64` |
+| `WAVE_POOL_KEYSTORE_PASSWORD` | the keystore password you chose |
+| `WAVE_POOL_KEY_ALIAS` | `stillwater` (keep this value: the existing keystore's alias is still `stillwater`) |
+| `WAVE_POOL_KEY_PASSWORD` | the key password (same as the keystore password unless you set another) |
 
 Delete `keystore.b64` afterwards. Re-run the **Release** workflow (Actions → Release → Run workflow)
 to publish the pending release.
@@ -90,7 +90,7 @@ GitHub plan; on private repos you can also restrict who can see the site.
 ```sh
 npm ci                                   # Node ≥ 26.13 (semantic-release 26)
 export GITHUB_TOKEN=…                    # a token that can push and create releases
-export STILLWATER_KEYSTORE_FILE=… STILLWATER_KEYSTORE_PASSWORD=… STILLWATER_KEY_ALIAS=… STILLWATER_KEY_PASSWORD=…
+export WAVE_POOL_KEYSTORE_FILE=… WAVE_POOL_KEYSTORE_PASSWORD=… WAVE_POOL_KEY_ALIAS=… WAVE_POOL_KEY_PASSWORD=…
 npx semantic-release --dry-run           # what would happen
 npx semantic-release                     # do it
 ```

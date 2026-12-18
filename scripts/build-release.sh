@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Builds signed release APKs for VERSION and collects them in dist/.
 # Called by semantic-release (prepare step); also usable by hand:
-#   STILLWATER_KEYSTORE_FILE=... STILLWATER_KEYSTORE_PASSWORD=... STILLWATER_KEY_ALIAS=... \
-#   STILLWATER_KEY_PASSWORD=... ./scripts/build-release.sh 1.4.0
-# In CI those four come from the file named by STILLWATER_SIGNING_ENV (see release.yml), which keeps
+#   WAVE_POOL_KEYSTORE_FILE=... WAVE_POOL_KEYSTORE_PASSWORD=... WAVE_POOL_KEY_ALIAS=... \
+#   WAVE_POOL_KEY_PASSWORD=... ./scripts/build-release.sh 1.4.0
+# In CI those four come from the file named by WAVE_POOL_SIGNING_ENV (see release.yml), which keeps
 # them out of semantic-release's environment and so out of its secret masking of release notes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ -n "${STILLWATER_SIGNING_ENV:-}" ]]; then
+if [[ -n "${WAVE_POOL_SIGNING_ENV:-}" ]]; then
   # shellcheck source=/dev/null
-  source "$STILLWATER_SIGNING_ENV"
+  source "$WAVE_POOL_SIGNING_ENV"
 fi
 
 version="${1:?usage: build-release.sh <version>}"
-if [[ -z "${STILLWATER_KEYSTORE_FILE:-}" || ! -f "${STILLWATER_KEYSTORE_FILE}" ]]; then
-  echo "Release signing key missing (STILLWATER_KEYSTORE_FILE). Refusing to publish unsigned APKs." >&2
+if [[ -z "${WAVE_POOL_KEYSTORE_FILE:-}" || ! -f "${WAVE_POOL_KEYSTORE_FILE}" ]]; then
+  echo "Release signing key missing (WAVE_POOL_KEYSTORE_FILE). Refusing to publish unsigned APKs." >&2
   exit 1
 fi
 

@@ -54,12 +54,12 @@ android {
     // unsigned. Updates only install over an app signed with the same key, so keep the key safe.
     signingConfigs {
         create("release") {
-            val keystore = System.getenv("STILLWATER_KEYSTORE_FILE")
+            val keystore = System.getenv("WAVE_POOL_KEYSTORE_FILE")
             if (keystore != null && file(keystore).exists()) {
                 storeFile = file(keystore)
-                storePassword = System.getenv("STILLWATER_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("STILLWATER_KEY_ALIAS")
-                keyPassword = System.getenv("STILLWATER_KEY_PASSWORD")
+                storePassword = System.getenv("WAVE_POOL_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("WAVE_POOL_KEY_ALIAS")
+                keyPassword = System.getenv("WAVE_POOL_KEY_PASSWORD")
             }
         }
     }
