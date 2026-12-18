@@ -1,5 +1,6 @@
 package app.stillwater.ui.sandbox
 
+import app.stillwater.testing.testViewModelScope
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -19,9 +20,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,7 +50,6 @@ class SandboxBrowserViewModelTest {
     private var count = 0
 
     @Before fun setUp() = runBlocking<Unit> {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, StillwaterDatabase::class.java).allowMainThreadQueries().build()
         val legacy = context.getSharedPreferences("sandbox-browser-test", Context.MODE_PRIVATE)
@@ -63,7 +60,6 @@ class SandboxBrowserViewModelTest {
     @After fun tearDown() {
         viewModels.clear()
         db.close()
-        Dispatchers.resetMain()
     }
 
     private fun vm(
@@ -74,7 +70,7 @@ class SandboxBrowserViewModelTest {
             initializer {
                 SandboxBrowserViewModel(
                     sandboxes, locks, id, path, contentUri = { "content://test/sandboxes/" + it.relativeTo(folder.parentFile!!).path },
-                    copy = copy, activity = activity,
+                    copy = copy, activity = activity, scope = testViewModelScope(),
                 )
             }
         }

@@ -68,7 +68,9 @@ internal class SandboxBrowserViewModel(
     private val copy: SandboxLibraryCopy? = null,
     /** The sandbox's activity log (#20): the owner's deletes and copies here are recorded as "you". */
     private val activity: SandboxActivityLog? = null,
-) : ViewModel() {
+    /** Its viewModelScope. Tests pass one off Dispatchers.Main: see [app.stillwater.ui.mainViewModelScope]. */
+    scope: kotlinx.coroutines.CoroutineScope = app.stillwater.ui.mainViewModelScope(),
+) : ViewModel(scope) {
     private val refreshes = MutableStateFlow(0)
 
     val state: StateFlow<SandboxFolderState> = combine(sandboxes.observe(sandboxId), refreshes) { sandbox, _ -> sandbox }
