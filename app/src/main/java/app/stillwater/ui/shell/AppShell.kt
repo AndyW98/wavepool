@@ -92,7 +92,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -567,15 +571,41 @@ private fun RailItem(entry: SourceEntry, selected: Boolean, onClick: () -> Unit)
                 .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(Sw.Text),
         )
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.clip(CircleShape).clickable(onClick = onClick)) { SourceAvatar(entry, selected, size = 50.dp) }
+        SourceButton(entry, selected, size = 50.dp, onClick = onClick)
     }
+}
+
+/**
+ * What TalkBack says for a source avatar (#94): its name, then whether it's showing and, for a peer, whether it's
+ * reachable. The avatar itself only shows initials or an icon.
+ */
+internal fun sourceStateDescription(entry: SourceEntry, selected: Boolean): String = listOfNotNull(
+    if (selected) "Showing" else null,
+    entry.online?.let { if (it) "Online" else "Offline" },
+).joinToString(", ")
+
+/** A source avatar you can tap, named for TalkBack (the rail and the phone's drawer). */
+@Composable
+private fun SourceButton(entry: SourceEntry, selected: Boolean, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(CircleShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = entry.name
+                stateDescription = sourceStateDescription(entry, selected)
+                this.selected = selected
+            },
+    ) { Box(Modifier.clearAndSetSemantics { }) { SourceAvatar(entry, selected, size = size) } }
 }
 
 @Composable
 private fun RailButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(50.dp).clip(RoundedCornerShape(if (active) 16.dp else 25.dp))
-            .background(if (active) Sw.Accent else Sw.Card).clickable(onClick = onClick),
+            .background(if (active) Sw.Accent else Sw.Card)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            // #94: TalkBack hears which rail destination is showing, not only its colour.
+            .semantics { selected = active },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = if (active) Sw.OnAccent else Sw.TextDim) }
 }
@@ -1129,9 +1159,7 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?, toolsMenu: @
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         sources.forEach { e ->
-                            Box(Modifier.clip(CircleShape).clickable { vm.selectSource(e.id) }) {
-                                SourceAvatar(e, e.id == selected, size = 46.dp)
-                            }
+                            SourceButton(e, e.id == selected, size = 46.dp) { vm.selectSource(e.id) }
                         }
                         Spacer(Modifier.weight(1f))
                         RailButton(Icons.Rounded.Settings, "Settings", active = false) {
