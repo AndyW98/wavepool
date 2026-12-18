@@ -11,12 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -47,6 +42,9 @@ import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.models.progressLabel
 import app.stillwater.ai.models.sizeLine
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.components.SwMenuItem
+import app.stillwater.ui.components.SwSegmented
+import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
@@ -132,20 +130,16 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
             }
             val local = draft.providerType == AiProviderType.ON_DEVICE
             if (connection == null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AiProviderType.entries.forEach { type ->
-                        FilterChip(
-                            selected = draft.providerType == type,
-                            onClick = {
-                                draft = draft.copy(providerType = type)
-                                error = null
-                                notice = null
-                            },
-                            enabled = !busy,
-                            label = { Text(if (type == AiProviderType.ON_DEVICE) "On this device" else "OpenAI-compatible") },
-                        )
-                    }
-                }
+                SwSegmented(
+                    AiProviderType.entries, draft.providerType,
+                    { type ->
+                        draft = draft.copy(providerType = type)
+                        error = null
+                        notice = null
+                    },
+                    label = { if (it == AiProviderType.ON_DEVICE) "On this device" else "OpenAI-compatible" },
+                    enabled = !busy, contentDescription = "Connection type",
+                )
             }
             OutlinedTextField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth(),
                 enabled = !busy, label = { Text("Name") }, singleLine = true)
@@ -183,32 +177,28 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
                     OutlinedTextField(draft.model, { draft = draft.copy(model = it) }, Modifier.fillMaxWidth(),
                         enabled = !busy, label = { Text("Model ID") }, singleLine = true)
                 } else {
-                    ExposedDropdownMenuBox(expanded = picker, onExpandedChange = { open ->
-                        if (!open) {
-                            picker = false
-                        } else if (!busy) {
-                            models = emptyList()
-                            picker = true
-                            perform({ vm.listModels(draft) }) { models = it }
+                    SwSelect(
+                        draft.model.ifBlank { "Select a model" }, picker,
+                        onExpandedChange = { open ->
+                            if (!open) {
+                                picker = false
+                            } else if (!busy) {
+                                models = emptyList()
+                                picker = true
+                                perform({ vm.listModels(draft) }) { models = it }
+                            }
+                        },
+                        label = "Model", fill = true, modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (models.isEmpty()) {
+                            val status = if (busy) "Loading models…" else error?.message ?: "No models listed"
+                            SwMenuItem(status, onClick = {}, enabled = false)
                         }
-                    }) {
-                        OutlinedTextField(
-                            value = draft.model, onValueChange = {}, readOnly = true,
-                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                            label = { Text("Model") }, placeholder = { Text("Select a model") }, singleLine = true,
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = picker) },
-                        )
-                        ExposedDropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
-                            if (models.isEmpty()) {
-                                val status = if (busy) "Loading models…" else error?.message ?: "No models listed"
-                                DropdownMenuItem(text = { Text(status) }, onClick = {}, enabled = false)
-                            }
-                            models.forEach { model ->
-                                DropdownMenuItem(text = { Text(model) }, onClick = {
-                                    draft = draft.copy(model = model)
-                                    picker = false
-                                })
-                            }
+                        models.forEach { model ->
+                            SwMenuItem(model, selected = model == draft.model, onClick = {
+                                draft = draft.copy(model = model)
+                                picker = false
+                            })
                         }
                     }
                 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
+import app.stillwater.ui.components.SwCard
 import app.stillwater.ui.theme.Sw
 
 /** The pages Settings is organised into; each holds some of the existing sections, unchanged. */
@@ -188,9 +189,8 @@ private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit, onOp
     }
 }
 
+/** A group of settings: the design system's bordered [SwCard]. */
 @Composable
 fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = Sw.Card, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
-    }
+    SwCard(content = content)
 }

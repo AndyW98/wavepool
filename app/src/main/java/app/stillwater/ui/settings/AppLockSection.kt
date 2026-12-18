@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +17,7 @@ import app.stillwater.lock.canUseAppLock
 import app.stillwater.lock.promptUnlock
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
+import app.stillwater.ui.components.SwSegmented
 import app.stillwater.ui.theme.Sw
 
 @Composable
@@ -43,16 +41,10 @@ fun ColumnScope.AppLockSection() {
             else if (available) (activity as? FragmentActivity)?.let { a -> promptUnlock(a, onSuccess = { lock.update { it.copy(enabled = true) } }) }
         }
         if (p.enabled) {
-            Row(Modifier.padding(top = 4.dp)) {
-                SingleChoiceSegmentedButtonRow {
-                    LockTimeout.entries.forEachIndexed { i, t ->
-                        SegmentedButton(
-                            selected = p.timeout == t, onClick = { lock.update { it.copy(timeout = t) } },
-                            shape = SegmentedButtonDefaults.itemShape(i, LockTimeout.entries.size),
-                        ) { Text(t.label, style = MaterialTheme.typography.labelMedium) }
-                    }
-                }
-            }
+            SwSegmented(
+                LockTimeout.entries, p.timeout, { t -> lock.update { it.copy(timeout = t) } },
+                label = { it.label }, contentDescription = "Lock after",
+            )
         }
         ToggleRow(
             "Hide in recent apps",

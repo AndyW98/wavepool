@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,7 +42,15 @@ object Sw {
     val Offline: Color @Composable @ReadOnlyComposable get() = LocalSwPalette.current.offline
     val Danger: Color @Composable @ReadOnlyComposable get() = LocalSwPalette.current.danger
     val Warning: Color @Composable @ReadOnlyComposable get() = LocalSwPalette.current.warning
+
+    /** Resting outline of cards and compact controls (same as [Hairline]). */
+    val Border: Color @Composable @ReadOnlyComposable get() = LocalSwPalette.current.hairline
+    /** Outline of an open, pressed or focused control: a step between the hairline and muted text. */
+    val BorderStrong: Color @Composable @ReadOnlyComposable get() = LocalSwPalette.current.borderStrong
 }
+
+/** The stronger outline, kept visible against the card (3:1 is the WCAG target for control boundaries). */
+val SwPalette.borderStrong: Color get() = lerp(hairline, textMuted, 0.55f)
 
 private fun schemeFor(p: SwPalette): ColorScheme {
     val base = if (p.isDark) darkColorScheme() else lightColorScheme()
@@ -65,25 +74,30 @@ private fun schemeFor(p: SwPalette): ColorScheme {
 }
 
 private val base = Typography()
+
+/**
+ * Compact type scale (Linear/Primer-like): 14sp body with 20sp lines, 12sp captions, semibold titles.
+ * Sizes stay in sp so the user's font scale still applies.
+ */
 private val typography = Typography(
-    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = (-0.2).sp),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
-    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-    bodyLarge = base.bodyLarge.copy(fontSize = 15.sp),
-    bodyMedium = base.bodyMedium.copy(fontSize = 14.sp),
-    bodySmall = base.bodySmall.copy(fontSize = 12.sp),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-    labelMedium = base.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.2).sp),
+    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 26.sp, letterSpacing = (-0.1).sp),
+    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
+    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodyLarge = base.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
+    bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+    bodySmall = base.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp),
+    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
+    labelMedium = base.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp),
 )
 
 private val shapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    small = RoundedCornerShape(SwRadius.md),
+    medium = RoundedCornerShape(SwRadius.lg),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(20.dp),
 )
 
 @Composable
