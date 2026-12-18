@@ -64,6 +64,7 @@ nav:
   - Developer guide:
       - Architecture: developer/architecture.md
       - Design system: developer/design-system.md
+      - Chat-first migration: developer/chat-first-migration.md
       - Building: developer/building.md
       - Testing: developer/testing.md
       - Peer protocol: developer/peer-protocol.md
