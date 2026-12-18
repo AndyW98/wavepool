@@ -6,16 +6,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
+import app.stillwater.testing.testViewModelScope
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.source.SourceId
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,14 +34,12 @@ class SandboxFileManagerTest {
     private val viewModels = ViewModelStore()
 
     @Before fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-        vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c) } })[AppViewModel::class]
+        vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c, testViewModelScope()) } })[AppViewModel::class]
     }
 
     @After fun tearDown() {
         c.aiSettings.setEnabled(false)
         viewModels.clear()
-        Dispatchers.resetMain()
     }
 
     private fun <T> await(block: suspend () -> T) = runBlocking { withTimeout(10_000) { block() } }

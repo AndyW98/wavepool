@@ -47,8 +47,10 @@ internal class ChatViewModel(
      * process death when this is the view model's own saved state.
      */
     private val drafts: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle(),
+    /** Its viewModelScope. Tests pass one off Dispatchers.Main: see [app.stillwater.ui.mainViewModelScope]. */
+    scope: kotlinx.coroutines.CoroutineScope = app.stillwater.ui.mainViewModelScope(),
     private val describeTarget: suspend (ChatTarget?) -> String,
-) : ViewModel() {
+) : ViewModel(scope) {
     val chats = dao.observeChats()
     fun searchChats(query: String) = if (query.isBlank()) chats else dao.searchChats(query.trim())
     val connections = dao.observeConnections()

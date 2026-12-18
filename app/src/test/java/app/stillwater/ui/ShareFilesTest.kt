@@ -2,6 +2,7 @@ package app.stillwater.ui
 
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
+import app.stillwater.testing.testViewModelScope
 import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.Origin
@@ -12,13 +13,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,16 +37,14 @@ class ShareFilesTest {
     private val viewModels = ViewModelStore()
 
     @Before fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         // FileProvider caches its roots statically; each Robolectric test has a new files dir, so start fresh.
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
             .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
-        vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c) } })[AppViewModel::class]
+        vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c, testViewModelScope()) } })[AppViewModel::class]
     }
 
     @After fun tearDown() {
         viewModels.clear()
-        Dispatchers.resetMain()
     }
 
     private fun <T> await(block: suspend () -> T) = runBlocking { withTimeout(5_000) { block() } }
