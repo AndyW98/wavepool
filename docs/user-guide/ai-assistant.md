@@ -216,6 +216,13 @@ speech** choice. Tap **Read aloud** while a reply is still being written to foll
 Formatting, code blocks and web addresses are skipped; a link is read as its text. **Stop speech**,
 sending a new message, or **Stop speaking** in voice mode stops the speech at once.
 
+### Choose a model for a chat
+
+Open the connection menu under the chat title to choose a model endpoint for that chat.
+The menu indicates whether the model runs on this device or on a server, and whether the
+connection enables tools or images. Choose **Use default connection** to follow changes to
+the default in Settings. An on-device-only sandbox blocks server choices.
+
 ### Voice mode
 
 With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** under the chat to

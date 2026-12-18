@@ -101,6 +101,22 @@ class ChatViewModelTest {
         db.close()
     }
 
+    @Test fun `a chat can override its endpoint and return to the current default`() = runBlocking {
+        val local = connection.copy(
+            id = "on-device", name = "On this device", providerType = AiProviderType.ON_DEVICE,
+            canSeeImages = false, canUseTools = false, isDefault = false,
+        )
+        db.ai().upsertConnection(local)
+        vm.setConnection("chat", local.id).join()
+        assertEquals(local.id, db.ai().getChat("chat")?.connectionId)
+        assertEquals(local.id, vm.sessionFor("chat").connection()?.id)
+        assertEquals("On this device · Text only", connectionCapabilities(local))
+
+        vm.setConnection("chat", null).join()
+        assertNull(db.ai().getChat("chat")?.connectionId)
+        assertEquals(connection.id, vm.sessionFor("chat").connection()?.id)
+    }
+
     @Test fun `delivers streamed text and ordered instructions`() = runBlocking {
         val session = vm.sessionFor("chat")
         val job = vm.send(session, "Hello")

@@ -233,7 +233,7 @@ internal class ChatViewModel(
         if (_selected.value === session) selectRecent()
     }
 
-    fun setConnection(chatId: String, id: String) = viewModelScope.launch {
+    fun setConnection(chatId: String, id: String?) = viewModelScope.launch {
         client.request { dao.setChatConnection(chatId, id) }
     }
 

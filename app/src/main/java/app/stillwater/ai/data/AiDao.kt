@@ -92,7 +92,7 @@ interface AiDao {
     suspend fun setSystemPrompt(chatId: String, prompt: String?)
 
     @Query("UPDATE ai_chats SET connectionId = :connectionId WHERE id = :chatId")
-    suspend fun setChatConnection(chatId: String, connectionId: String)
+    suspend fun setChatConnection(chatId: String, connectionId: String?)
 
     /** Moves a chat to another sandbox; null means Default. The agent reads it again on its next round. */
     @Query("UPDATE ai_chats SET sandboxId = :sandboxId WHERE id = :chatId")

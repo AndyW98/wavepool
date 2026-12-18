@@ -301,9 +301,12 @@ class ChatSession(
                 }
                 if (!retrying) add(AiMessage(AiRole.USER, text, images))
             }
-            agent.run(
-                provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
-                sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox,
+            val harness = WavePoolHarness(agent, provider, ::sandbox, ::sandboxFolder, ::browserSandbox, ::recordActivity)
+            harness.run(
+                HarnessTurn(
+                    chatId, connection.model, history,
+                    toolsEnabled = connection.canUseTools && harness.capabilities.tools, imagesEnabled = connection.canSeeImages,
+                ),
                 beforeStep = {
                     awaitResume()
                     val latest = dao.getChat(chatId)

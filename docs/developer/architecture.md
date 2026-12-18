@@ -330,7 +330,9 @@ reader's open `PdfPages` document. The stored image attachment is represented by
 
 A chat belongs to a sandbox. The sandbox can store separate execution-host and harness IDs,
 and the chat can override either one. Null values inherit from the sandbox and then the built-in
-Android host and Wave Pool harness. The model endpoint is selected separately. A chat whose
+Android host and Wave Pool harness. The model endpoint is selected separately. A chat may
+override the endpoint or continue following the default. The built-in harness adapter
+streams turn events and delegates tool execution, approvals and sandbox checks to AiAgent. A chat whose
 execution target is unavailable fails before opening its model provider.
 
 The app owns chat sessions and their in-flight replies so reopening a screen reconnects to the

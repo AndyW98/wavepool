@@ -360,12 +360,20 @@ private fun ChatConversation(
                         connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
                         picker, { picker = it }, enabled = !busy && !voiceActive,
                     ) {
+                        val default = OnDeviceOnly.connectionFor(connections.firstOrNull { it.isDefault }, connections, onDeviceOnly)
+                        SwMenuItem(
+                            "Use default connection",
+                            supporting = default?.let { "${it.name} · ${it.model}" },
+                            selected = chat.connectionId == null,
+                            enabled = default != null,
+                            onClick = { picker = false; vm.setConnection(chat.id, null) },
+                        )
                         connections.forEach { choice ->
                             val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
                             SwMenuItem(
                                 "${choice.name} · ${choice.model}",
-                                supporting = if (allowed) null else "Not in this sandbox: on-device model only",
-                                selected = choice.id == connection?.id,
+                                supporting = if (allowed) connectionCapabilities(choice) else "On-device models only in this sandbox",
+                                selected = choice.id == chat.connectionId && allowed,
                                 enabled = allowed,
                                 onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
                             )
@@ -867,3 +875,11 @@ private fun shareMarkdown(context: Context, authority: String, directory: File, 
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 }
+
+
+internal fun connectionCapabilities(connection: AiConnectionEntity): String = buildList {
+    add(if (connection.providerType == app.stillwater.ai.data.AiProviderType.ON_DEVICE) "On this device" else "Server")
+    if (connection.canUseTools) add("Tools enabled")
+    if (connection.canSeeImages) add("Images enabled")
+    if (!connection.canUseTools && !connection.canSeeImages) add("Text only")
+}.joinToString(" · ")
