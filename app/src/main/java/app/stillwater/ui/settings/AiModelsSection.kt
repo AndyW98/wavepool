@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.models.HfException
 import app.stillwater.ai.models.HfRepo
 import app.stillwater.ai.models.HuggingFaceModels
+import app.stillwater.ai.models.ModelFormat
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.ModelStore
 import app.stillwater.ai.models.UseCase
@@ -51,7 +52,8 @@ internal fun AiUseCases(store: ModelStore, hf: HuggingFaceModels? = null) {
         offeredUseCases.forEach { UseCaseRow(store, it) }
         AiToggle("Download on Wi-Fi only", wifiOnly, subtitle = "Models are large; mobile data may cost you.", onChange = store::setWifiOnly)
         TextButton(onClick = { customise = !customise }) { Text(if (customise) "Customise models ⌄" else "Customise models ›") }
-        if (customise) offeredUseCases.forEach { CustomModelRow(store, it, hf) }
+        // A model made of several files (sherpa-onnx) can only come from its own release.
+        if (customise) offeredUseCases.filter { store.defaultSpec(it).format != ModelFormat.SHERPA_ONNX }.forEach { CustomModelRow(store, it, hf) }
     }
 }
 

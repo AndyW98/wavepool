@@ -16,6 +16,11 @@ object OpenSourceNotices {
         ),
         OpenSourceNotice("whisper.cpp", "MIT", "https://github.com/ggml-org/whisper.cpp", "Speech to text engine (v1.9.6)"),
         OpenSourceNotice("llama.cpp", "MIT", "https://github.com/ggml-org/llama.cpp/blob/v1.1.0/LICENSE", "On-device chat engine (v1.1.0)"),
+        OpenSourceNotice(
+            "sherpa-onnx", "Apache-2.0", "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE",
+            "Streaming speech recognition engine (v2.0.4 release AAR)",
+        ),
+        OpenSourceNotice("ONNX Runtime", "MIT", "https://github.com/microsoft/onnxruntime/blob/main/LICENSE", "Runs sherpa-onnx's models"),
         OpenSourceNotice("TTS.cpp", "MIT", "https://github.com/mmwillet/TTS.cpp/blob/c04c77a/LICENSE", "Kokoro speech synthesis engine"),
     )
 

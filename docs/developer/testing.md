@@ -117,6 +117,11 @@ These need real devices on a real network:
   a spoken question and a long recording take, memory use, cancelling mid-transcription, the transcription
   notification, a job pausing while recording and resuming, and "On this device" speech to text in a
   chat and voice mode.
+- sherpa-onnx on a phone (`libsherpa-onnx-jni.so`, `libonnxruntime.so`): that both libraries load on each
+  ABI, the live speech model downloads, passes its size and SHA-256 checks and extracts, and partial results
+  appear while speaking. Android recognition fed through `EXTRA_AUDIO_SOURCE` (Android 13+): whether the
+  phone's recognition service accepts fed audio, gives partials, and works in airplane mode. Then run the
+  speech recognition benchmark below.
 
 ## Tool-call benchmark (on-device models, #22)
 
@@ -147,6 +152,35 @@ valid on the first try, retried, calls read from text, calls dropped after the l
 time per task) and a row per task with the problems found. It is saved to
 `Android/data/app.wavepool/files/tool-benchmark-<time>.md`. No results have been recorded yet;
 add them to `architecture.md` (Local chat) after a device run, with the phone and the date.
+
+## Speech recognition benchmark (#72)
+
+Latency, accuracy and CPU use of the speech recognition backends only mean something on a phone. The JVM
+tests cover the logic around them with fakes: `SherpaStreamingBackendTest`, `WhisperBackendTest`,
+`AndroidSpeechBackendTest`, `AsrBenchmarkTest` (latency measurement in virtual time, word error rate, report),
+`BenchmarkClipsTest` and `SherpaArchiveTest` (model extraction).
+
+Debug builds have a `SpeechBenchmarkActivity`. Turn on AI and set up the models of the backends to compare
+(**Speak to the assistant** for Whisper, **Live speech recognition** for sherpa-onnx), then:
+
+```sh
+adb shell am start -n app.wavepool/app.stillwater.debug.SpeechBenchmarkActivity \
+    --ei repeats 3                                   # optional, default 1
+#   --es backends android,android-on-device,whisper,sherpa   # optional, default all
+#   --es clips /sdcard/Download/a.wav,/sdcard/Download/b.wav # optional, default the live speech model's test clips
+#   --es language en  --ez realtime false  --es load chat   # optional
+adb logcat -s SpeechBenchmark                         # progress and the report
+```
+
+Clips must be 16 kHz mono 16-bit WAV; put what was said in `<clip>.txt` beside each (or a `trans.txt`) to get
+a word error rate. The default clips are LibriSpeech, which the sherpa-onnx model was trained on, so record
+your own phrases too before drawing conclusions about accuracy. `--es load chat` keeps the on-device chat
+model writing during every run, to see recognition under load. Run once with the network on and once in
+airplane mode: the **Network** column records which, and Android's default service may fail or fall back
+offline. CPU time counts only this app's process, so it misses the work Android's recognition service does
+in its own process. The Markdown report is saved to
+`Android/data/app.wavepool/files/speech-benchmark-<time>.md`. No results have been recorded yet; add them to
+`architecture.md` (Speech recognition backends) after a device run, with the phone and the date.
 
 Before a release, check by hand:
 

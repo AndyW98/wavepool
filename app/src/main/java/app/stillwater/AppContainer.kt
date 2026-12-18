@@ -197,7 +197,10 @@ class AppContainer(context: Context) {
 
     val modelSetup = app.stillwater.ai.models.ModelSetup(
         http,
-        preparers = mapOf(app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT to app.stillwater.isolation.CheckpointConverter.preparer),
+        preparers = mapOf(
+            app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT to app.stillwater.isolation.CheckpointConverter.preparer,
+            app.stillwater.ai.models.ModelPreparation.SHERPA_ARCHIVE to app.stillwater.ai.models.SherpaArchive.preparer,
+        ),
     )
 
     /** The on-device chat model, kept loaded between replies; freed when the chat closes or AI turns off. */
@@ -241,6 +244,32 @@ class AppContainer(context: Context) {
         val file = modelStore.readyFile(useCase)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
         app.stillwater.ai.speech.WhisperEngine.open(file)
+    }
+
+    /**
+     * Every speech recognition backend behind one interface (#72): Android's services, whisper.cpp and sherpa-onnx
+     * streaming. The speech benchmark (debug builds) compares them; voice mode will pick one by its id.
+     */
+    val asrBackends: List<app.stillwater.ai.speech.asr.SpeechRecognitionBackend> by lazy {
+        val liveSpeech = app.stillwater.ai.models.UseCase.LIVE_SPEECH
+        listOf(
+            app.stillwater.ai.speech.asr.AndroidSpeechBackend(appContext, onDevice = false),
+            app.stillwater.ai.speech.asr.AndroidSpeechBackend(appContext, onDevice = true),
+            app.stillwater.ai.speech.asr.WhisperBackend(
+                { speechEngines.open(it) },
+                ready = { modelStore.readyFile(app.stillwater.ai.models.UseCase.SPEAK_TO_ASSISTANT) != null },
+            ),
+            app.stillwater.ai.speech.asr.SherpaStreamingBackend(
+                decoders = {
+                    if (!aiSettings.enabled.value) throw app.stillwater.ai.provider.AiProviderException("AI is off.")
+                    val file = modelStore.readyFile(liveSpeech)
+                        ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(liveSpeech))
+                    app.stillwater.ai.speech.asr.SherpaOnnxDecoder.open(checkNotNull(file.parentFile))
+                },
+                ready = { modelStore.readyFile(liveSpeech) != null },
+                setUpHint = app.stillwater.ai.models.setUpFirstMessage(liveSpeech),
+            ),
+        )
     }
 
     /** Microphone and playback levels shared by chat speech and Kokoro playback (the voice waveform). */

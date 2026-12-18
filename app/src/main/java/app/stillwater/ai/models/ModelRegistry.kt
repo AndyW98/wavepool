@@ -11,6 +11,9 @@ enum class UseCase(val id: String, val title: String, val available: Boolean = t
     TRANSCRIBE_RECORDINGS("transcribe-recordings", "Transcribe recordings"),
     READ_ALOUD("read-aloud", "Read aloud"),
     CHAT_ON_DEVICE("chat-on-device", "Chat on this device"),
+
+    /** Streaming speech recognition (sherpa-onnx, #72): partial results while you speak. English only for now. */
+    LIVE_SPEECH("live-speech", "Live speech recognition (English, preview)"),
 }
 
 /** One file to download: [sizeBytes] and [sha256] are checked when known (null skips the check). */
@@ -28,6 +31,12 @@ enum class ModelPreparation {
 
     /** `downloads[0]` is a BS-RoFormer PyTorch checkpoint and `downloads[1]` its YAML config: convert to GGUF. */
     BS_ROFORMER_CHECKPOINT,
+
+    /**
+     * `downloads[0]` is a sherpa-onnx model release (`.tar.bz2`): extract the streaming transducer's int8 files and
+     * its test clips next to the installed file, which is written last.
+     */
+    SHERPA_ARCHIVE,
 }
 
 /** The file format an engine loads; "Use a file from this device" checks a picked file's header against it. */
@@ -37,6 +46,9 @@ enum class ModelFormat(val extension: String, val label: String) {
 
     /** whisper.cpp's own ggml model file (`ggml-*.bin`, magic `0x67676d6c`). */
     WHISPER_GGML("bin", "whisper.cpp ggml"),
+
+    /** A folder of sherpa-onnx ONNX files: set up only from its release, never from a single picked file. */
+    SHERPA_ONNX("onnx", "sherpa-onnx"),
 }
 
 /** A model's licence, shown in Settings → About → Open-source licences. */
@@ -188,6 +200,31 @@ object ModelRegistry {
         sourceUrl = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
     )
 
+    private const val SHERPA_MODELS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
+
+    /**
+     * A small (20M parameter) streaming Zipformer transducer for English, trained on LibriSpeech, int8. The release
+     * archive also holds float32 files, which aren't kept. Its test clips are kept for the speech benchmark.
+     */
+    val liveSpeech = ModelSpec(
+        id = "sherpa-zipformer-en-20m",
+        name = "Streaming Zipformer English 20M (int8)",
+        downloads = listOf(
+            ModelDownload(
+                "$SHERPA_MODELS/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2",
+                "sherpa-zipformer-en-20m.tar.bz2",
+                sizeBytes = 127_887_156L,
+                sha256 = "9c559283e8498d3fe95913c79ca1cb454bb26281ac2b102b41306c7d752765d9",
+            ),
+        ),
+        preparation = ModelPreparation.SHERPA_ARCHIVE,
+        installedFileName = "sherpa-zipformer-en-20m/tokens.txt",
+        installedBytes = 44_400_000L,
+        format = ModelFormat.SHERPA_ONNX,
+        licence = ModelLicence("Apache-2.0", "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17"),
+        sourceUrl = "https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-transducer/zipformer-transducer-models.html",
+    )
+
     /**
      * Gemma needs about 4.1 GB free, which a 6 GB phone rarely has. Phones sold as 8 GB report
      * about 7.4 GB total, so the cut-off sits at 7 GB rather than 8.
@@ -201,6 +238,7 @@ object ModelRegistry {
         UseCase.TRANSCRIBE_RECORDINGS -> whisperSmall
         UseCase.READ_ALOUD -> kokoro
         UseCase.CHAT_ON_DEVICE -> chatModel
+        UseCase.LIVE_SPEECH -> liveSpeech
     }
 
     /** Every default model once (use cases may share one), for the licences screen. */
