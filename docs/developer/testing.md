@@ -251,14 +251,18 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
 
 - **Streaming read-aloud** (`SpeechChunker`, `speakPipelined` are tested with fakes): on a phone, check the
   time to first sound while a reply streams, gaps between sentences, and that Stop, a new message and
-  interrupting in voice mode silence it at once, with Kokoro, Android speech and a server voice.
+  **Stop speaking** in voice mode silence it at once, with Kokoro, Android speech and a server voice.
 - **Voice mode** (`VoiceConversation` and `VoiceEars` are tested with fake ears, ask and speak): on a phone,
   check the round trip from the end of a question to the first sound, push to talk (**Done talking**),
-  **Interrupt** while speaking, the pause while an approval is pending, AI off, airplane mode with on-device
+  **Stop speaking** while speaking (sound stops within a moment, the task and its tools keep running, the full
+  reply lands in the chat, the next reply speaks), **Stop task** (the work is cancelled), saying "stop" or "be
+  quiet" during a reply (silences, isn't sent), the pause while an approval is pending, AI off, airplane mode with on-device
   speech and chat, and battery use over a few minutes of conversation. With live recognition set up, also
   check: partial words appear while speaking; talking while a tool runs queues the words and the task
   finishes; talking over the spoken reply on the loudspeaker is heard but the reply's own voice isn't sent
-  back as a message (echo cancellation varies by phone; try with and without headphones); with Android or
+  back as a message (echo cancellation varies by phone; try with and without headphones); barge-in: two
+  words over the reply silence it within about a second, while the reply's own voice on the loudspeaker
+  never cuts it off; with Android or
   Whisper speech to text, the microphone is off while the reply plays and on again afterwards.
 - **Voice waveform** (`audioLevel` and `waveformBars` are pure; `VoiceWaveformTest` checks the states on
   Robolectric): on a phone, check that the bars follow the microphone and each backend's playback (Kokoro,

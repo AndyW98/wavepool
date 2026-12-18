@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.toList
@@ -228,9 +229,10 @@ class VoiceConversationTest {
         runCurrent()
         assertEquals("", talk.heard.value)
         assertEquals(emptyList<String>(), talk.queued.value)
+        // Your own words cut the reply short and go next.
         ears.inputs.send(VoiceInput.Utterance("and tomorrow"))
         runCurrent()
-        assertEquals(listOf("and tomorrow"), talk.queued.value)
+        assertEquals(listOf("ask Weather?", "ask and tomorrow"), fakes.asks())
         playing.complete(Unit)
         runCurrent()
         // The second reply also talks about the forecast: an echo that ends just after speech is still dropped …
@@ -275,14 +277,14 @@ class VoiceConversationTest {
         call.cancelAndJoin()
     }
 
-    @Test fun `interrupting stops the reply and sends what you queued next`() = runTest {
+    @Test fun `stop task cancels the reply and sends what you queued next`() = runTest {
         val ears = LiveEars()
         val fakes = Fakes(ears)
-        var first = true
+        val long = LongReply()
+        fakes.ask = { words -> fakes.events += "ask $words"; if (words == "Tell me a long story") long.flow else flowOf("Re: $words") }
         fakes.speak = { reply, onPlaying ->
             onPlaying()
-            if (first) {
-                first = false
+            if (fakes.events.none { it == "speech stopped" }) {
                 try { awaitCancellation() } finally { fakes.events += "speech stopped" }
             } else fakes.events += "speak ${reply.toList().last()}"
         }
@@ -293,7 +295,10 @@ class VoiceConversationTest {
         assertEquals(VoicePhase.SPEAKING, talk.phase.value)
         ears.inputs.send(VoiceInput.Utterance("actually a short one"))
         runCurrent()
-        talk.interrupt()
+        // Talking over it only silenced the reply; the work goes on until you stop the task.
+        assertEquals(0, fakes.stopped)
+        assertEquals(listOf("ask Tell me a long story", "speech stopped"), fakes.events)
+        talk.stopTask()
         runCurrent()
         assertEquals(1, fakes.stopped)
         assertEquals(
@@ -303,6 +308,177 @@ class VoiceConversationTest {
         assertEquals(VoicePhase.LISTENING, talk.phase.value)
         assertTrue(call.isActive)
         call.cancelAndJoin()
+    }
+
+    /** A reply that keeps arriving (the assistant still writing and running tools) until the test closes it. */
+    private class LongReply {
+        val text = Channel<String>(Channel.UNLIMITED)
+        val flow: Flow<String> = text.receiveAsFlow()
+    }
+
+    /** Speech that plays until cancelled, logging when it starts and stops. */
+    private fun Fakes.speakUntilStopped() {
+        speak = { reply, onPlaying ->
+            reply.first() // The first words arrive before anything plays.
+            events += "speak"
+            onPlaying()
+            try { reply.collect {}; awaitCancellation() } finally { events += "speech stopped" }
+        }
+    }
+
+    @Test fun `stop speaking silences the reply but the task keeps running`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val long = LongReply()
+        fakes.ask = { words -> fakes.events += "ask $words"; if (words == "Sort my files") long.flow else flowOf("Done: $words") }
+        fakes.speakUntilStopped()
+        val talk = fakes.conversation()
+        val call = launch { talk.run() }
+        ears.inputs.send(VoiceInput.Utterance("Sort my files"))
+        long.text.send("Sorting your files")
+        runCurrent()
+        assertEquals(VoicePhase.SPEAKING, talk.phase.value)
+        talk.stopSpeaking()
+        runCurrent()
+        // Speech is off, the work is not: no stop, the phase is back to thinking and the turn still runs.
+        assertEquals(listOf("ask Sort my files", "speak", "speech stopped"), fakes.events)
+        assertEquals(0, fakes.stopped)
+        assertTrue(talk.speechStopped.value)
+        assertEquals(VoicePhase.THINKING, talk.phase.value)
+        ears.inputs.send(VoiceInput.Utterance("then tidy Downloads"))
+        long.text.send("Sorting your files … 40 moved")
+        runCurrent()
+        assertEquals(listOf("then tidy Downloads"), talk.queued.value)
+        assertEquals(listOf("ask Sort my files"), fakes.asks())
+        // The assistant finishes; the queued words go next and that reply speaks again.
+        long.text.close()
+        runCurrent()
+        assertEquals(listOf("ask Sort my files", "ask then tidy Downloads"), fakes.asks())
+        assertEquals(VoicePhase.SPEAKING, talk.phase.value)
+        assertFalse(talk.speechStopped.value)
+        assertEquals("speak", fakes.events.last())
+        call.cancelAndJoin()
+    }
+
+    @Test fun `stop speaking does nothing when no reply is under way`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val talk = fakes.conversation()
+        val call = launch { talk.run() }
+        runCurrent()
+        talk.stopSpeaking()
+        assertFalse(talk.speechStopped.value)
+        ears.inputs.send(VoiceInput.Utterance("Hello"))
+        runCurrent()
+        assertEquals(listOf("ask Hello", "speak Re: Hello"), fakes.events)
+        call.cancelAndJoin()
+    }
+
+    @Test fun `stop speaking before the reply plays keeps that reply quiet`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val long = LongReply()
+        fakes.ask = { words -> fakes.events += "ask $words"; long.flow }
+        fakes.speakUntilStopped()
+        val talk = fakes.conversation()
+        val call = launch { talk.run() }
+        ears.inputs.send(VoiceInput.Utterance("Index my PDFs"))
+        runCurrent()
+        talk.stopSpeaking()
+        runCurrent()
+        long.text.send("Indexed 12 PDFs")
+        long.text.close()
+        runCurrent()
+        assertEquals("ask Index my PDFs", fakes.events.last())
+        assertFalse("speech never played", fakes.events.contains("speak"))
+        assertEquals(VoicePhase.LISTENING, talk.phase.value)
+        call.cancelAndJoin()
+    }
+
+    @Test fun `talking over the reply silences it and queues what you say`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val long = LongReply()
+        fakes.ask = { words -> fakes.events += "ask $words"; if (words == "Back up my photos") long.flow else flowOf("Ok") }
+        fakes.speakUntilStopped()
+        val talk = fakes.conversation(clock = { testScheduler.currentTime })
+        val call = launch { talk.run() }
+        ears.inputs.send(VoiceInput.Utterance("Back up my photos"))
+        long.text.send("Backing up 300 photos to the tablet now.")
+        runCurrent()
+        // One word isn't enough to cut the reply off, and its own voice never is.
+        ears.inputs.send(VoiceInput.Partial("hmm"))
+        ears.inputs.send(VoiceInput.Partial("backing up 300 photos"))
+        runCurrent()
+        assertEquals(VoicePhase.SPEAKING, talk.phase.value)
+        ears.inputs.send(VoiceInput.Partial("skip the screenshots"))
+        runCurrent()
+        assertEquals("speech stopped", fakes.events.last())
+        assertTrue(talk.speechStopped.value)
+        assertEquals(VoicePhase.THINKING, talk.phase.value)
+        ears.inputs.send(VoiceInput.Utterance("skip the screenshots"))
+        runCurrent()
+        assertEquals(listOf("skip the screenshots"), talk.queued.value)
+        assertEquals(0, fakes.stopped)
+        long.text.close()
+        runCurrent()
+        assertEquals(listOf("ask Back up my photos", "ask skip the screenshots"), fakes.asks())
+        call.cancelAndJoin()
+    }
+
+    @Test fun `saying stop silences the reply and isn't sent`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val long = LongReply()
+        fakes.ask = { words -> fakes.events += "ask $words"; if (words == "Convert the videos") long.flow else flowOf("Ok") }
+        fakes.speakUntilStopped()
+        val talk = fakes.conversation()
+        val call = launch { talk.run() }
+        ears.inputs.send(VoiceInput.Utterance("Convert the videos"))
+        long.text.send("Converting four videos")
+        runCurrent()
+        ears.inputs.send(VoiceInput.Partial("stop"))
+        runCurrent()
+        assertTrue(talk.speechStopped.value)
+        ears.inputs.send(VoiceInput.Utterance("Stop."))
+        ears.inputs.send(VoiceInput.Utterance("okay, be quiet please"))
+        runCurrent()
+        assertEquals(emptyList<String>(), talk.queued.value)
+        assertEquals(0, fakes.stopped)
+        long.text.close()
+        runCurrent()
+        assertEquals(listOf("ask Convert the videos"), fakes.asks())
+        // With no reply under way, "stop" is just something you said.
+        ears.inputs.send(VoiceInput.Utterance("stop"))
+        runCurrent()
+        assertEquals(listOf("ask Convert the videos", "ask stop"), fakes.asks())
+        call.cancelAndJoin()
+    }
+
+    @Test fun `half duplex ears listen again once speech is stopped`() = runTest {
+        val mic = Phrases()
+        val fakes = Fakes(mic.ears)
+        val long = LongReply()
+        fakes.ask = { words -> fakes.events += "ask $words"; long.flow }
+        fakes.speakUntilStopped()
+        val talk = fakes.conversation()
+        val call = launch { talk.run() }
+        mic.phrases.send("Find duplicates")
+        long.text.send("Looking for duplicates")
+        runCurrent()
+        assertEquals("listen stopped", mic.events.last())
+        talk.stopSpeaking()
+        runCurrent()
+        assertEquals("listen", mic.events.last())
+        assertEquals(VoicePhase.THINKING, talk.phase.value)
+        call.cancelAndJoin()
+    }
+
+    @Test fun `stop phrases are recognised and other words are not`() {
+        listOf("stop", "Stop.", "stop talking", "OK, stop please", "be quiet", "Shh", "that’s enough", "hey assistant stop")
+            .forEach { assertTrue(it, isStopSpeakingCommand(it)) }
+        listOf("", "please", "stop the download", "don't stop", "cancel the task", "stop working on it", "quiet hours on")
+            .forEach { assertFalse(it, isStopSpeakingCommand(it)) }
     }
 
     @Test fun `the microphone stays off while an action waits for approval`() = runTest {
