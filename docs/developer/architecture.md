@@ -468,9 +468,10 @@ It is not a view onto the library: library access is one of its settings
     `/workspace`, runs the code there, walks it afterwards (skipping names starting with `.` and links), and
     sends back only what changed; `control.js` checks the shape and limits before the app checks again.
 
-    Python's network is a `PythonNetwork` built per run: `offered` is false when `SandboxPolicy.network`
-    is `Denied` (the page then refuses every request itself), and each request goes through
-    `SandboxCall.networkRefusal` before `SandboxHttp` sends it: `Denied` → refused with the policy's reason,
+    Python's network is a `PythonNetwork` built per run. When it starts offline, every well-formed bridge
+    request is refused and logged by the app, even if the sandbox is later enabled during that run.
+    In a run started with network access, each request goes through `SandboxCall.networkRefusal` before
+    `SandboxHttp` sends it: `Denied` → refused with the policy's reason,
     `NeedsAsk` → the agent's `decide` with a `PendingApproval` whose action is the display-only
     `SandboxCall.NETWORK_REQUEST`, arguments `{"method","url"}` and `sandboxReason` (no "Always allow"; the
     sandbox is read again after the card), `Allowed` → sent. No `NeedsApproval` event is emitted for these
@@ -510,7 +511,7 @@ It is not a view onto the library: library access is one of its settings
     | `LIBRARY_WRITE` + `CODE` | `copy_sandbox_file_to_library` | library Read and write, and Run code On (Ask → `NeedsAsk`) |
     | `LIBRARY_READ` + `CODE` | `copy_library_file_to_sandbox` | library Read only or Read and write, and Run code On (Ask → `NeedsAsk`) |
     | `BROWSER` + `NETWORK` | every `browser_*` (`BrowserAction`, `SandboxPolicy.BROWSER_NEEDS`) | Browser on, and Network On (Ask → `NeedsAsk`, asked once per new host in a browser session: see **Browser and Network (#26)**) |
-    | `NETWORK` | Python's `stillwater_http` (through `SandboxPolicy.network`, per request) | Network On (Ask → `NeedsAsk`) |
+    | `NETWORK` | Python HTTP requests, web download submissions and browser tools | Network On (Ask → `NeedsAsk`) |
     | `NONE` | `create_plugin` (saves a disabled plugin for review; its approval is Ask) | always |
 
     The sandbox file tools follow **Run code** because the folder is the code sandbox's folder.
