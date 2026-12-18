@@ -451,12 +451,13 @@ class AppContainer(context: Context) {
      * the app's lifetime, from `StillwaterApp`'s start-up work.
      */
     suspend fun followBrowserNetwork() {
-        kotlinx.coroutines.flow.combine(sandboxes.observe(), browserSession.sandbox) { list, _ -> list }
-            .collect { list ->
-                withContext(Dispatchers.Main) {
-                    browserSession.enforceNetwork { id ->
-                        val network = list.firstOrNull { it.id == id }?.network ?: app.stillwater.ai.sandbox.SandboxSwitch.OFF
-                        network == app.stillwater.ai.sandbox.SandboxSwitch.OFF
+        kotlinx.coroutines.flow.combine(sandboxes.observe(), browserSession.sandbox) { _, active -> active?.id }
+            .collect { id ->
+                if (id != null) {
+                    // The Room list can lag behind a newly created sandbox. Check the current row.
+                    val network = sandboxes.get(id)?.network
+                    if (network == null || network == app.stillwater.ai.sandbox.SandboxSwitch.OFF) {
+                        withContext(Dispatchers.Main) { browserSession.enforceNetwork { it == id } }
                     }
                 }
             }
