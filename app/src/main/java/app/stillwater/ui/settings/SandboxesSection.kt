@@ -283,8 +283,9 @@ internal fun browserSubtitle(supported: Boolean, network: SandboxSwitch = Sandbo
 
 /** #26: Network covers code's requests and the browser. */
 internal const val NETWORK_EXPLANATION =
-    "Whether code and the browser in this sandbox can reach the internet. Ask each time asks before each request " +
-        "from code, and before the assistant's browser goes to each new site in a session."
+    "Controls internet access for code, downloads and the browser in this sandbox. Ask each time " +
+        "prompts before code requests and downloads, and before the assistant visits a new site in a session. " +
+        "The model connection follows On-device model only."
 
 internal fun switchLabel(value: SandboxSwitch) = when (value) {
     SandboxSwitch.OFF -> "Off"
