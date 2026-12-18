@@ -1,7 +1,9 @@
 package app.stillwater.ai.agent.opencode
 
 import app.stillwater.ai.provider.AiProviderException
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -72,6 +74,35 @@ class OpenCodeClientTest {
             assertEquals(0, server.requestCount)
             client.verifyHost()
             assertTrue(runCatching { client.pendingPermissions("ses_test") }.exceptionOrNull() is AiProviderException)
+        }
+    }
+
+    @Test fun `the event stream exposes only the selected session and supported event kinds`() = runBlocking {
+        MockWebServer().apply { start() }.use { server ->
+            server.enqueue(MockResponse.Builder().code(401).build())
+            server.enqueue(MockResponse.Builder().body("""{"data":[]}""").build())
+            server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(
+                """
+                event: session.text.delta
+                data: {"type":"session.text.delta","data":{"sessionID":"ses_other","delta":"other chat"}}
+
+                event: credential.updated
+                data: {"type":"credential.updated","data":{"sessionID":"ses_test"}}
+
+                event: session.text.delta
+                data: {"id":"event_1","type":"session.text.delta","data":{"sessionID":"ses_test","delta":"Hello"}}
+
+                event: session.idle
+                data: {"id":"event_2","type":"session.idle","data":{"sessionID":"ses_test"}}
+
+
+                """.trimIndent(),
+            ).build())
+            val client = OpenCodeClient(server.url("/").toString(), OkHttpClient()) { "test-password" }
+            client.verifyHost()
+            val events = withTimeout(5_000) { client.events("ses_test").toList() }
+            assertEquals(listOf("session.text.delta", "session.idle"), events.map { it.type })
+            assertEquals("Hello", events.first().data["delta"]?.jsonPrimitive?.content)
         }
     }
 

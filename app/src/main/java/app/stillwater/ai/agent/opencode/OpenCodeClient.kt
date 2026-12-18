@@ -4,6 +4,9 @@ import app.stillwater.ai.provider.AiProviderException
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +23,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.sse.EventSource
+import okhttp3.sse.EventSourceListener
+import okhttp3.sse.EventSources
 
 /** Client for OpenCode's v2 API. Authentication stays in the header and never follows a redirect. */
 internal class OpenCodeClient(
@@ -43,6 +49,7 @@ internal class OpenCodeClient(
 
     /** A successful probe requires a protected API and working credentials. */
     suspend fun verifyHost() {
+        verified = false
         val path = listOf("session")
         if (request(path, authenticated = false).status != 401) {
             throw AiProviderException("OpenCode must require authentication before Wave Pool can use it.")
@@ -76,10 +83,12 @@ internal class OpenCodeClient(
     suspend fun pendingPermissions(sessionId: String): List<OpenCodePermission> =
         requireArray(request(listOf("session", sessionId, "permission")).json()).map { element ->
             val row = element as? JsonObject ?: throw AiProviderException("OpenCode returned an invalid permission.")
-            val scopedSession = (row["sessionID"] as? JsonPrimitive)?.content
-            val id = (row["id"] as? JsonPrimitive)?.content?.takeIf { it.matches(PATH_SEGMENT) }
-            val action = (row["action"] as? JsonPrimitive)?.content
-            val resources = (row["resources"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }
+            val scopedSession = row["sessionID"].stringValue()
+            val id = row["id"].stringValue()?.takeIf { it.matches(PATH_SEGMENT) }
+            val action = row["action"].stringValue()
+            val resources = (row["resources"] as? JsonArray)?.map {
+                it.stringValue() ?: throw AiProviderException("OpenCode returned an invalid permission resource.")
+            }
             if (scopedSession != sessionId || id == null || action.isNullOrBlank() || resources == null) {
                 throw AiProviderException("OpenCode returned an invalid permission for this session.")
             }
@@ -97,6 +106,41 @@ internal class OpenCodeClient(
         }).requireSuccess()
     }
 
+    /** OpenCode streams instance-wide events. Only expose the selected session and requested event kinds. */
+    fun events(sessionId: String): Flow<OpenCodeEvent> = callbackFlow {
+        require(sessionId.matches(PATH_SEGMENT))
+        if (!verified) throw AiProviderException("Verify the OpenCode host before starting a session.")
+        val url = base.newBuilder().addPathSegment("api").addPathSegment("event").apply {
+            OpenCodeEvent.KINDS.forEach { addQueryParameter("types", it) }
+        }.build()
+        val request = Request.Builder().url(url)
+            .header("Authorization", authorization())
+            .header("Accept", "text/event-stream")
+            .build()
+        val source = EventSources.createFactory(client).newEventSource(request, object : EventSourceListener() {
+            override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
+                val event = OpenCodeEvent.parse(sessionId, type, data) ?: return
+                if (trySend(event).isFailure) {
+                    close(AiProviderException("OpenCode events could not keep up. Reconnect to the saved session."))
+                }
+            }
+
+            override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
+                if (response?.code == 401) verified = false
+                close(AiProviderException("The OpenCode event connection was interrupted."))
+            }
+
+            override fun onClosed(eventSource: EventSource) { close() }
+        })
+        awaitClose { source.cancel() }
+    }
+
+    private suspend fun authorization(): String {
+        val secret = password()
+        if (secret.isBlank()) throw AiProviderException("Set a password or a paired OpenCode token.")
+        return Credentials.basic("opencode", secret, Charsets.UTF_8)
+    }
+
     private suspend fun request(
         path: List<String>,
         payload: JsonObject? = null,
@@ -112,11 +156,7 @@ internal class OpenCodeClient(
             if (path == listOf("session") && payload == null) addQueryParameter("limit", "1")
         }.build()
         val request = Request.Builder().url(url).apply {
-            if (authenticated) {
-                val secret = password()
-                if (secret.isBlank()) throw AiProviderException("Set a password or a paired OpenCode token.")
-                header("Authorization", Credentials.basic("opencode", secret, Charsets.UTF_8))
-            }
+            if (authenticated) header("Authorization", authorization())
             if (payload != null) post(payload.toString().toRequestBody(JSON))
         }.build()
         return suspendCancellableCoroutine { result ->
@@ -147,6 +187,9 @@ internal class OpenCodeClient(
             })
         }
     }
+
+    private fun kotlinx.serialization.json.JsonElement?.stringValue(): String? =
+        (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun requireArray(json: JsonObject): JsonArray =
         json["data"] as? JsonArray ?: throw AiProviderException("OpenCode returned an unexpected response.")

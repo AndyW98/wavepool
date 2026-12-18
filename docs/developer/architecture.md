@@ -349,7 +349,8 @@ no text or tool calls. Completed tool rounds stay in the request history.
 The transport targets the [OpenCode v2.6.4 API](https://github.com/anomalyco/opencode/blob/v2.6.4/packages/protocol/openapi.json).
 It requires an authenticated host and HTTPS outside loopback. It scopes requests to the chosen
 session and sends only one-time approval decisions. Stable session and prompt IDs allow the
-caller to reconnect without resending an action. This transport is internal. Selecting an
+caller to reconnect without resending an action. The event stream filters OpenCode's
+instance-wide events to the selected session and supported event kinds. This transport is internal. Selecting an
 OpenCode host in the app still requires event translation, host credential storage, and a way
 to enforce the chat's sandbox permissions and record native actions on the remote host.
 
