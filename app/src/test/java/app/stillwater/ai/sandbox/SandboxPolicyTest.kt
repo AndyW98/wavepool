@@ -155,6 +155,7 @@ class SandboxPolicyTest {
                 "copy_sandbox_file_to_library" to setOf(LIBRARY_WRITE, CODE),
                 "copy_library_file_to_sandbox" to setOf(LIBRARY_READ, CODE),
                 "create_plugin" to setOf(NONE),
+                "request_sandbox_folder" to setOf(NONE),
             ),
             SandboxPolicy.BUILT_IN,
         )
