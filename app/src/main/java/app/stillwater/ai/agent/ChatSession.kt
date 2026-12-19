@@ -50,6 +50,7 @@ data class PendingApproval(
     val canAlwaysAllow: Boolean = sandboxReason == null,
     val sandboxName: String? = null,
     val requestId: String = UUID.randomUUID().toString(),
+    val allowLabel: String = "Allow once",
 )
 
 internal enum class ApprovalOutcome(val label: String) {
@@ -323,6 +324,8 @@ class ChatSession(
             agent.run(
                 provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
                 sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox,
+                sandboxId = { dao.getChat(chatId)?.let { it.sandboxId ?: Sandboxes.DEFAULT_ID } },
+                sandboxGrantActivity = { id, entry -> activityLog?.record(id, chatId, entry) },
                 beforeStep = {
                     awaitResume()
                     val latest = dao.getChat(chatId)

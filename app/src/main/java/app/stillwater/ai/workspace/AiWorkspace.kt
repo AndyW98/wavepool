@@ -186,6 +186,7 @@ internal class AiWorkspace(
 
     val actions: List<AiAction> = listOf(
         folderChange,
+        SandboxFileReadAction(locks),
         action("list_sandbox_files",
             "List the files and folders in this chat's sandbox folder, recursively, with sizes. " +
                 "Pass a folder path to list only that folder.",

@@ -3,6 +3,7 @@ package app.stillwater.ai.sandbox
 import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.workspace.SandboxFileReadAction
 
 /**
  * What a tool needs from its chat's sandbox. Every tool maps to at least one (the copy tools of #19 to two); unknown
@@ -87,6 +88,7 @@ object SandboxPolicy {
         "copy_library_file_to_sandbox" to setOf(SandboxCapability.LIBRARY_READ, SandboxCapability.CODE),
         "create_plugin" to setOf(SandboxCapability.NONE),
         "request_sandbox_folder" to setOf(SandboxCapability.NONE),
+        SandboxFileReadAction.ID to setOf(SandboxCapability.NONE),
     )
 
     /** Tools that used to exist; a plugin step naming one is refused with this text. */

@@ -1,6 +1,7 @@
 package app.stillwater.ai.sandbox
 
 import android.util.Log
+import app.stillwater.ai.workspace.SandboxFileReadAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -143,7 +144,7 @@ class SandboxActivityLog(
          * length is kept.
          */
         private val contentResults = setOf(
-            "read_sandbox_file", "list_sandbox_files", "run_python", "open_library_file", "search_library",
+            "read_sandbox_file", SandboxFileReadAction.ID, "list_sandbox_files", "run_python", "open_library_file", "search_library",
         )
 
         /** Hides anything in [text] that looks like a key, token or password. */
