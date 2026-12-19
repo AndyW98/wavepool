@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/AndyW98/wavepool/compare/v1.1.0...v1.2.0) (2026-12-19)
+
+### Features
+
+* **assistant:** run sandbox chats in OpenCode on a paired host ([84fbfef](https://github.com/AndyW98/wavepool/commit/84fbfefd07b7ec7b8644f84338ab8230c21ebd31)), closes [#130](https://github.com/AndyW98/wavepool/issues/130) [#76](https://github.com/AndyW98/wavepool/issues/76) [#128](https://github.com/AndyW98/wavepool/issues/128) [#78](https://github.com/AndyW98/wavepool/issues/78) [#77](https://github.com/AndyW98/wavepool/issues/77) [#130](https://github.com/AndyW98/wavepool/issues/130) [#101](https://github.com/AndyW98/wavepool/issues/101)
+* **harness:** add harness adapter contract and capability discovery ([98feb1e](https://github.com/AndyW98/wavepool/commit/98feb1e55c30a8790e13fe8f5d4f5bff5c826e1e)), closes [#74](https://github.com/AndyW98/wavepool/issues/74)
+* **harness:** drive OpenCode servers through the harness adapter ([dcf7061](https://github.com/AndyW98/wavepool/commit/dcf706131c32149ab57c52cb12e40a8261a944c9)), closes [#75](https://github.com/AndyW98/wavepool/issues/75)
+
 ## [1.1.0](https://github.com/AndyW98/wavepool/compare/v1.0.0...v1.1.0) (2026-12-19)
 
 ### Features
