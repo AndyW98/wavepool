@@ -32,7 +32,8 @@ Full docs: `docs/` (published to GitHub Pages). Architecture: `docs/developer/ar
 
 Android only. **Do not** add (without sign-off): web/desktop clients, accounts or cloud sync,
 multi-user features, server/Docker offload or server configuration UI. The `LibrarySource` seam is
-where a future server source would plug in. When unsure whether something is in scope, ask.
+where a future server source would plug in. Exception signed off by the owner (2026-12-19, issue #78): agent harnesses may run on a
+user-managed desktop/homelab execution host over authenticated, encrypted transport with explicit pairing. When unsure whether something is in scope, ask.
 
 AI features are owner-approved (originally in Stillwater's
 [issue #6](https://github.com/AndyW98/stillwater/issues/6)). Keep all AI

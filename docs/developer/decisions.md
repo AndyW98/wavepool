@@ -37,6 +37,7 @@ These need explicit sign-off from the owner before they change.
 | App lock uses the system credential | No PIN of our own to store or forget; requires a device screen lock. |
 | Built-in page scanner as a fallback | Finds files, HLS/DASH streams and embeds on pages yt-dlp doesn't recognise, in the preview and on download. No headless browser: pages that build their player only in scripts stay unsupported, as in MeTube. |
 | yt-dlp updates itself daily (unmetered networks) | The bundled copy ages quickly and sites change often; MeTube always runs a current yt-dlp. |
+| Agent harnesses may run on a user-managed remote host | Iteration 10 (#78). The owner signed off on this exception to the server-offload non-goal on 2026-12-19. It covers only agent harness execution on the owner's own desktop or homelab, over authenticated, encrypted transport with explicit pairing. Library files are still never served from or copied to a server. |
 
 ## AI assistant
 
@@ -83,5 +84,5 @@ These need explicit sign-off from the owner before they change.
 
 - Web or desktop clients.
 - Accounts, cloud sync, or multi-user features.
-- Server / Docker offload (deferred; the `LibrarySource` seam is ready for it).
+- Server / Docker offload of the library (deferred; the `LibrarySource` seam is ready for it). Agent harness execution on a user-managed host is the signed-off exception (see above).
 - Circumventing DRM.
