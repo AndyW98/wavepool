@@ -5,6 +5,8 @@ import app.stillwater.ai.actions.SandboxEnvironmentAction
 import app.stillwater.ai.sandbox.ActivityOutcome
 import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxCall
+import app.stillwater.ai.sandbox.SandboxPolicy
+import app.stillwater.ai.sandbox.SandboxVerdict
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
@@ -163,7 +165,22 @@ internal class AiWorkspace(
 
         override suspend fun run(argumentsJson: String): String {
             val request = json.decodeFromString<FolderChange>(argumentsJson)
-            return inSandbox { _, files -> io { files.createOneFolder(request.path) } }
+            val call = call()
+            val changed = SandboxPolicy.refusal(SandboxVerdict.Denied("the approved sandbox is no longer available"))
+            val folder = call.folder() ?: return changed
+            return locks.withLock(folder) {
+                withContext(Dispatchers.IO) {
+                    // A chat can move while this tool waits for the owner's file operation.
+                    if (call.folder() != folder) return@withContext changed
+                    try {
+                        SandboxFiles(folder).createOneFolder(request.path)
+                    } catch (e: SandboxPathException) {
+                        SandboxPolicy.refusal(SandboxVerdict.Denied(e.message.orEmpty()))
+                    } catch (_: IOException) {
+                        "Couldn't access the sandbox folder."
+                    }
+                }
+            }
         }
     }
 
