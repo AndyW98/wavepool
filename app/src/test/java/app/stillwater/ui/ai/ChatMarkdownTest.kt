@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,17 +34,25 @@ import org.robolectric.annotation.Config
 class ChatMarkdownTest {
     @get:Rule val compose = createComposeRule()
 
+    private fun awaitText(text: String, substring: Boolean = false) {
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test fun `renders both fence styles and leaves escaped fences as text`() {
         val content = mutableStateOf("$BACKTICKS kotlin\nval first = 1\n$BACKTICKS")
         compose.setContent {
             StillwaterTheme(Palettes.default) { ChatMarkdown(content.value) }
         }
-        compose.onNodeWithText("kotlin").assertExists()
+        awaitText("kotlin")
         compose.onNodeWithContentDescription("Copy code").assertExists()
         compose.runOnIdle { content.value = "~~~python\nprint(42)\n~~~" }
-        compose.onNodeWithText("python").assertExists()
+        awaitText("python")
         compose.onNodeWithContentDescription("Copy code").assertExists()
         compose.runOnIdle { content.value = "\\${BACKTICKS}kotlin\nval escaped = 1\n\\$BACKTICKS" }
+        awaitText("val escaped = 1", substring = true)
         compose.onNodeWithContentDescription("Copy code").assertDoesNotExist()
     }
 
@@ -52,11 +61,11 @@ class ChatMarkdownTest {
         compose.setContent {
             StillwaterTheme(Palettes.default) { ChatMarkdown(content.value) }
         }
-        compose.onNodeWithText("json").assertExists()
-        compose.onNodeWithText("{}", substring = true).assertExists()
+        awaitText("json")
+        awaitText("{}", substring = true)
         compose.runOnIdle { content.value += "\n$BACKTICKS\n\nDone" }
-        compose.onNodeWithText("{}", substring = true).assertExists()
-        compose.onNodeWithText("Done").assertExists()
+        awaitText("Done")
+        awaitText("{}", substring = true)
     }
 
     @Test fun `scrolls long lines and copies the full block while collapsed`() {
@@ -68,7 +77,7 @@ class ChatMarkdownTest {
                 Box(Modifier.width(240.dp)) { ChatMarkdown("$BACKTICKS\n$code\n$BACKTICKS") }
             }
         }
-        compose.onNodeWithText("Code").assertExists()
+        awaitText("Code")
         compose.onNodeWithText("line 20", substring = true).assertDoesNotExist()
         val scroll = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
         assertTrue(scroll.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].maxValue() > 0f)
