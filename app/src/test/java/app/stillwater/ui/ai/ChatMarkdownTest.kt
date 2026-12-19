@@ -6,14 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ui.theme.Palettes
@@ -69,14 +69,16 @@ class ChatMarkdownTest {
         compose.onNodeWithText("Code").assertExists()
         compose.onNodeWithText("line 20", substring = true).assertDoesNotExist()
         val scroll = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
-        scroll.performSemanticsAction(SemanticsActions.ScrollBy) { it(100f, 0f) }
-        compose.waitForIdle()
-        assertTrue(scroll.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value() > 0f)
+        assertTrue(scroll.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].maxValue() > 0f)
+        scroll.performTouchInput { swipeLeft() }
+        compose.waitUntil {
+            scroll.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value() > 0f
+        }
         compose.onNodeWithContentDescription("Copy code").performClick()
         compose.runOnIdle {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val clipboard = context.getSystemService(ClipboardManager::class.java)
-            assertEquals(code, clipboard.primaryClip!!.getItemAt(0).text.toString().removeSuffix("\n"))
+            assertEquals(code, clipboard.primaryClip!!.getItemAt(0).text.toString())
         }
         compose.onNodeWithText("Show all code").performClick()
         compose.onNodeWithText("line 20", substring = true).assertExists()

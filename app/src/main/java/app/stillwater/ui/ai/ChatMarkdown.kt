@@ -38,10 +38,11 @@ import androidx.compose.ui.unit.dp
 import app.stillwater.ui.theme.Sw
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
-import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.model.NoOpImageTransformerImpl
 import kotlinx.coroutines.launch
+import org.intellij.markdown.MarkdownTokenTypes
+import org.intellij.markdown.ast.ASTNode
 
 @Composable
 internal fun ChatMarkdown(content: String) {
@@ -49,9 +50,8 @@ internal fun ChatMarkdown(content: String) {
     val components = remember {
         markdownComponents(
             codeFence = { model ->
-                MarkdownCodeFence(model.content, model.node, model.typography.code) { code, language, style ->
-                    ChatCodePanel(code, language, style)
-                }
+                val fence = remember(model.content, model.node) { readChatCodeFence(model.content, model.node) }
+                ChatCodePanel(fence.code, fence.language, model.typography.code)
             },
             codeBlock = { model ->
                 MarkdownCodeBlock(model.content, model.node, model.typography.code) { code, language, style ->
@@ -61,6 +61,24 @@ internal fun ChatMarkdown(content: String) {
         )
     }
     SelectionContainer { Markdown(content, components = components, imageTransformer = noRemoteImages) }
+}
+
+private data class ChatCodeFence(val code: String, val language: String?)
+
+/** Only the opening EOL and the EOL framing a closing fence are omitted. An open fence keeps its final content. */
+private fun readChatCodeFence(source: String, node: ASTNode): ChatCodeFence {
+    val children = node.children
+    val language = children.firstOrNull { it.type == MarkdownTokenTypes.FENCE_LANG }
+        ?.let { source.substring(it.startOffset, it.endOffset).trim().takeWhile { char -> !char.isWhitespace() } }
+    val openingEnd = children.indexOfFirst { it.type == MarkdownTokenTypes.EOL }
+    if (openingEnd < 0) return ChatCodeFence("", language)
+    val body = children.drop(openingEnd + 1)
+        .filter { it.type == MarkdownTokenTypes.CODE_FENCE_CONTENT || it.type == MarkdownTokenTypes.EOL }
+    val parts = if (children.lastOrNull()?.type == MarkdownTokenTypes.CODE_FENCE_END &&
+        body.lastOrNull()?.type == MarkdownTokenTypes.EOL
+    ) body.dropLast(1) else body
+    val code = buildString { parts.forEach { append(source, it.startOffset, it.endOffset) } }
+    return ChatCodeFence(code, language)
 }
 
 @Composable
