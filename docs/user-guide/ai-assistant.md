@@ -123,8 +123,12 @@ context** to choose a collection of local library files for this chat. Only the 
 files go with new messages. Use the existing attachment controls to send an image, or approve an
 action if the assistant needs to open a file. Use **Chat instructions** for collection-specific guidance.
 
-Code blocks include a copy button. Open the action count below a reply in progress or a previous
-turn to review what the assistant returned from its tools. Requests for approval stay above the composer.
+Code blocks in chat show the language when the message specifies one and highlight common languages.
+Swipe horizontally to read long lines. **Copy code** copies the full block, including lines hidden
+in the preview. Select **Show all code** to expand a long block.
+
+Open the action count below a reply in progress or a previous turn to review what the assistant
+returned from its tools. Requests for approval stay above the composer.
 
 Set **Custom instructions** in Settings to guide every chat. Use **Chat instructions** in the chat
 menu for a single conversation. When the two conflict, the chat instructions take precedence.

@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -69,11 +68,6 @@ import app.stillwater.ui.components.SwMenuItem
 import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.settings.SandboxSettingsDialog
 import app.stillwater.ui.theme.Sw
-import com.mikepenz.markdown.m3.Markdown
-import com.mikepenz.markdown.compose.components.markdownComponents
-import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
-import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
-import com.mikepenz.markdown.model.NoOpImageTransformerImpl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -653,7 +647,7 @@ private fun ChatMessage(
     when (message.role) {
         AiRole.USER -> Surface(color = Sw.Sidebar, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(12.dp)) {
-                if (message.content.isNotBlank()) SelectionContainer { Text(message.content) }
+                if (message.content.isNotBlank()) ChatMarkdown(message.content)
                 if (details.attachedVideoPositions.isNotEmpty()) {
                     Text("Video frames · ${details.attachedVideoPositions.joinToString()} ms", color = Sw.TextDim,
                         style = MaterialTheme.typography.bodySmall)
@@ -663,7 +657,7 @@ private fun ChatMessage(
         }
         AiRole.ASSISTANT -> {
             if (message.content.isNotBlank()) {
-                ChatReplyMarkdown(message.content)
+                ChatMarkdown(message.content)
             }
             if (actions.isNotEmpty()) ActionHistory(actions)
         }
@@ -700,43 +694,6 @@ private fun ChatMessage(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ChatReplyMarkdown(content: String) {
-    val noRemoteImages = remember { NoOpImageTransformerImpl() }
-    val components = markdownComponents(
-        codeFence = { model ->
-            MarkdownCodeFence(model.content, model.node, model.typography.code) { code, language, style ->
-                ChatCodeBlock(code, language, style)
-            }
-        },
-        codeBlock = { model ->
-            MarkdownCodeBlock(model.content, model.node, model.typography.code) { code, language, style ->
-                ChatCodeBlock(code, language, style)
-            }
-        },
-    )
-    SelectionContainer { Markdown(content, components = components, imageTransformer = noRemoteImages) }
-}
-
-@Composable
-private fun ChatCodeBlock(code: String, language: String?, style: androidx.compose.ui.text.TextStyle) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    Surface(color = Sw.Sidebar, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(language.orEmpty().ifBlank { "Code" }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                ChatIconTooltip("Copy code") {
-                    IconButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Code", code))) } }) {
-                        Icon(Icons.Rounded.ContentCopy, "Copy code", Modifier.size(18.dp))
-                    }
-                }
-            }
-            Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), style = style, color = Sw.Text)
         }
     }
 }
