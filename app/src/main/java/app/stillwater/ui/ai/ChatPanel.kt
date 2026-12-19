@@ -509,7 +509,8 @@ private fun ChatConversation(
         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                text, { text = it }, Modifier.weight(1f), enabled = !busy && !voiceActive && connection != null,
+                // #69: you can write your next message while the assistant works; Send comes back when it is done.
+                text, { text = it }, Modifier.weight(1f), enabled = !voiceActive && connection != null,
                 placeholder = { Text("Message", color = Sw.TextMuted) }, maxLines = 4, shape = RoundedCornerShape(18.dp),
             )
             if (busy) {

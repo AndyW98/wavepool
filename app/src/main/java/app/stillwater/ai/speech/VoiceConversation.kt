@@ -1,8 +1,13 @@
 package app.stillwater.ai.speech
 
 import app.stillwater.ai.provider.AiProviderException
+import app.stillwater.ai.agent.LiveTask
+import app.stillwater.ai.agent.TaskPhase
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,9 +17,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the assistant's side of a voice conversation is doing now; [label] is what the chat shows. */
 enum class VoicePhase(val label: String) {
@@ -45,6 +50,11 @@ enum class VoicePhase(val label: String) {
  *   "stop" or "be quiet" ([isStopSpeakingCommand]) silences it. A stop phrase is not sent; anything else you say is
  *   queued as usual. Only [stopTask] (a button, never a voice command) cancels the work.
  * - While an action waits for approval the microphone stays off and nothing is sent; the approval is never skipped.
+ * - Spoken progress (#69): tools keep running while you talk. Asking how it's going ("what's happening?",
+ *   "status", [isProgressQuestion]) while a reply is under way is answered at once from the live [task], never sent.
+ *   With [progressUpdates] on, a [ProgressNarrator] adds a short update now and then (an approval to give, an action
+ *   that takes long). Updates go into the reply's own speech ([Script]) between its paragraphs, so they never talk
+ *   over it; after speech was stopped none are said, but a question you ask is still answered.
  * - Turning AI off ends the conversation with an [AiProviderException].
  */
 class VoiceConversation(
@@ -54,6 +64,10 @@ class VoiceConversation(
     private val stopReply: () -> Unit,
     private val aiEnabled: Flow<Boolean>,
     private val approvalPending: Flow<Boolean>,
+    /** The chat's live task (#93), for spoken progress (#69); null when no reply has run yet. */
+    private val task: StateFlow<LiveTask?> = MutableStateFlow(null),
+    /** Whether to say proactive progress updates while tools run, read at the start of each reply (#69). */
+    private val progressUpdates: () -> Boolean = { true },
     /** Milliseconds, for the echo tail after speech ends; tests pass the test scheduler's clock. */
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -80,7 +94,11 @@ class VoiceConversation(
 
     private val speaking = MutableStateFlow(false)
     @Volatile private var turn: Job? = null
+    @Volatile private var turnScope: CoroutineScope? = null
     @Volatile private var voice: Job? = null
+    @Volatile private var script: Script? = null
+    @Volatile private var narrator: ProgressNarrator? = null
+    @Volatile private var replyPhase = VoicePhase.THINKING
     @Volatile private var micOpen = false
     @Volatile private var spoken = ""
     @Volatile private var speechEndedAt = Long.MIN_VALUE
@@ -103,7 +121,10 @@ class VoiceConversation(
             }
         } finally {
             turn = null
+            turnScope = null
             voice = null
+            script = null
+            narrator = null
             micOpen = false
             speaking.value = false
             _speechStopped.value = false
@@ -123,7 +144,7 @@ class VoiceConversation(
      * tools, approvals) and what you queued is sent when it is done. Does nothing when no reply is under way.
      */
     fun stopSpeaking() {
-        if (turn?.isActive != true || _speechStopped.value) return
+        if (turn?.isActive != true) return
         _speechStopped.value = true
         voice?.cancel()
     }
@@ -167,6 +188,10 @@ class VoiceConversation(
                 } else if (turn?.isActive == true && isStopSpeakingCommand(words)) {
                     // "Stop" while a reply is under way silences it; it is a command, not a message to send.
                     stopSpeaking()
+                } else if (turn?.isActive == true && isProgressQuestion(words)) {
+                    // "What's happening?" while a reply is under way is answered at once, not sent (#69).
+                    if (speaking.value) stopSpeaking()
+                    answerProgress()
                 } else {
                     if (speaking.value) stopSpeaking()
                     _queued.update { it + words }
@@ -191,35 +216,32 @@ class VoiceConversation(
             }
             val words = _queued.getAndUpdate { emptyList() }.joinToString(" ")
             if (words.isBlank()) continue
-            var replyPhase = VoicePhase.THINKING
+            replyPhase = VoicePhase.THINKING
             _phase.value = replyPhase
             spoken = ""
             _speechStopped.value = false
+            val script = Script()
+            val narrator = ProgressNarrator()
+            this@VoiceConversation.script = script
+            this@VoiceConversation.narrator = narrator
             coroutineScope {
                 val reply = launch {
-                    val text = ask(words).onEach { spoken = it }
-                    val talking = launch {
-                        try {
-                            speak(text) {
-                                replyPhase = VoicePhase.SPEAKING
-                                speaking.value = true
-                                if (_phase.value != VoicePhase.WAITING_FOR_APPROVAL) _phase.value = replyPhase
-                            }
-                        } finally {
-                            if (speaking.value) speechEndedAt = clock()
-                            speaking.value = false
-                        }
-                    }
+                    turnScope = this
+                    val text = ask(words)
+                    val talking = launch { say(script.from(0)) }
                     voice = talking
                     if (_speechStopped.value) talking.cancel()
-                    talking.join()
-                    voice = null
-                    if (_speechStopped.value) {
-                        // Speech was stopped, not the work: follow the reply quietly until the assistant is done.
-                        replyPhase = VoicePhase.THINKING
-                        if (_phase.value != VoicePhase.WAITING_FOR_APPROVAL) _phase.value = replyPhase
-                        text.collect {}
+                    // #69: concise spoken updates while tools run; the reply's own speech carries them.
+                    // It always follows the task (so "what's happening?" knows how long a step has run).
+                    val narrating = launch { narrate(narrator, script, speakUp = progressUpdates()) }
+                    text.collect {
+                        script.reply(it)
+                        spoken = script.text.value
                     }
+                    script.done.value = true
+                    narrating.cancel()
+                    talking.join()
+                    voice?.join()
                 }
                 turn = reply
                 val approvals = launch {
@@ -230,7 +252,10 @@ class VoiceConversation(
                 reply.join()
                 approvals.cancel()
                 turn = null
+                turnScope = null
                 voice = null
+                this@VoiceConversation.script = null
+                this@VoiceConversation.narrator = null
             }
             if (approvalPending.first()) {
                 // The reply ended while an approval is still pending: nothing is heard or sent until it is decided.
@@ -241,12 +266,82 @@ class VoiceConversation(
         }
     }
 
+    /** Speaks [text] (the reply, or one progress line) and keeps the phase and echo bookkeeping in step. */
+    private suspend fun say(text: Flow<String>) {
+        try {
+            speak(text) {
+                replyPhase = VoicePhase.SPEAKING
+                speaking.value = true
+                if (_phase.value != VoicePhase.WAITING_FOR_APPROVAL) _phase.value = replyPhase
+            }
+        } finally {
+            if (speaking.value) speechEndedAt = clock()
+            speaking.value = false
+            // Speech was stopped, not the work: follow the reply quietly until the assistant is done.
+            if (replyPhase == VoicePhase.SPEAKING && script?.done?.value != true) {
+                replyPhase = VoicePhase.THINKING
+                if (_phase.value == VoicePhase.SPEAKING) _phase.value = replyPhase
+            }
+        }
+    }
+
+    /** Adds the narrator's proactive updates to the spoken reply while it is quiet (between sentences, during tools). */
+    private suspend fun narrate(narrator: ProgressNarrator, script: Script, speakUp: Boolean) {
+        while (true) {
+            val now = clock()
+            val seen = task.value
+            // Never over the reply's own words: an update waits until what was said before it has been heard.
+            val canSpeak = speakUp && !_speechStopped.value && voice?.isActive == true && !speaking.value
+            narrator.next(seen, now, canSpeak)?.let { update ->
+                script.say(update)
+                spoken = script.text.value
+                narrator.said(now)
+            }
+            // Look again when the task changes (an approval is said at once), or after a tick for the time.
+            withTimeoutOrNull(PROGRESS_TICK_MS) { task.first { it !== seen } }
+        }
+    }
+
+    /**
+     * "What's happening?" while a reply is under way (#69): answered at once from the live task, never sent. With
+     * the reply's speech on it is said in the reply's voice between sentences; after speech was stopped it is said
+     * on its own and speech stays off for the rest of the reply.
+     */
+    private fun answerProgress() {
+        val narrator = narrator
+        val now = clock()
+        val task = task.value
+        val script = script
+        val talking = voice
+        if (!_speechStopped.value && talking?.isActive == true && script != null) {
+            // The reply's words are still arriving: they come next and answer the question themselves.
+            if (task?.phase == TaskPhase.WRITING) return
+            script.say(ProgressNarrator.describe(task, now, narrator?.runningSince(task)))
+            spoken = script.text.value
+            narrator?.said(now)
+            return
+        }
+        val scope = turnScope?.takeIf { turn?.isActive == true } ?: return
+        val line = ProgressNarrator.describe(task, now, narrator?.runningSince(task))
+        narrator?.said(now)
+        spoken = listOf(spoken, line).filter(String::isNotBlank).joinToString("\n\n")
+        // One line at a time: a line still playing finishes first. "Stop" silences them all.
+        val previous = talking?.takeIf { it.isActive }
+        voice = scope.launch {
+            previous?.join()
+            say(flowOf(line))
+        }
+    }
+
     companion object {
         /** How long after the reply stops playing an utterance is still checked for echo (an endpoint takes a pause). */
         const val ECHO_TAIL_MS = 2_000L
 
         /** Words of a (non-echo) partial transcript that count as talking over the reply. */
         const val BARGE_IN_WORDS = 2
+
+        /** How often the narrator looks at the live task for a proactive update (#69). */
+        const val PROGRESS_TICK_MS = 1_000L
     }
 
     /** Whether [partial], heard while the reply plays, means you are talking over it: a stop phrase or a few words. */
@@ -272,3 +367,33 @@ private val STOP_SPEAKING_PHRASES = setOf(
     "stop", "stop it", "stop talking", "stop speaking", "stop reading", "be quiet", "quiet", "hush", "shush",
     "shh", "silence", "shut up", "that's enough", "enough", "pause", "mute", "wait",
 )
+
+/**
+ * What a reply's voice says, as one growing text (#69): the reply as it streams in, with progress lines added
+ * between its paragraphs. Speech reads it like a streamed reply, so a progress line is said after the sentences
+ * before it, in the same voice, and never over them.
+ */
+internal class Script {
+    val text = MutableStateFlow("")
+    val done = MutableStateFlow(false)
+    private var reply = ""
+
+    /** The whole reply so far ([full] only grows): its new part is added. */
+    fun reply(full: String) {
+        val delta = if (full.startsWith(reply)) full.substring(reply.length) else full.drop(reply.length)
+        reply = full
+        if (delta.isNotEmpty()) text.update { it + delta }
+    }
+
+    /** A progress line, as a paragraph of its own. Only between the reply's paragraphs (not while it is written). */
+    fun say(line: String) {
+        text.update { (if (it.isBlank()) "" else it.trimEnd() + "\n\n") + line + "\n\n" }
+    }
+
+    /** The text from [offset] as it grows (whole-text emissions, from the first words), ending once [done]. */
+    fun from(offset: Int): Flow<String> = combine(text, done) { t, d -> t.drop(offset) to d }
+        .transformWhile { (t, d) ->
+            if (t.isNotEmpty() || d) emit(t)
+            !d
+        }
+}

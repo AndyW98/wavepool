@@ -119,6 +119,13 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
                 label = "Speaking speed", enabled = !working,
             )
         }
+        if (speech.input != SpeechBackend.OFF && speech.output != SpeechBackend.OFF) {
+            ToggleRow(
+                "Spoken progress in voice mode",
+                "Short updates while the assistant runs actions, such as an approval it needs or a step that takes long",
+                speech.progressUpdates,
+            ) { vm.setSpeech(speech.copy(progressUpdates = it)) }
+        }
         if (speech.input == SpeechBackend.ANDROID || speech.output == SpeechBackend.ANDROID) {
             Text("Android uses your device's selected speech services, which may send text or audio to their provider.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
         }

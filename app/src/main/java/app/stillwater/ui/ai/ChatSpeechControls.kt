@@ -114,6 +114,8 @@ internal fun ChatSpeechControls(
         stopReply = { stop() },
         aiEnabled = c.aiSettings.enabled,
         approvalPending = session.pendingApproval.map { it != null },
+        task = session.task,
+        progressUpdates = { c.aiSettings.speech.value.progressUpdates },
     )
 
     /** Live (streaming) ears when speech to text is on this device and its model is set up, else one utterance at a time. */
