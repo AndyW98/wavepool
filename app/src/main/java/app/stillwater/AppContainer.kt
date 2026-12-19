@@ -444,6 +444,16 @@ class AppContainer(context: Context) {
     val aiActions = app.stillwater.ai.agent.assistantActionRegistry(
         localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace, sandboxCopy,
     )
+    /**
+     * #74: execution hosts and harness adapters. Holds the built-in Android host and the native Wave Pool harness
+     * (the default); Termux (#77), paired remote hosts (#78) and external adapters (#75, #76) register here.
+     */
+    val harnesses by lazy {
+        app.stillwater.ai.harness.HarnessRegistry(
+            aiEnabled = { aiClient.enabled },
+            androidHost = app.stillwater.ai.harness.AndroidExecutionHost(appVersion),
+        )
+    }
     val aiAgent = AiAgent(
         aiActions, aiApprovals,
         currentHost = { sandboxId -> browserSession.activeFor(sandboxId)?.currentHost() },

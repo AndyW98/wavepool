@@ -35,6 +35,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
+import app.stillwater.ai.harness.HarnessRegistry
+import app.stillwater.ai.harness.HarnessResolution
 
 data class PendingApproval(
     val action: AiAction,
@@ -100,6 +102,11 @@ class ChatSession(
     private val approvalSandboxName: suspend (String?) -> String? = { null },
     private val approvalTimeoutMs: Long = 120_000,
     private val sandboxConnectionFor: suspend (String?) -> String? = { null },
+    /**
+     * #74: resolves a chat's execution target to a host and harness adapter, or why it is unavailable; see
+     * [app.stillwater.ai.harness.HarnessRegistry.resolve]. The default knows only the built-in target.
+     */
+    private val resolveTarget: suspend (ExecutionTarget, SandboxSettings) -> HarnessResolution = BUILT_IN_ONLY::resolve,
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -272,11 +279,23 @@ class ChatSession(
         try {
             val chat = dao.getChat(chatId) ?: return
             val target = sandboxTargetFor(chat.sandboxId)?.withThreadOverrides(chat)
-            if (target != ExecutionTarget.BUILT_IN) {
+            if (target == null) {
                 _error.value = "This chat’s execution host or harness is unavailable."
                 return
             }
-            val onDeviceOnly = sandboxFor(chat.sandboxId).onDeviceOnly
+            val sandboxSettings = sandboxFor(chat.sandboxId)
+            when (val resolution = resolveTarget(target, sandboxSettings)) {
+                is HarnessResolution.Unavailable -> {
+                    _error.value = resolution.message
+                    return
+                }
+                is HarnessResolution.Available -> if (!resolution.adapter.isNative) {
+                    // External harness sessions are wired into chats by #128; never fall back to the native tools.
+                    _error.value = "${resolution.adapter.displayName} on ${resolution.host.displayName} can’t run chats yet."
+                    return
+                }
+            }
+            val onDeviceOnly = sandboxSettings.onDeviceOnly
             val connection = connectionFor(chat, onDeviceOnly)
             if (connection == null) {
                 _error.value = if (onDeviceOnly) OnDeviceOnly.NO_LOCAL_MODEL else "Add a connection in Settings → AI."
@@ -507,5 +526,8 @@ class ChatSession(
         private const val STOPPED = "stopped"
         private const val INTERRUPTED = "interrupted"
         internal val STOPPED_MARKERS = setOf(STOPPED, INTERRUPTED)
+
+        /** Resolves only the built-in target, for sessions made without the app's registry (tests). */
+        private val BUILT_IN_ONLY = HarnessRegistry()
     }
 }

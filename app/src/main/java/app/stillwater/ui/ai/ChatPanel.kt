@@ -113,6 +113,7 @@ internal fun ChatPanel(
             status = container.assistantStatus,
             sessions = container.chatSessions,
             sessionScope = container.chatSessionScope,
+            resolveTarget = container.harnesses::resolve,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },

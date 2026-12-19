@@ -332,6 +332,10 @@ A chat belongs to a sandbox. The sandbox can store separate execution-host and h
 and the chat can override either one. Null values inherit from the sandbox and then the built-in
 Android host and Wave Pool harness. The model endpoint is selected separately. A chat whose
 execution target is unavailable fails before opening its model provider.
+`HarnessRegistry` (`ai/harness`, `AppContainer.harnesses`) resolves the target to a host and harness adapter,
+or to a reason it is unavailable; the built-in target resolves to the native Wave Pool harness, which keeps running
+through `AiAgent`. Hosts that can't enforce the sandbox's settings are unavailable. See
+[Harness adapters and execution hosts](harnesses.md).
 
 The app owns chat sessions and their in-flight replies so reopening a screen reconnects to the
 same job and approval prompt. Room stores chat history and completed tool rounds. If the process

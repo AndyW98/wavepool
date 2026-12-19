@@ -253,6 +253,36 @@ class ChatSessionTest {
         assertTrue(session.messages.first().isEmpty())
     }
 
+    @Test fun `an unknown host's reason is shown and nothing reaches a provider`() = runBlocking {
+        val client = AiClient(settings) { error("Unavailable hosts must not use a provider") }
+        val registry = app.stillwater.ai.harness.HarnessRegistry()
+        val session = ChatSession(
+            "chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this,
+            sandboxTargetFor = { ExecutionTarget("nas", "wavepool") }, resolveTarget = registry::resolve,
+        )
+        session.send("hello")?.join()
+        assertEquals(TaskPhase.FAILED, session.task.value?.phase)
+        assertEquals("This chat’s execution host “nas” isn’t set up on this device.", session.error.value)
+    }
+
+    @Test fun `an external harness never falls back to the native tools`() = runBlocking {
+        val client = AiClient(settings) { error("External harness chats must not use the native agent") }
+        val host = app.stillwater.testing.FakeExecutionHost()
+        val registry = app.stillwater.ai.harness.HarnessRegistry(listOf(host), listOf(app.stillwater.testing.FakeHarnessAdapter()))
+        val session = ChatSession(
+            "chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this,
+            sandboxTargetFor = { ExecutionTarget(host.id, app.stillwater.testing.FakeHarnessAdapter.ID) },
+            resolveTarget = registry::resolve,
+        )
+        session.send("hello")?.join()
+        assertEquals(TaskPhase.FAILED, session.task.value?.phase)
+        assertTrue(session.messages.first().isEmpty())
+        // A host that can't enforce the sandbox reports that instead.
+        host.capabilities = app.stillwater.testing.FakeExecutionHost.capabilities(host.id, enforces = emptySet())
+        session.send("hello")?.join()
+        assertTrue(session.error.value.orEmpty(), session.error.value.orEmpty().contains("can’t enforce this sandbox’s settings"))
+    }
+
     @Test fun `a thread overrides either part of the sandbox execution target independently`() = runBlocking {
         val chat = checkNotNull(db.ai().getChat("chat"))
         val target = ExecutionTarget("remote", "custom")
