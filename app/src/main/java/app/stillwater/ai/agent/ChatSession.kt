@@ -49,6 +49,7 @@ data class PendingApproval(
      */
     val canAlwaysAllow: Boolean = sandboxReason == null,
     val sandboxName: String? = null,
+    val requestId: String = UUID.randomUUID().toString(),
 )
 
 internal enum class ApprovalOutcome(val label: String) {

@@ -37,7 +37,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
-internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> Unit) = key(approval) {
+internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> Unit) = key(approval.requestId) {
     val submitted = remember { mutableStateOf(false) }
     val decide: (Decision) -> Unit = {
         if (!submitted.value) {
