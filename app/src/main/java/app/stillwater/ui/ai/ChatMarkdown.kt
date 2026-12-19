@@ -128,15 +128,15 @@ private fun ChatCodePanel(code: String, language: String?, style: TextStyle) {
                     }
                 }
             }
-            Text(
-                marked, Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                style = style.copy(fontFamily = FontFamily.Monospace), color = Sw.Text, softWrap = false,
-            )
             if (expandable) {
                 TextButton(onClick = { expanded = !expanded }) {
                     Text(if (expanded) "Show less code" else "Show all code")
                 }
             }
+            Text(
+                marked, Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                style = style.copy(fontFamily = FontFamily.Monospace), color = Sw.Text, softWrap = false,
+            )
         }
     }
 }
