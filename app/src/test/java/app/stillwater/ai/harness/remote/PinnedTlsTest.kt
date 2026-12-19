@@ -55,10 +55,16 @@ class PinnedTlsTest {
             get(PinnedTls.client(OkHttpClient(), PinnedTls.fingerprint(otherCert.certificate))).close()
             fail("A different certificate was accepted")
         } catch (e: IOException) {
-            assertTrue(e.toString(), e.toString().contains("certificate", ignoreCase = true) || e is javax.net.ssl.SSLException)
+            // OkHttp tries every address of localhost (IPv4 and IPv6) and reports the last failure; the handshake
+            // refusal is then among the suppressed exceptions.
+            assertTrue(e.stackTraceToString(), failures(e).any { it is javax.net.ssl.SSLException || it is java.security.cert.CertificateException })
         }
         assertEquals(0, server.requestCount)
     }
+
+    /** [e] with its causes and suppressed exceptions, recursively. */
+    private fun failures(e: Throwable): List<Throwable> =
+        listOf(e) + listOfNotNull(e.cause).flatMap(::failures) + e.suppressed.flatMap(::failures)
 
     @Test fun `a pin that isn't a fingerprint is refused`() {
         try {
