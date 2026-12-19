@@ -170,19 +170,22 @@ private fun PersistentFileGrants(sandboxId: String, grants: SandboxFileGrants, a
     val paths by remember(sandboxId, grants) { grants.paths(sandboxId) }.collectAsStateWithLifecycle(emptySet())
     val scope = rememberCoroutineScope()
     var pending by remember(sandboxId) { mutableStateOf<String?>(null) }
-    var error by remember(sandboxId) { mutableStateOf<String?>(null) }
-    if (paths.isNotEmpty()) {
+    var failed by remember(sandboxId) { mutableStateOf(emptySet<String>()) }
+    val listedPaths = paths + failed
+    if (listedPaths.isNotEmpty()) {
         Text("Persistent file access", style = MaterialTheme.typography.titleSmall)
         Text("Read-only access to the listed paths in this sandbox.", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
-        for (path in paths.sorted()) {
+        for (path in listedPaths.sorted()) {
+            val retry = path in failed
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(path, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
                 TextButton(
-                    modifier = Modifier.semantics { contentDescription = "Revoke access to $path" },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (retry) "Retry revoking access to $path" else "Revoke access to $path"
+                    },
                     enabled = pending == null,
                     onClick = {
                         pending = path
-                        error = null
                         scope.launch {
                             try {
                                 val revoked = withContext(NonCancellable) {
@@ -194,17 +197,17 @@ private fun PersistentFileGrants(sandboxId: String, grants: SandboxFileGrants, a
                                     )
                                     saved
                                 }
-                                if (!revoked) error = "Could not revoke file access. Try again."
+                                failed = if (revoked) failed - path else failed + path
                             } finally {
                                 pending = null
                             }
                         }
                     },
-                ) { Text("Revoke") }
+                ) { Text(if (retry) "Retry" else "Revoke") }
             }
         }
     }
-    error?.let { Text(it, color = Sw.Danger) }
+    if (failed.isNotEmpty()) Text("Access is blocked until restart. Retry to save the revocation.", color = Sw.Danger)
 }
 
 /** What deleting a sandbox loses; [chats] is null while it is still being counted. */
