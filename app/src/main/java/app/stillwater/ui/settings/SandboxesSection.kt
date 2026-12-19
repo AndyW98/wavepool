@@ -28,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.data.AiConnectionEntity
@@ -45,7 +47,9 @@ import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SwMenuItem
 import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.theme.Sw
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings → AI → Sandboxes: every sandbox with its settings. Shown only while AI is on.
@@ -173,23 +177,30 @@ private fun PersistentFileGrants(sandboxId: String, grants: SandboxFileGrants, a
         for (path in paths.sorted()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(path, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
-                TextButton(enabled = pending == null, onClick = {
-                    pending = path
-                    error = null
-                    scope.launch {
-                        try {
-                            val revoked = grants.revoke(sandboxId, path)
-                            activity.owner(
-                                sandboxId, "revoke_file_read_grant", path,
-                                if (revoked) ActivityOutcome.DONE else ActivityOutcome.FAILED,
-                                if (revoked) "Persistent read grant revoked" else "Could not save revocation",
-                            )
-                            if (!revoked) error = "Could not revoke file access. Try again."
-                        } finally {
-                            pending = null
+                TextButton(
+                    modifier = Modifier.semantics { contentDescription = "Revoke access to $path" },
+                    enabled = pending == null,
+                    onClick = {
+                        pending = path
+                        error = null
+                        scope.launch {
+                            try {
+                                val revoked = withContext(NonCancellable) {
+                                    val saved = grants.revoke(sandboxId, path)
+                                    activity.owner(
+                                        sandboxId, "revoke_file_read_grant", path,
+                                        if (saved) ActivityOutcome.DONE else ActivityOutcome.FAILED,
+                                        if (saved) "Persistent read grant revoked" else "Could not save revocation",
+                                    )
+                                    saved
+                                }
+                                if (!revoked) error = "Could not revoke file access. Try again."
+                            } finally {
+                                pending = null
+                            }
                         }
-                    }
-                }) { Text("Revoke") }
+                    },
+                ) { Text("Revoke") }
             }
         }
     }
