@@ -5,7 +5,7 @@ internal data class ChatCodeToken(val range: IntRange, val kind: ChatCodeTokenKi
 
 /** Lightweight highlighting. Text and unsupported language labels use the same monospaced panel. */
 internal fun chatCodeTokens(code: String, label: String?): List<ChatCodeToken> {
-    val language = label?.trim()?.substringBefore(' ')?.lowercase()
+    val language = label?.trim()?.takeWhile { !it.isWhitespace() }?.lowercase()
     val syntax = when (language) {
         "kt", "kotlin", "java", "js", "javascript", "jsx", "ts", "typescript", "tsx",
         "c", "cpp", "c++", "cs", "csharp", "go", "rust", "rs", "swift" -> cStyle
@@ -27,7 +27,7 @@ internal fun chatCodeTokens(code: String, label: String?): List<ChatCodeToken> {
 
 private class Syntax(comment: String, keywords: String) {
     val tokens = Regex(
-        """(?<comment>${comment})|(?<literal>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b)|\b[A-Za-z_]\w*\b""",
+        """(?<comment>${comment})|(?<literal>"(?:[^"\\\r\n]++|\\.)*+"|'(?:[^'\\\r\n]++|\\.)*+'|\b\d+(?:\.\d+)?\b)|\b[A-Za-z_]\w*\b""",
     )
     val keywords = keywords.split(' ').toSet()
 }
