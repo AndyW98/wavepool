@@ -1,0 +1,254 @@
+package app.stillwater.ai.harness.opencode
+
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Credentials
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.sse.EventSource
+import okhttp3.sse.EventSourceListener
+import okhttp3.sse.EventSources
+
+/** A failed OpenCode request; [message] is shown to the owner. [status] is the HTTP status, when there was one. */
+class OpenCodeException(message: String, val status: Int? = null) : IOException(message)
+
+/**
+ * The parts of OpenCode's HTTP API (`opencode serve`) Wave Pool uses, checked against OpenCode 1.19.6's OpenAPI
+ * document (`GET /doc`) and a running server. The server's password (`OPENCODE_SERVER_PASSWORD`) goes in a Basic
+ * header with the user name `opencode`; requests never follow redirects, so the header can't leak to another host.
+ *
+ * [baseUrl] must be HTTPS, except for a server on this device (127.0.0.1, `localhost`, `::1`). The HTTPS identity is
+ * checked by [http] (a pinned client from `PinnedTls` for a paired remote host).
+ */
+class OpenCodeApi(
+    baseUrl: String,
+    http: OkHttpClient,
+    private val password: suspend () -> String?,
+) {
+    val base: HttpUrl = baseUrl.toHttpUrl().also {
+        require(it.isHttps || it.host in LOCAL_HOSTS) { "Use https:// for an OpenCode server on another machine." }
+        require(it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null) {
+            "Enter the OpenCode address without a user name, password, query or fragment."
+        }
+    }
+
+    private val client = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
+    /** `GET /global/health`: the server's version. */
+    suspend fun version(): String =
+        (get(listOf("global", "health")) as? JsonObject)?.string("version") ?: throw OpenCodeException("OpenCode didn’t report its version.")
+
+    /** Whether the server refuses requests without the password (it must, before Wave Pool uses it). */
+    suspend fun requiresPassword(): Boolean = call(request(url(listOf("api", "health")), authenticated = false)).status == 401
+
+    /** `GET /api/agent` for [directory]: the [OpenCodePermissions.AGENT] agent's rules in evaluation order. */
+    suspend fun agentRules(directory: String): List<OpenCodePermissions.Rule>? {
+        repeat(AGENT_ATTEMPTS) { attempt ->
+            val answer = get(listOf("api", "agent"), mapOf("location[directory]" to directory))
+            // Right after start-up OpenCode answers with no agents while it loads the folder's config.
+            val empty = ((answer as? JsonObject)?.get("data") as? kotlinx.serialization.json.JsonArray)?.isEmpty() == true
+            if (!empty) return OpenCodePermissions.parseAgentRules(answer)
+            if (attempt < AGENT_ATTEMPTS - 1) kotlinx.coroutines.delay(AGENT_RETRY_MILLIS)
+        }
+        return null
+    }
+
+    /**
+     * Creates [directory] (and its parents) on the host. OpenCode has no folder API and can't run a session in a
+     * missing folder, so this starts `mkdir -p -- <directory>` as a one-off process (`POST /api/pty`: a fixed program
+     * and argument list, no shell), waits until the folder answers, and removes the process.
+     */
+    suspend fun ensureFolder(parent: String, directory: String) {
+        val body = """{"command":"mkdir","args":["-p","--",${JsonPrimitive(directory)}],"cwd":${JsonPrimitive(parent)},"title":"Wave Pool sandbox folder"}"""
+        val created = call(request(url(listOf("api", "pty"), mapOf("location[directory]" to parent)), body)).json()
+        val ptyId = ((created as? JsonObject)?.get("data") as? JsonObject)?.string("id")
+        try {
+            repeat(20) {
+                if (call(request(url(listOf("api", "agent"), mapOf("location[directory]" to directory)))).status == 200) return
+                kotlinx.coroutines.delay(250)
+            }
+            throw OpenCodeException("OpenCode couldn’t create $directory.")
+        } finally {
+            if (ptyId != null) runCatching { call(request(url(listOf("api", "pty", segment(ptyId)))).newBuilder().delete().build()) }
+        }
+    }
+
+    /** `POST /api/session` in [directory]; returns the new session's id. The host's own model settings apply. */
+    suspend fun createSession(directory: String): String {
+        val body = """{"agent":"${OpenCodePermissions.AGENT}","location":{"directory":${JsonPrimitive(directory)}}}"""
+        val id = ((post(listOf("api", "session"), body) as? JsonObject)?.get("data") as? JsonObject)?.string("id")
+        return id?.takeIf { it.startsWith("ses") } ?: throw OpenCodeException("OpenCode didn’t return a session.")
+    }
+
+    /** `GET /api/session/{id}`; false when the session doesn't exist (any more). */
+    suspend fun sessionExists(sessionId: String): Boolean {
+        val reply = call(request(url(listOf("api", "session", segment(sessionId)))))
+        if (reply.status == 404) return false
+        reply.requireSuccess()
+        return true
+    }
+
+    /** `POST /api/session/{id}/prompt`. OpenCode admits a message id once, so a retry with the same [messageId] does nothing new. */
+    suspend fun prompt(sessionId: String, messageId: String, text: String) {
+        require(messageId.startsWith("msg_"))
+        val body = """{"id":${JsonPrimitive(messageId)},"prompt":{"text":${JsonPrimitive(text)}},"delivery":"queue"}"""
+        post(listOf("api", "session", segment(sessionId), "prompt"), body)
+    }
+
+    /** `GET /api/session/{id}/permission`: the requests OpenCode is waiting on. */
+    suspend fun permissions(sessionId: String): List<OpenCodePermission> {
+        val data = (get(listOf("api", "session", segment(sessionId), "permission")) as? JsonObject)?.get("data")
+        return (data as? kotlinx.serialization.json.JsonArray)?.mapNotNull { OpenCodeEventMapper.parsePermission(it, sessionId) }.orEmpty()
+    }
+
+    /** `POST /api/session/{id}/permission/{request}/reply` with `once` or `reject` (never `always`). */
+    suspend fun reply(sessionId: String, permissionId: String, allow: Boolean) {
+        val body = """{"reply":"${if (allow) "once" else "reject"}"}"""
+        val reply = call(request(url(listOf("api", "session", segment(sessionId), "permission", segment(permissionId), "reply")), body))
+        if (reply.status == 404) return // already answered or gone
+        reply.requireSuccess()
+    }
+
+    /** `GET /api/session/active`: whether [sessionId] is still working. */
+    suspend fun isActive(sessionId: String): Boolean {
+        val data = (get(listOf("api", "session", "active")) as? JsonObject)?.get("data") as? JsonObject
+        return data?.containsKey(sessionId) == true
+    }
+
+    /** `POST /api/session/{id}/interrupt`. */
+    suspend fun interrupt(sessionId: String) {
+        call(request(url(listOf("api", "session", segment(sessionId), "interrupt")), "")).requireSuccess()
+    }
+
+    /** `GET /api/fs/list`, relative to [directory]. */
+    suspend fun list(directory: String, path: String): List<Pair<String, Boolean>> {
+        val reply = get(listOf("api", "fs", "list"), mapOf("location[directory]" to directory, "path" to path)) as? JsonObject
+        return (reply?.get("data") as? kotlinx.serialization.json.JsonArray)?.mapNotNull {
+            val row = it as? JsonObject ?: return@mapNotNull null
+            val p = row.string("path") ?: return@mapNotNull null
+            p.trimEnd('/') to (row.string("type") == "directory")
+        }.orEmpty()
+    }
+
+    /** `GET /api/fs/read/{path}`, relative to [directory]. */
+    suspend fun read(directory: String, path: String): ByteArray {
+        val url = url(listOf("api", "fs", "read") + path.split('/').map(::segment), mapOf("location[directory]" to directory))
+        val reply = call(request(url), raw = true)
+        reply.requireSuccess()
+        return reply.bytes
+    }
+
+    /** `GET /api/session/{id}/event`: the session's durable events from the start, then live ones. */
+    fun events(sessionId: String): Flow<JsonObject> = callbackFlow {
+        val url = url(listOf("api", "session", segment(sessionId), "event"))
+        val request = request(url).newBuilder().header("Accept", "text/event-stream").build()
+        val source = EventSources.createFactory(client).newEventSource(request, object : EventSourceListener() {
+            override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
+                if (data.length > MAX_EVENT_CHARS) return
+                val json = runCatching { Json.parseToJsonElement(data) }.getOrNull() as? JsonObject ?: return
+                val payload = json["data"] as? JsonObject
+                if (payload?.string("sessionID") != sessionId) return
+                trySend(json)
+            }
+
+            override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
+                close(OpenCodeException(if (response?.code == 401) "OpenCode refused the password." else "The connection to OpenCode was lost.", response?.code))
+            }
+
+            override fun onClosed(eventSource: EventSource) {
+                close(OpenCodeException("OpenCode closed the event stream."))
+            }
+        })
+        awaitClose { source.cancel() }
+    }
+
+    private suspend fun get(path: List<String>, query: Map<String, String> = emptyMap()): JsonElement =
+        call(request(url(path, query))).json()
+
+    private suspend fun post(path: List<String>, body: String): JsonElement = call(request(url(path), body)).json()
+
+    private fun url(path: List<String>, query: Map<String, String> = emptyMap()): HttpUrl = base.newBuilder().apply {
+        path.forEach { addPathSegment(it) }
+        query.forEach { (k, v) -> addQueryParameter(k, v) }
+    }.build()
+
+    private suspend fun request(url: HttpUrl, body: String? = null, authenticated: Boolean = true): Request =
+        Request.Builder().url(url).apply {
+            if (authenticated) {
+                val secret = password()?.takeIf { it.isNotBlank() } ?: throw OpenCodeException("Set the OpenCode server password first.")
+                header("Authorization", Credentials.basic("opencode", secret, Charsets.UTF_8))
+            }
+            if (body != null) post(body.toRequestBody(JSON))
+        }.build()
+
+    private suspend fun call(request: Request, raw: Boolean = false): Reply = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                cont.resumeWithException(OpenCodeException("Couldn’t reach OpenCode: ${e.message ?: e.javaClass.simpleName}"))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        val source = it.body.source()
+                        if (source.request(MAX_RESPONSE_BYTES + 1)) throw OpenCodeException("OpenCode’s answer was too large.")
+                        cont.resume(Reply(it.code, source.readByteArray()))
+                    }
+                } catch (e: IOException) {
+                    cont.resumeWithException(e as? OpenCodeException ?: OpenCodeException("OpenCode’s answer couldn’t be read."))
+                }
+            }
+        })
+    }
+
+    private class Reply(val status: Int, val bytes: ByteArray) {
+        fun requireSuccess() {
+            when {
+                status == 401 -> throw OpenCodeException("OpenCode refused the password.", status)
+                status !in 200..299 -> throw OpenCodeException("OpenCode answered HTTP $status.", status)
+            }
+        }
+
+        fun json(): JsonElement {
+            requireSuccess()
+            if (bytes.isEmpty()) return JsonObject(emptyMap())
+            return runCatching { Json.parseToJsonElement(bytes.decodeToString()) }.getOrElse {
+                throw OpenCodeException("OpenCode’s answer wasn’t JSON.")
+            }
+        }
+    }
+
+    private fun segment(value: String): String {
+        require(value.isNotEmpty() && value != "." && value != ".." && '/' !in value) { "Invalid OpenCode path segment" }
+        return value
+    }
+
+    companion object {
+        val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]")
+        private const val AGENT_ATTEMPTS = 5
+        internal var AGENT_RETRY_MILLIS = 1_000L
+        private val JSON = "application/json".toMediaType()
+        private const val MAX_RESPONSE_BYTES = 8L * 1024 * 1024
+        private const val MAX_EVENT_CHARS = 1_000_000
+
+        private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+    }
+}

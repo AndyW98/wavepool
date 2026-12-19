@@ -170,7 +170,7 @@ class HarnessRunTest {
         session.push { HarnessEvent.ToolCallFinished(it, "c1", ok = true) }
         session.push { HarnessEvent.SessionEnded(it, EndReason.COMPLETED) }
 
-        val attached = (adapter.attach(host, session.id) as HarnessStart.Started).session
+        val attached = (adapter.attach(host, session.id, request) as HarnessStart.Started).session
         seen += HarnessRun(attached, gate(), saved).collectAll()
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L), seen.map { it.seq })
         assertEquals(listOf("build it"), session.work)

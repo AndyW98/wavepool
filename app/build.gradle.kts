@@ -177,6 +177,10 @@ tasks.withType<Test>().configureEach {
         events("failed")
     }
     systemProperty("stillwater.render", providers.gradleProperty("stillwater.render").getOrElse("false"))
+    // OpenCodeLiveTest drives a real `opencode serve` when given one (scripts/opencode-live-check.sh); skipped otherwise.
+    listOf("wavepool.opencode.url", "wavepool.opencode.password", "wavepool.opencode.workspace").forEach { name ->
+        providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
+    }
     if (providers.gradleProperty("stillwater.render").isPresent) {
         // Native graphics can be initialised only once per JVM: one fresh JVM per render.
         forkEvery = 1

@@ -77,7 +77,7 @@ class FakeHarnessAdapter(
         return HarnessStart.Started(session)
     }
 
-    override suspend fun attach(host: ExecutionHost, sessionId: String): HarnessStart =
+    override suspend fun attach(host: ExecutionHost, sessionId: String, request: SessionRequest): HarnessStart =
         sessions[sessionId]?.let { HarnessStart.Started(it) } ?: HarnessStart.Refused("No session $sessionId")
 
     companion object {

@@ -114,6 +114,12 @@ interface ExecutionHost {
     val pinnedFingerprint: String? get() = null
 
     /**
+     * The sandbox's folder on this host, passed to the harness as [SessionRequest.workingDir]; null when the host
+     * has no folder for sandboxes (the built-in host runs the native tools on the app's own sandbox folders).
+     */
+    fun workingDirFor(sandboxId: String): String? = null
+
+    /**
      * Asks the host who it is and what it can do. May do I/O; may throw (treated as unreachable). Called on every
      * resolution, so implementations may cache briefly but must not report capabilities they no longer have.
      */

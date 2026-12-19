@@ -42,5 +42,5 @@ object NativeWavepoolHarness : HarnessAdapter {
 
     override suspend fun start(host: ExecutionHost, request: SessionRequest): HarnessStart = HarnessStart.Refused(IN_PROCESS)
 
-    override suspend fun attach(host: ExecutionHost, sessionId: String): HarnessStart = HarnessStart.Refused(IN_PROCESS)
+    override suspend fun attach(host: ExecutionHost, sessionId: String, request: SessionRequest): HarnessStart = HarnessStart.Refused(IN_PROCESS)
 }

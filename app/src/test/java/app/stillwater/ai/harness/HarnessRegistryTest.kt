@@ -47,7 +47,7 @@ class HarnessRegistryTest {
         val host = AndroidExecutionHost()
         val request = SessionRequest("chat", "default", "/", SandboxSettings.ALL_ON, ProtocolVersion(1, 0))
         assertTrue(NativeWavepoolHarness.start(host, request) is HarnessStart.Refused)
-        assertTrue(NativeWavepoolHarness.attach(host, "x") is HarnessStart.Refused)
+        assertTrue(NativeWavepoolHarness.attach(host, "x", request) is HarnessStart.Refused)
     }
 
     @Test fun `the built-in host and harness can't be replaced or removed`() {

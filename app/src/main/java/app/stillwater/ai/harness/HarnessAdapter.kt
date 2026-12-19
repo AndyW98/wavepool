@@ -75,6 +75,12 @@ sealed interface HarnessEvent {
 
     data class SubagentFinished(override val seq: Long, val subagentId: String, val ok: Boolean) : HarnessEvent
 
+    /**
+     * The harness finished answering the latest prompt and is idle; the session stays open for the next [HarnessSession.send].
+     * [ok] is false when the turn stopped on an error or was interrupted.
+     */
+    data class TurnEnded(override val seq: Long, val ok: Boolean = true) : HarnessEvent
+
     /** A problem; [recoverable] errors don't end the session. */
     data class Error(override val seq: Long, val message: String, val recoverable: Boolean = false) : HarnessEvent
 
@@ -157,6 +163,9 @@ interface HarnessAdapter {
 
     suspend fun start(host: ExecutionHost, request: SessionRequest): HarnessStart
 
-    /** Reattaches to a session started earlier (after a lost connection or process death). */
-    suspend fun attach(host: ExecutionHost, sessionId: String): HarnessStart
+    /**
+     * Reattaches to session [sessionId], started earlier with [request] (after a lost connection or process death).
+     * The request's settings are the sandbox's current ones; an adapter checks them again as in [start].
+     */
+    suspend fun attach(host: ExecutionHost, sessionId: String, request: SessionRequest): HarnessStart
 }
