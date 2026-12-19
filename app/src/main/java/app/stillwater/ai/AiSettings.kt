@@ -36,6 +36,7 @@ class AiSettings(context: Context) {
         clampSpeechRate(prefs.getFloat("speech_rate", 1f)),
         prefs.getString("elevenlabs_voice", null),
         prefs.getString("elevenlabs_model", null) ?: DEFAULT_ELEVENLABS_MODEL,
+        prefs.getBoolean("speech_progress_updates", true),
     ))
     val speech: StateFlow<SpeechSettings> = _speech.asStateFlow()
 
@@ -46,7 +47,8 @@ class AiSettings(context: Context) {
             .putString("speech_model", value.speechModel).putString("speech_voice", value.voice)
             .putString("on_device_voice", value.onDeviceVoice)
             .putString("android_voice", value.androidVoice).putFloat("speech_rate", value.speechRate)
-            .putString("elevenlabs_voice", value.elevenLabsVoice).putString("elevenlabs_model", value.elevenLabsModel).apply()
+            .putString("elevenlabs_voice", value.elevenLabsVoice).putString("elevenlabs_model", value.elevenLabsModel)
+            .putBoolean("speech_progress_updates", value.progressUpdates).apply()
         _speech.value = value
     }
 

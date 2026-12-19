@@ -1105,6 +1105,17 @@ coroutines side by side, so the user can keep talking while the agent thinks, ru
   `BARGE_IN_WORDS` (2) words, or any non-echo utterance, calls `stopSpeaking()`. While a turn runs, an utterance
   that `isStopSpeakingCommand` ("stop", "be quiet", "that's enough", with fillers like "okay"/"please") only
   silences and is not queued. No voice phrase calls `stopTask()`.
+- **Spoken progress (#69):** the turn speaks a `Script` (end of `VoiceConversation.kt`), not the raw reply: one
+  growing text made of the reply's deltas (`Script.reply`) plus progress lines added as paragraphs of their own
+  (`Script.say`), so `speakStream` reads them in order in one voice and a line never overlaps the reply. Lines are
+  only added outside `TaskPhase.WRITING` (the round's text is complete then). A `ProgressNarrator`
+  (`VoiceProgress.kt`, pure, clock passed in) follows the chat's `LiveTask` (`ChatSession.task`, passed as
+  `task`) on every change and every `PROGRESS_TICK_MS`: an approval is said at once, an action still running
+  after `LONG_STEP_MS` is said with doubling gaps, thinking `LONG_THINKING_MS` after the last action is said
+  once, all `MIN_GAP_MS` apart; it says nothing while speech plays or after `stopSpeaking()`, or when
+  `SpeechSettings.progressUpdates` is off. While a turn runs, an utterance that `isProgressQuestion` is answered
+  from `ProgressNarrator.describe` and not queued: into the script while the reply's speech is on, or as a
+  separate `speak` (chained, cancellable by stop) after speech was stopped.
 - It ends with an `AiProviderException` when `aiEnabled` turns false (the request is also cancelled by
   `AiClient`), and with the ears' error if the microphone or recognizer fails.
 

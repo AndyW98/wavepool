@@ -30,6 +30,8 @@ data class SpeechSettings(
     val elevenLabsVoice: String? = null,
     /** The ElevenLabs model id, see [DEFAULT_ELEVENLABS_MODEL]. */
     val elevenLabsModel: String = DEFAULT_ELEVENLABS_MODEL,
+    /** Voice mode says short progress updates while tools run (#69); asking "what's happening?" works either way. */
+    val progressUpdates: Boolean = true,
 )
 
 /** The speaking speeds Settings offers. */

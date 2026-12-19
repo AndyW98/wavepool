@@ -1,5 +1,7 @@
 package app.stillwater.ai.speech
 
+import app.stillwater.ai.agent.AgentEvent
+import app.stillwater.ai.agent.LiveTask
 import app.stillwater.ai.provider.AiProviderException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -48,6 +50,8 @@ class VoiceConversationTest {
             events += "speak ${reply.toList().last()}"
         }
         var ask: suspend (String) -> Flow<String> = { words -> events += "ask $words"; flowOf("Re", "Re: $words") }
+        val task = MutableStateFlow<LiveTask?>(null)
+        var progressUpdates = true
 
         fun conversation(clock: () -> Long = { 0L }) = VoiceConversation(
             ears = ears,
@@ -56,6 +60,8 @@ class VoiceConversationTest {
             stopReply = { stopped++ },
             aiEnabled = enabled,
             approvalPending = approval,
+            task = task,
+            progressUpdates = { progressUpdates },
             clock = clock,
         )
     }
@@ -543,5 +549,109 @@ class VoiceConversationTest {
         runCurrent()
         assertTrue(call.isCompleted)
         assertEquals("Couldn't start the microphone.", failure?.message)
+    }
+
+    /** Speech that records every whole text it is given (the reply with any progress lines) until it ends. */
+    private fun Fakes.speakAll(heard: MutableList<String>) {
+        speak = { reply, onPlaying ->
+            reply.collect { heard += it }
+            onPlaying()
+        }
+    }
+
+    @Test fun `asking how it's going while a tool runs is answered at once and not sent`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val long = LongReply()
+        val heard = mutableListOf<String>()
+        fakes.ask = { words -> fakes.events += "ask $words"; long.flow }
+        fakes.speakAll(heard)
+        fakes.progressUpdates = false
+        val talk = fakes.conversation(clock = { testScheduler.currentTime })
+        val call = launch { talk.run() }
+        ears.inputs.send(VoiceInput.Utterance("Index my PDFs"))
+        long.text.send("Let me look.")
+        runCurrent()
+        fakes.task.value = LiveTask("chat", 0).on(AgentEvent.ActionStarted("index_pdfs"))
+        testScheduler.advanceTimeBy(5_000)
+        ears.inputs.send(VoiceInput.Utterance("What's happening?"))
+        runCurrent()
+        assertEquals(emptyList<String>(), talk.queued.value)
+        assertEquals(listOf("ask Index my PDFs"), fakes.asks())
+        assertEquals("Let me look.\n\nI'm working on: index pdfs, for 5 seconds.\n\n", heard.last())
+        // The reply goes on after the answer, in the same voice.
+        long.text.send("Let me look.\n\nIndexed 12 PDFs.")
+        long.text.close()
+        runCurrent()
+        assertEquals("Let me look.\n\nI'm working on: index pdfs, for 5 seconds.\n\n\n\nIndexed 12 PDFs.", heard.last())
+        assertEquals(VoicePhase.LISTENING, talk.phase.value)
+        call.cancelAndJoin()
+    }
+
+    @Test fun `a long tool run gets a spoken update unless updates are off`() = runTest {
+        for (on in listOf(true, false)) {
+            val ears = LiveEars()
+            val fakes = Fakes(ears)
+            val long = LongReply()
+            val heard = mutableListOf<String>()
+            fakes.ask = { words -> fakes.events += "ask $words"; long.flow }
+            fakes.speakAll(heard)
+            fakes.progressUpdates = on
+            val talk = fakes.conversation(clock = { testScheduler.currentTime })
+            val call = launch { talk.run() }
+            ears.inputs.send(VoiceInput.Utterance("Convert the videos"))
+            long.text.send("Converting.")
+            runCurrent()
+            fakes.task.value = LiveTask("chat", 0).on(AgentEvent.ActionStarted("convert_video"))
+            testScheduler.advanceTimeBy(ProgressNarrator.LONG_STEP_MS + 2_000)
+            runCurrent()
+            val expected = if (on) "Converting.\n\nStill working: convert video.\n\n" else "Converting."
+            assertEquals(expected, heard.last())
+            long.text.close()
+            call.cancelAndJoin()
+        }
+    }
+
+    @Test fun `after speech is stopped a progress question is still answered, on its own`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val long = LongReply()
+        val said = mutableListOf<String>()
+        fakes.ask = { words -> fakes.events += "ask $words"; long.flow }
+        fakes.speak = { reply, onPlaying ->
+            val all = mutableListOf<String>()
+            try { reply.collect { all += it }; onPlaying(); said += all.last() } catch (e: kotlinx.coroutines.CancellationException) {
+                fakes.events += "speech stopped"; throw e
+            }
+        }
+        val talk = fakes.conversation(clock = { testScheduler.currentTime })
+        val call = launch { talk.run() }
+        ears.inputs.send(VoiceInput.Utterance("Back up my photos"))
+        long.text.send("Backing up.")
+        runCurrent()
+        talk.stopSpeaking()
+        fakes.task.value = LiveTask("chat", 0).on(AgentEvent.ActionStarted("copy_files"))
+        testScheduler.advanceTimeBy(60_000)
+        runCurrent()
+        // Stopped speech stays quiet: no proactive updates.
+        assertEquals(emptyList<String>(), said)
+        ears.inputs.send(VoiceInput.Utterance("status"))
+        runCurrent()
+        assertTrue(said.single(), said.single().startsWith("I'm working on: copy files"))
+        assertTrue(talk.speechStopped.value)
+        assertEquals(listOf("ask Back up my photos"), fakes.asks())
+        long.text.close()
+        runCurrent()
+        call.cancelAndJoin()
+    }
+
+    @Test fun `with no reply under way a progress question goes to the assistant`() = runTest {
+        val ears = LiveEars()
+        val fakes = Fakes(ears)
+        val call = launch { fakes.conversation().run() }
+        ears.inputs.send(VoiceInput.Utterance("status"))
+        runCurrent()
+        assertEquals(listOf("ask status"), fakes.asks())
+        call.cancelAndJoin()
     }
 }

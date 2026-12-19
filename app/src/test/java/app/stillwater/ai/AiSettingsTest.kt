@@ -41,6 +41,14 @@ class AiSettingsTest {
         settings.setSpeech(app.stillwater.ai.speech.SpeechSettings())
     }
 
+    @Test fun `spoken progress updates default on and persist across a new instance`() {
+        val settings = AiSettings(context)
+        assertTrue(settings.speech.value.progressUpdates)
+        settings.setSpeech(settings.speech.value.copy(progressUpdates = false))
+        assertFalse(AiSettings(context).speech.value.progressUpdates)
+        settings.setSpeech(app.stillwater.ai.speech.SpeechSettings())
+    }
+
     @Test fun `custom instructions default empty and persist across a new instance`() {
         val first = AiSettings(context)
         assertEquals("", first.customInstructions.value)

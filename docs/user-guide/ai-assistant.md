@@ -225,7 +225,20 @@ you said, reads the reply aloud as it streams in, and keeps listening. It works 
 
 You can keep talking while the assistant works. What you say while a reply is being written, while an action
 runs or while the reply is read aloud doesn't stop it: it shows under **Sends when the reply is done** and is
-sent as your next message as soon as the reply has finished.
+sent as your next message as soon as the reply has finished. In the chat you can also type your next message
+while the assistant works; **Send** comes back once the reply is done.
+
+**Ask how it's going.** While a reply is under way, ask "what's happening?", "status", "how's it going?" or "are
+you done yet?" and Wave Pool answers at once from what the assistant is doing (for example *I'm working on: run
+python, for 40 seconds. Done so far: list files.*). The question isn't sent to the assistant and doesn't
+interrupt it. With no reply under way it is an ordinary message.
+
+**Spoken progress updates.** While actions run, voice mode now and then says a short update in the reply's
+voice, between its sentences and never over them: when an action needs your approval (*I need your approval to
+delete file. It's in the chat.*), when an action is still running after about 10 seconds (and again less and
+less often), and once if the assistant is still working out its next step a while after its last action. Turn
+them off with **Spoken progress in voice mode** under **Settings → AI → Speech**; asking still works. After
+**Stop speaking** no updates are said for the rest of that reply, but a question you ask is still answered.
 
 **Stop speaking** and **Stop task** are different:
 
