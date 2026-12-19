@@ -18,7 +18,12 @@ import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.provider.AiToolCall
 import app.stillwater.ai.provider.ContextCut
+import app.stillwater.ai.sandbox.ActivityOutcome
+import app.stillwater.ai.sandbox.SandboxActivityLog
+import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.SandboxSettings
+import app.stillwater.ai.sandbox.Sandboxes
+import app.stillwater.ai.workspace.AiWorkspace
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -30,7 +35,9 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -38,6 +45,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ChatSessionTest {
+    @get:Rule val temp = TemporaryFolder()
     private lateinit var db: StillwaterDatabase
     private lateinit var settings: AiSettings
     private val connection = AiConnectionEntity("connection", "Local", AiProviderType.OPENAI_COMPATIBLE,
@@ -175,29 +183,37 @@ class ChatSessionTest {
         assertNull(session.task.value)
     }
 
-    @Test fun `a permission prompt expires without running the tool`() = runBlocking {
-        val action = object : AiAction {
-            override val id = "search_library"
-            override val description = "Find a file"
-            override val parametersJsonSchema = """{"type":"object"}"""
-            override val readOnly = false
-            override suspend fun run(argumentsJson: String): String = error("Expired permission ran")
-        }
+    @Test fun `a folder permission expires without making changes and is audited`() = runBlocking {
+        val sandboxId = Sandboxes.DEFAULT_ID
+        db.sandboxes().insert(SandboxEntity(sandboxId, "Default", sandboxId, 0, 0))
+        val folder = temp.newFolder()
+        val workspace = AiWorkspace({ _, _ -> error("Python must not run") }, { error("No network expected") })
+        val action = workspace.actions.single { it.id == "request_sandbox_folder" }
         var round = 0
         val provider = object : AiProvider {
             override suspend fun listModels() = emptyList<String>()
             override fun chat(request: AiRequest) = flow {
-                if (round++ == 0) emit(AiEvent.ToolCalls(listOf(AiToolCall("one", action.id, "{}"))))
-                else emit(AiEvent.Text("No action run"))
+                if (round++ == 0) emit(AiEvent.ToolCalls(listOf(
+                    AiToolCall("one", action.id, """{"path":"output","reason":"Organize files"}"""),
+                ))) else emit(AiEvent.Text("No action run"))
                 emit(AiEvent.Done)
             }
         }
         val session = ChatSession("chat", db.ai(), AiAgent(AiActionRegistry(listOf(action)), AiApprovals(db.ai())),
-            { SandboxSettings.ALL_ON }, AiClient(settings) { provider }, this, approvalTimeoutMs = 50)
-        withTimeout(5_000) { checkNotNull(session.send("Find a file")).join() }
+            { SandboxSettings.ALL_OFF }, AiClient(settings) { provider }, this,
+            folderFor = { folder }, activityLog = SandboxActivityLog(db.sandboxActivity(), { true }), approvalTimeoutMs = 50)
+        withTimeout(5_000) { checkNotNull(session.send("Organize files")).join() }
         assertNull(session.pendingApproval.value)
         assertEquals(ApprovalOutcome.EXPIRED, session.approvalReceipt.value?.outcome)
         assertEquals(StepState.DENIED, session.task.value?.steps?.single()?.state)
+        assertFalse(folder.resolve("output").exists())
+        val entries = db.sandboxActivity().all(sandboxId).associateBy { it.action }
+        val decision = entries.getValue("permission_${action.id}")
+        assertEquals("chat", decision.chatId)
+        assertEquals("Expired", decision.result)
+        assertEquals(ActivityOutcome.REFUSED, decision.outcome)
+        assertTrue(decision.summary.contains("path: output"))
+        assertEquals(ActivityOutcome.DENIED, entries.getValue(action.id).outcome)
     }
 
     @Test fun `a failed reply keeps its task with the error, and stopping marks it stopped`() = runBlocking<Unit> {
