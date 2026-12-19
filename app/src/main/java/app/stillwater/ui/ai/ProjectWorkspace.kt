@@ -60,6 +60,7 @@ internal fun ProjectWorkspace(
     connection: AiConnectionEntity?,
     navigation: ProjectNavigation,
     modifier: Modifier,
+    onOpenChat: (String) -> Unit,
 ) {
     val task by session.task.collectAsStateWithLifecycle()
     val busy by session.busy.collectAsStateWithLifecycle()
@@ -84,9 +85,13 @@ internal fun ProjectWorkspace(
                 TextButton(onClick = { navigation.openActivity(sandbox.id) }) { Text("Activity") }
             }
         }
-        call?.takeIf { it.chatId == chat.id }?.let { active ->
+        call?.let { active ->
             val phase by active.conversation.phase.collectAsStateWithLifecycle()
-            VoiceCallStrip(phase, active.startedAt, onEnd = voiceCalls::end)
+            VoiceCallStrip(
+                phase, active.startedAt,
+                onOpen = if (active.chatId != chat.id) { { onOpenChat(active.chatId) } } else null,
+                onEnd = voiceCalls::end,
+            )
         }
         task?.takeIf { it.showsCard() }?.let {
             LiveTaskCard(
@@ -122,6 +127,7 @@ internal fun ProjectWorkspace(
                 onOpenText = { navigation.openText(sandbox.id, it) },
                 onMessage = navigation.showMessage,
                 showHeader = false,
+                refreshKey = task?.steps,
             )
             if (showSandboxSettings) SandboxSettingsDialog(sandbox.id) { showSandboxSettings = false }
         }

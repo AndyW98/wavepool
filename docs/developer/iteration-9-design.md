@@ -8,10 +8,10 @@ Wavepool opens a plain chat when AI is enabled. The new thread receives an activ
 
 | Decision | Header switch | Project drawer |
 | --- | --- | --- |
-| Discoverability | Chat and Project are named tabs in a stable location. Both modes are available at a glance. | The Project action is always in the chat header. Opening it reveals workspace options while the thread stays in view. |
-| Phone screen space | Chat and project each have the full screen. The two-tab row uses vertical space in chat. | Default chat has more vertical space. The open panel reduces the chat viewport, especially with the keyboard shown. |
-| Accessibility | Tabs expose selection in reading order. Opening a mode focuses its heading. Text and icons both convey active modes. | On phones the panel takes modal focus and restores focus to Project when closed. On tablets the docked panel and chat have separately labelled regions. |
-| Navigation | Switching existing modes takes one tap. Organizing an ungrouped thread is an explicit first-use choice. | Open or Close takes one tap and Android Back closes the panel first. Use a labelled toolbar action in addition to any gesture. |
+| Discoverability | A single switch labels Chat and Project in a stable location. Both modes are available at a glance. | The Project action is always in the chat header. Opening it reveals workspace options while the thread stays in view. |
+| Phone screen space | Chat and project each have the full screen. The switch uses one row in the chat header. | Default chat has more vertical space. The open panel reduces the chat viewport, especially with the keyboard shown. |
+| Accessibility | The switch exposes its checked state to screen readers. Visible text labels identify both modes. | On phones the panel takes modal focus and restores focus to Project when closed. On tablets the docked panel and chat have separately labelled regions. |
+| Navigation | Switching modes takes one tap. The active thread and sandbox carry over. | Open or Close takes one tap and Android Back closes the panel first. Use a labelled toolbar action in addition to any gesture. |
 | Several agents | Tasks gets a full pane with per-agent rows, statuses, and approvals scoped to the relevant task. | Activity and agent state remain adjacent to chat. On phones a long task list needs a link to a full-screen list. |
 | Return from Files | Opening a sandbox tab preserves the thread and current mode. Back returns to the preceding screen. | **Open in Files** jumps to the same sandbox tab. Back restores the panel and its focus. |
 
