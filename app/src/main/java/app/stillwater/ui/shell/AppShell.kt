@@ -530,6 +530,11 @@ private fun HomeChat(
         onFocus = null, onDismiss = null,
         browserSupported = browserSupported, onOpenBrowser = onOpenBrowser,
         onOpenSettings = { vm.open(Screen.Settings(app.stillwater.ui.settings.SettingsPage.Ai)) },
+        projectNavigation = app.stillwater.ui.ai.ProjectNavigation(
+            openText = { sandboxId, path -> vm.open(Screen.SandboxFile(sandboxId, path)) },
+            openActivity = { vm.open(Screen.SandboxActivity(it)) },
+            showMessage = vm::showMessage,
+        ),
         actions = {
             toolsMenu()
             if (!wide) {

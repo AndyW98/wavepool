@@ -169,6 +169,11 @@ internal class AiSettingsViewModel(
         provider.listModels().filter(String::isNotBlank).distinct()
     }
 
+    suspend fun modelCatalog(draft: AiConnectionDraft) = enabledOperation {
+        val provider = client.provider(connection(draft, needsModel = false)) ?: throw AiProviderException(OFF)
+        provider.modelCatalog().filter { it.id.isNotBlank() }.distinctBy { it.id }
+    }
+
     /**
      * Connects [provider] with a pasted [key]: checks the key by listing models, picks the strongest listed model,
      * and saves the connection (images on). If no listed model matches, returns the draft for the person to pick.

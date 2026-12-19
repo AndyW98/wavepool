@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -88,6 +89,43 @@ class AssistantWorkspaceTest {
         assertEquals("secret", File(parent, "secret.txt").readText())
         assertEquals(setOf("sandbox", "secret.txt"), parent.list()!!.toSet())
         assertTrue(folder.list()!!.isEmpty())
+    }
+
+    @Test fun `an environment folder request is refused if its sandbox changes while waiting for the lock`() = runBlocking<Unit> {
+        val approved = temp.newFolder("approved")
+        val other = temp.newFolder("other")
+        val locks = SandboxLocks()
+        val workspace = AiWorkspace({ _, _ -> error("Python must not run") }, noHttp, locks)
+        val initialLookup = CompletableDeferred<Unit>()
+        var current: File? = approved
+        val request = locks.withLock(approved) {
+            val pending = async {
+                withContext(SandboxCall(
+                    folder = { current.also { initialLookup.complete(Unit) } },
+                    settings = { SandboxSettings.ALL_OFF },
+                ) { _, _ -> error("No network permission expected") }) {
+                    workspace.tool("request_sandbox_folder").run("""{"path":"output","reason":"Organize files"}""")
+                }
+            }
+            withTimeout(5_000) { initialLookup.await() }
+            current = other
+            pending
+        }
+        assertTrue(request.await().startsWith(SandboxPolicy.REFUSAL_PREFIX))
+        assertFalse(approved.resolve("output").exists())
+        assertFalse(other.resolve("output").exists())
+    }
+
+    @Test fun `an environment folder request through a symlink reports a policy refusal`() = runBlocking<Unit> {
+        val approved = temp.newFolder("approved")
+        val other = temp.newFolder("other")
+        Files.createSymbolicLink(approved.resolve("link").toPath(), other.toPath())
+        val workspace = AiWorkspace({ _, _ -> error("Python must not run") }, noHttp)
+        inSandbox(approved) {
+            val result = workspace.tool("request_sandbox_folder").run("""{"path":"link/output","reason":"Organize files"}""")
+            assertTrue(result.startsWith(SandboxPolicy.REFUSAL_PREFIX))
+        }
+        assertFalse(other.resolve("output").exists())
     }
 
     @Test fun `old flat files and plugin steps with name keep working`() = runBlocking<Unit> {

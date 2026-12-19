@@ -3,10 +3,10 @@ package app.stillwater.ui.ai
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -52,10 +52,10 @@ import app.stillwater.ai.agent.MessageDetails
 import app.stillwater.ai.agent.PendingApproval
 import app.stillwater.ai.sandbox.settings
 import app.stillwater.ai.agent.estimateContextTokens
-import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.sandbox.OnDeviceOnly
@@ -66,12 +66,8 @@ import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SwMenu
 import app.stillwater.ui.components.SwMenuItem
 import app.stillwater.ui.components.SwSelect
+import app.stillwater.ui.settings.SandboxSettingsDialog
 import app.stillwater.ui.theme.Sw
-import com.mikepenz.markdown.m3.Markdown
-import com.mikepenz.markdown.compose.components.markdownComponents
-import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
-import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
-import com.mikepenz.markdown.model.NoOpImageTransformerImpl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -80,9 +76,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 
@@ -106,6 +99,7 @@ internal fun ChatPanel(
     /** Opens the browser in a sandbox's profile (#25): the chat's `sandboxId`, null for Default. */
     onOpenBrowser: (sandboxId: String?) -> Unit,
     onOpenSettings: () -> Unit = {},
+    projectNavigation: ProjectNavigation? = null,
     /** The chat home's navigation (#89), at the end of the header. */
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -164,7 +158,7 @@ internal fun ChatPanel(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ChatContents(
                 vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
-                openBrowser, docked && !focused, focused, onFocus, onOpenSettings, actions,
+                openBrowser, docked && !focused, focused, onFocus, onOpenSettings, projectNavigation, actions,
             )
         }
     }
@@ -174,6 +168,7 @@ internal fun ChatPanel(
 private fun ChatContents(
     vm: ChatViewModel, target: ChatTarget?, onDismiss: (() -> Unit)?, modifier: Modifier,
     onOpenBrowser: ((sandboxId: String?) -> Unit)?, docked: Boolean, focused: Boolean, onFocus: (() -> Unit)?, onOpenSettings: () -> Unit,
+    projectNavigation: ProjectNavigation?,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
@@ -185,10 +180,19 @@ private fun ChatContents(
     val chat = chats.firstOrNull { it.id == selected?.chatId }
     val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
     // #24: in an on-device-only sandbox the chat shows (and uses) only an on-device connection.
-    val onDeviceOnly = chat?.let { chatSandbox(it, sandboxes) }?.onDeviceOnly == true
-    val chosen = connections.firstOrNull { it.id == chat?.connectionId } ?: connections.firstOrNull { it.isDefault }
-    val connection = OnDeviceOnly.connectionFor(chosen, connections, onDeviceOnly)
+    val currentSandbox = chat?.let { chatSandbox(it, sandboxes) }
+    val onDeviceOnly = currentSandbox?.onDeviceOnly == true
+    val sandboxConnection = connections.firstOrNull {
+        it.id == currentSandbox?.defaultConnectionId && OnDeviceOnly.allows(onDeviceOnly, it)
+    } ?: connections.firstOrNull { it.isDefault }
+    val inheritedConnection = OnDeviceOnly.connectionFor(sandboxConnection, connections, onDeviceOnly)
+    val connection = connections.firstOrNull {
+        it.id == chat?.connectionId && OnDeviceOnly.allows(onDeviceOnly, it)
+    } ?: inheritedConnection
     val chatState = rememberSaveableStateHolder()
+    var projectMode by rememberSaveable { mutableStateOf(false) }
+    val showProject = projectNavigation != null && projectMode && chat != null && selected != null
+    BackHandler(enabled = showProject) { projectMode = false }
 
     Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,14 +232,32 @@ private fun ChatContents(
             }
             actions()
         }
+        if (projectNavigation != null) {
+            ProjectModeToggle(
+                checked = showProject,
+                enabled = chat != null && selected != null,
+                onChange = { projectMode = it },
+            )
+        }
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
-            chatState.SaveableStateProvider(chat.id) {
+            val projectStateKey = "project-${chat.id}"
+            if (showProject) {
+                chatState.SaveableStateProvider(projectStateKey) {
+                    ProjectWorkspace(
+                        chat, selected, sandboxes.firstOrNull { it.id == (chat.sandboxId ?: Sandboxes.DEFAULT_ID) },
+                        connection, projectNavigation, Modifier.weight(1f),
+                        onOpenChat = { id -> vm.select(id); projectMode = false },
+                    )
+                }
+            } else chatState.SaveableStateProvider(chat.id) {
                 ChatConversation(
-                    vm, selected, chat, connections, connection, onDeviceOnly, target, Modifier.weight(1f), onOpenSettings,
+                    vm, selected, chat, connections, connection, inheritedConnection, onDeviceOnly, target,
+                    Modifier.weight(1f), onOpenSettings,
                     fullScreen = focused,
                 ) {
                     chatState.removeState(chat.id)
+                    chatState.removeState(projectStateKey)
                 }
             }
         } else {
@@ -261,6 +283,7 @@ private fun ChatConversation(
     chat: AiChatEntity,
     connections: List<AiConnectionEntity>,
     connection: AiConnectionEntity?,
+    inheritedConnection: AiConnectionEntity?,
     /** The chat's sandbox allows only the on-device model (#24): cloud connections can't be picked. */
     onDeviceOnly: Boolean,
     target: ChatTarget?,
@@ -277,6 +300,7 @@ private fun ChatConversation(
     val streaming by session.busy.collectAsStateWithLifecycle()
     val preparing by vm.preparing.collectAsStateWithLifecycle()
     val approval by session.pendingApproval.collectAsStateWithLifecycle()
+    val approvalReceipt by session.approvalReceipt.collectAsStateWithLifecycle()
     val error by session.error.collectAsStateWithLifecycle()
     val requestContext by session.requestContext.collectAsStateWithLifecycle()
     val contextCut by session.contextCut.collectAsStateWithLifecycle()
@@ -360,12 +384,19 @@ private fun ChatConversation(
                         connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
                         picker, { picker = it }, enabled = !busy && !voiceActive,
                     ) {
+                        SwMenuItem(
+                            "Use sandbox default",
+                            supporting = inheritedConnection?.let { "${it.name} · ${it.model}" },
+                            selected = chat.connectionId == null,
+                            onClick = { picker = false; vm.setConnection(chat.id, null) },
+                        )
                         connections.forEach { choice ->
                             val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
                             SwMenuItem(
                                 "${choice.name} · ${choice.model}",
-                                supporting = if (allowed) null else "Not in this sandbox: on-device model only",
-                                selected = choice.id == connection?.id,
+                                supporting = if (!allowed) "This sandbox allows on-device models only"
+                                else connectionCapabilities(choice),
+                                selected = choice.id == chat.connectionId,
                                 enabled = allowed,
                                 onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
                             )
@@ -402,10 +433,13 @@ private fun ChatConversation(
             }
         }
         val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
+        var sandboxSettings by rememberSaveable(chat.id) { mutableStateOf<String?>(null) }
         ChatSandboxBar(
             chat, sandboxes, enabled = !busy && !voiceActive,
-            onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true }, onOpenSettings = onOpenSettings,
+            onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true },
+            onOpenSettings = { sandboxSettings = chatSandbox(chat, sandboxes)?.id },
         )
+        sandboxSettings?.let { id -> SandboxSettingsDialog(id) { sandboxSettings = null } }
         call?.let { active ->
             // #93: the call stays in sight above the conversation; a call in another chat can be opened or ended here.
             val phase by active.conversation.phase.collectAsStateWithLifecycle()
@@ -465,7 +499,12 @@ private fun ChatConversation(
                 onTogglePause = session::togglePause,
             )
         }
-        approval?.let { ApprovalCard(it, session::resolve) }
+        val pendingApproval = approval
+        if (pendingApproval != null) {
+            ApprovalCard(pendingApproval) { session.resolve(pendingApproval, it) }
+        } else {
+            approvalReceipt?.let { ApprovalReceiptCard(it) }
+        }
         // A failed reply's error is on its task card (#93); other errors (preparing a message, branching) show here.
         error?.takeUnless { liveTask?.phase == app.stillwater.ai.agent.TaskPhase.FAILED && liveTask.error == it }?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -608,7 +647,7 @@ private fun ChatMessage(
     when (message.role) {
         AiRole.USER -> Surface(color = Sw.Sidebar, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(12.dp)) {
-                if (message.content.isNotBlank()) SelectionContainer { Text(message.content) }
+                if (message.content.isNotBlank()) ChatMarkdown(message.content)
                 if (details.attachedVideoPositions.isNotEmpty()) {
                     Text("Video frames · ${details.attachedVideoPositions.joinToString()} ms", color = Sw.TextDim,
                         style = MaterialTheme.typography.bodySmall)
@@ -618,7 +657,7 @@ private fun ChatMessage(
         }
         AiRole.ASSISTANT -> {
             if (message.content.isNotBlank()) {
-                ChatReplyMarkdown(message.content)
+                ChatMarkdown(message.content)
             }
             if (actions.isNotEmpty()) ActionHistory(actions)
         }
@@ -655,43 +694,6 @@ private fun ChatMessage(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ChatReplyMarkdown(content: String) {
-    val noRemoteImages = remember { NoOpImageTransformerImpl() }
-    val components = markdownComponents(
-        codeFence = { model ->
-            MarkdownCodeFence(model.content, model.node, model.typography.code) { code, language, style ->
-                ChatCodeBlock(code, language, style)
-            }
-        },
-        codeBlock = { model ->
-            MarkdownCodeBlock(model.content, model.node, model.typography.code) { code, language, style ->
-                ChatCodeBlock(code, language, style)
-            }
-        },
-    )
-    SelectionContainer { Markdown(content, components = components, imageTransformer = noRemoteImages) }
-}
-
-@Composable
-private fun ChatCodeBlock(code: String, language: String?, style: androidx.compose.ui.text.TextStyle) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    Surface(color = Sw.Sidebar, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(language.orEmpty().ifBlank { "Code" }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                ChatIconTooltip("Copy code") {
-                    IconButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Code", code))) } }) {
-                        Icon(Icons.Rounded.ContentCopy, "Copy code", Modifier.size(18.dp))
-                    }
-                }
-            }
-            Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), style = style, color = Sw.Text)
         }
     }
 }
@@ -734,39 +736,6 @@ internal fun groupChatActions(messages: List<AiMessageEntity>): ChatActionHistor
         }
     }
     return ChatActionHistory(history, grouped)
-}
-
-@Composable
-internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> Unit) {
-    Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Text(approval.action.description, style = MaterialTheme.typography.titleSmall)
-            approval.host?.let { Text("On $it", color = Sw.TextDim) }
-            approval.sandboxReason?.let { Text(it.replaceFirstChar(Char::uppercase), color = Sw.TextDim) }
-            val args = remember(approval.argumentsJson) {
-                runCatching { Json.parseToJsonElement(approval.argumentsJson) as JsonObject }.getOrNull()
-            }
-            Column(Modifier.heightIn(max = 128.dp).verticalScroll(rememberScrollState())) {
-                args?.forEach { (name, value) ->
-                    val content = (value as? JsonPrimitive)?.content ?: value.toString()
-                    val label = approval.elementLabel?.takeIf { name == "element" }
-                    Text(
-                        if (label == null) "${name.replace('_', ' ')} · $content" else "#$content · $label",
-                        color = Sw.TextDim,
-                    )
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = { onDecision(Decision.ALLOW_ONCE) }) { Text("Allow once") }
-                if (approval.canAlwaysAllow && (approval.action !is BrowserAction || approval.host != null)) {
-                    TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) {
-                        Text(if (approval.action is BrowserAction) "Always allow on this site" else "Always allow")
-                    }
-                }
-                TextButton(onClick = { onDecision(Decision.DENY) }) { Text("Deny") }
-            }
-        }
-    }
 }
 
 @Composable
@@ -867,3 +836,10 @@ private fun shareMarkdown(context: Context, authority: String, directory: File, 
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 }
+
+private fun connectionCapabilities(connection: AiConnectionEntity): String = buildList {
+    add(if (connection.providerType == AiProviderType.ON_DEVICE) "On this device" else "Server")
+    if (connection.canUseTools) add("Tools enabled")
+    if (connection.canSeeImages) add("Images enabled")
+    if (!connection.canUseTools && !connection.canSeeImages) add("Text only")
+}.joinToString(" · ")

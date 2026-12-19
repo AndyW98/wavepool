@@ -43,7 +43,9 @@ class OpenAiCompatibleProvider(
         apiKey()?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
     }
 
-    override suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
+    override suspend fun listModels(): List<String> = modelCatalog().map { it.id }
+
+    override suspend fun modelCatalog(): List<AiModel> = withContext(Dispatchers.IO) {
         val call = client.newCall(request("models").get().build())
         suspendCancellableCoroutine { result ->
             result.invokeOnCancellation { call.cancel() }
@@ -61,7 +63,7 @@ class OpenAiCompatibleProvider(
                             }
                             val body = it.body.string()
                             try {
-                                parseModelIds(body)
+                                parseModelCatalog(body)
                             } catch (_: IllegalArgumentException) {
                                 throw AiProviderException("The server returned an unexpected answer")
                             }

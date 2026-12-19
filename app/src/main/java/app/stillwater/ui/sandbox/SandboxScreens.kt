@@ -85,6 +85,8 @@ internal fun SandboxFolderScreen(
     onMessage: (String) -> Unit,
     /** Opens the sandbox's activity log (#20). */
     onOpenActivity: () -> Unit = {},
+    showHeader: Boolean = true,
+    refreshKey: Any? = null,
 ) {
     val c = appContainer()
     val context = LocalContext.current
@@ -101,6 +103,7 @@ internal fun SandboxFolderScreen(
     val deleting by vm.deleting.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     LaunchedEffect(vm) { vm.messages.collect(onMessage) }
+    LaunchedEffect(vm, refreshKey) { if (refreshKey != null) vm.refresh() }
     // The assistant may have changed the folder while another screen was showing.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
 
@@ -113,7 +116,7 @@ internal fun SandboxFolderScreen(
 
     Column(Modifier.fillMaxSize().background(Sw.Content)) {
         val ready = state as? SandboxFolderState.Ready
-        Header(
+        if (showHeader) Header(
             title = ready?.sandbox?.name ?: "Sandbox",
             subtitle = buildString {
                 append(if (path.isEmpty()) "Sandbox folder" else path.replace("/", " / "))

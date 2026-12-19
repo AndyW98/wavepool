@@ -1,9 +1,12 @@
 package app.stillwater.ai.workspace
 
 import app.stillwater.ai.actions.AiAction
+import app.stillwater.ai.actions.SandboxEnvironmentAction
 import app.stillwater.ai.sandbox.ActivityOutcome
 import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxCall
+import app.stillwater.ai.sandbox.SandboxPolicy
+import app.stillwater.ai.sandbox.SandboxVerdict
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
@@ -80,13 +83,14 @@ internal class AiWorkspace(
 
     /** Python's network for one run: offered unless the sandbox's Network is Off, and each request checked again. */
     private suspend fun network(call: SandboxCall): PythonNetwork {
-        if (!call.networkOffered()) return PythonNetwork.NONE
+        val offeredAtStart = call.networkOffered()
         return object : PythonNetwork {
-            override val offered = true
+            override val offered = offeredAtStart
             override suspend fun request(request: SandboxHttpRequest): SandboxHttpResult {
                 val summary = Json.encodeToString(NetworkSummary(request.method.uppercase(), request.url.take(500)))
                 val method = request.method.uppercase()
-                call.networkRefusal(summary)?.let { refusal ->
+                val refusal = if (offered) call.networkRefusal(summary) else "Sandbox network access is off."
+                if (refusal != null) {
                     val outcome = if (refusal == SandboxCall.NETWORK_DENIED) ActivityOutcome.DENIED else ActivityOutcome.REFUSED
                     call.record(SandboxActivity.NetworkRequest(method, request.url, outcome, refusal))
                     return SandboxHttpResult(error = refusal)
@@ -144,7 +148,44 @@ internal class AiWorkspace(
     @Serializable private data class MoveArgs(val from: String, val to: String)
     @Serializable private data class Script(val path: String? = null, val name: String? = null, val code: String? = null)
 
+    @Serializable private data class FolderChange(val path: String, val reason: String)
+
+    private val folderChange = object : SandboxEnvironmentAction {
+        override val id = "request_sandbox_folder"
+        override val description = "Request an environment change to create one empty folder in this sandbox"
+        override val parametersJsonSchema = """{"type":"object","properties":{"path":{"type":"string"},"reason":{"type":"string","maxLength":240}},"required":["path","reason"],"additionalProperties":false}"""
+        override val readOnly = false
+
+        override fun approvalScope(argumentsJson: String): String? {
+            val request = runCatching { json.decodeFromString<FolderChange>(argumentsJson) }.getOrNull() ?: return null
+            if (!SandboxPath.isValid(request.path) || request.reason.isBlank() || request.reason.length > 240 ||
+                request.reason.any(Char::isISOControl)) return null
+            return "One-time grant to create one empty folder. The folder stays until you remove it."
+        }
+
+        override suspend fun run(argumentsJson: String): String {
+            val request = json.decodeFromString<FolderChange>(argumentsJson)
+            val call = call()
+            val changed = SandboxPolicy.refusal(SandboxVerdict.Denied("the approved sandbox is no longer available"))
+            val folder = call.folder() ?: return changed
+            return locks.withLock(folder) {
+                withContext(Dispatchers.IO) {
+                    // A chat can move while this tool waits for the owner's file operation.
+                    if (call.folder() != folder) return@withContext changed
+                    try {
+                        SandboxFiles(folder).createOneFolder(request.path)
+                    } catch (e: SandboxPathException) {
+                        SandboxPolicy.refusal(SandboxVerdict.Denied(e.message.orEmpty()))
+                    } catch (_: IOException) {
+                        "Couldn't access the sandbox folder."
+                    }
+                }
+            }
+        }
+    }
+
     val actions: List<AiAction> = listOf(
+        folderChange,
         action("list_sandbox_files",
             "List the files and folders in this chat's sandbox folder, recursively, with sizes. " +
                 "Pass a folder path to list only that folder.",

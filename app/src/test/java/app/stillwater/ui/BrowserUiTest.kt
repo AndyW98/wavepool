@@ -256,6 +256,9 @@ class BrowserUiTest {
         var decision: Decision? = null
         val approval = PendingApproval(action, """{"element":12,"text":"search  exactly"}""", "shop.example", "Search")
         compose.setContent { StillwaterTheme(Palettes.default) { ApprovalCard(approval) { decision = it } } }
+        compose.onNodeWithText("Permission required").assertExists()
+        compose.onNodeWithText("Allow once").assertExists()
+        compose.onNodeWithText("Deny").assertExists()
         compose.onNodeWithText("shop.example", substring = true).assertExists()
         compose.onNodeWithText("search  exactly", substring = true).assertExists()
         compose.onNodeWithText("Always allow on this site").performClick()

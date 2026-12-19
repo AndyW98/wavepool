@@ -367,7 +367,28 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v25 sandboxes and their chats survive without a sandbox model override`() {
+        helper.createDatabase(DB, 25).apply {
+            execSQL("""INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt, network)
+                VALUES ('work', 'Work', 'work', 0, 0, 'ASK')""")
+            execSQL("""INSERT INTO ai_chats (id, title, createdAt, updatedAt, sandboxId)
+                VALUES ('chat', 'Work chat', 0, 0, 'work')""")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT network, defaultConnectionId FROM ai_sandboxes WHERE id = 'work'").use { row ->
+                assertTrue(row.moveToFirst())
+                assertEquals("ASK", row.getString(0))
+                assertTrue(row.isNull(1))
+            }
+            db.query("SELECT sandboxId FROM ai_chats WHERE id = 'chat'").use { row ->
+                assertTrue(row.moveToFirst())
+                assertEquals("work", row.getString(0))
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 25 }
+        const val LATEST = 26 }
 }

@@ -67,13 +67,6 @@ internal interface PythonNetwork {
 
     /** Makes [request] if the sandbox allows it now (asking the owner for "Ask each time"), or says why not. */
     suspend fun request(request: SandboxHttpRequest): SandboxHttpResult
-
-    companion object {
-        val NONE = object : PythonNetwork {
-            override val offered = false
-            override suspend fun request(request: SandboxHttpRequest) = SandboxHttpResult(error = "Sandbox network access is off.")
-        }
-    }
 }
 
 internal fun interface PythonRunner {
@@ -85,7 +78,6 @@ internal class WebViewPythonRunner(private val context: Context, private val set
     @SuppressLint("SetJavaScriptEnabled")
     override suspend fun run(input: PythonInput, network: PythonNetwork): PythonResult = withContext(Dispatchers.Main.immediate) {
         if (!settings.enabled.value) return@withContext PythonResult(error = "The assistant is off.")
-        val online = network.offered
         val ready = CompletableDeferred<Unit>()
         val web = WebView(context)
         val run = coroutineContext.job
@@ -141,7 +133,7 @@ internal class WebViewPythonRunner(private val context: Context, private val set
                 web.evaluate("window.stillwaterInputChunk(${Json.encodeToString(chunk)})")
             }
             waited += System.nanoTime() - sending
-            web.evaluate("window.stillwaterRun($online)")
+            web.evaluate("window.stillwaterRun()")
             var done: Int? = null
             while (done == null) {
                 if (timedOut()) return@withContext timeout
@@ -173,7 +165,6 @@ internal class WebViewPythonRunner(private val context: Context, private val set
     }
 
     private suspend fun networkReply(payload: String, network: PythonNetwork): SandboxHttpResult {
-        if (!network.offered) return SandboxHttpResult(error = "Sandbox network access is off.")
         val request = payload.takeIf { it.toByteArray().size <= 64 * 1024 }
             ?.let { runCatching { Json.decodeFromString<SandboxHttpRequest>(it) }.getOrNull() }
             ?: return SandboxHttpResult(error = "Invalid HTTP request or request exceeds 64 KiB.")

@@ -303,6 +303,45 @@ class ChatViewModelTest {
         assertNull(vm.sandboxForNewChat())
     }
 
+    @Test fun `sandbox defaults stay independent and a thread can clear its override`() = runBlocking<Unit> {
+        val dao = db.ai()
+        val work = sandboxes.create("Work")
+        val personal = sandboxes.create("Personal")
+        val workModel = connection.copy(id = "work-model", model = "work-model", isDefault = false)
+        val personalModel = connection.copy(
+            id = "personal-model", model = "personal-model", isDefault = false, providerType = AiProviderType.ON_DEVICE,
+        )
+        dao.upsertConnection(workModel)
+        dao.upsertConnection(personalModel)
+        sandboxes.setDefaultConnection(work.id, workModel.id)
+        sandboxes.setDefaultConnection(personal.id, personalModel.id)
+
+        vm.setSandbox("chat", work.id).join()
+        vm.setConnection("chat", null).join()
+        val session = vm.sessionFor("chat")
+        assertEquals(workModel.id, session.connection()?.id)
+        vm.setConnection("chat", personalModel.id).join()
+        assertEquals(personalModel.id, session.connection()?.id)
+        vm.setConnection("chat", null).join()
+        assertEquals(workModel.id, session.connection()?.id)
+
+        vm.setSandbox("chat", personal.id).join()
+        assertEquals(personalModel.id, session.connection()?.id)
+        assertEquals(workModel.id, sandboxes.get(work.id)?.defaultConnectionId)
+
+        vm.newChat().join()
+        val created = checkNotNull(vm.selected.value)
+        assertNull(dao.getChat(created.chatId)?.connectionId)
+        assertEquals(personalModel.id, created.connection()?.id)
+
+        sandboxes.setOnDeviceOnly(personal.id, true)
+        sandboxes.setDefaultConnection(personal.id, workModel.id)
+        assertEquals(personalModel.id, sandboxes.get(personal.id)?.defaultConnectionId)
+        dao.deleteAndRepairDefault(workModel.id)
+        assertNull(sandboxes.get(work.id)?.defaultConnectionId)
+        assertEquals(personalModel.id, sandboxes.get(personal.id)?.defaultConnectionId)
+    }
+
     @Test fun `a new sandbox from the chat starts with everything off and takes the chat`() = runBlocking<Unit> {
         withTimeout(5000) { vm.createSandbox("chat", "  Taxes ").join() }
         val id = checkNotNull(db.ai().getChat("chat")?.sandboxId)

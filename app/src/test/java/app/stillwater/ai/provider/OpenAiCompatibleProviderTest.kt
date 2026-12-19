@@ -62,6 +62,13 @@ class OpenAiCompatibleProviderTest {
         assertEquals("/v1/models", server.takeRequest().url.encodedPath)
     }
 
+    @Test fun `model catalog keeps display names and falls back to IDs`() = runBlocking {
+        server.enqueue(MockResponse.Builder().body(
+            """{"data":[{"id":"a","name":"Named model"},{"id":"b"},{"name":"No ID"}]}""",
+        ).build())
+        assertEquals(listOf(AiModel("a", "Named model"), AiModel("b")), provider.modelCatalog())
+    }
+
     @Test fun `a text stream yields the deltas then Done`() {
         sse("text-stream.sse")
         val events = ask()

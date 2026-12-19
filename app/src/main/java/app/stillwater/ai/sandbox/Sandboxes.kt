@@ -63,6 +63,12 @@ class Sandboxes(
         if (sandboxId == null || sandboxId == DEFAULT_ID) ensureDefault().settings
         else dao.get(sandboxId)?.settings ?: SandboxSettings.ALL_OFF
 
+    suspend fun defaultConnectionForChat(sandboxId: String?): String? =
+        dao.get(sandboxId ?: DEFAULT_ID)?.defaultConnectionId
+
+    suspend fun setDefaultConnection(id: String, connectionId: String?) =
+        dao.setDefaultConnection(id, connectionId, clock())
+
     suspend fun executionTargetForChat(sandboxId: String?): ExecutionTarget? {
         val sandbox = if (sandboxId == null || sandboxId == DEFAULT_ID) ensureDefault() else dao.get(sandboxId) ?: return null
         val builtIn = ExecutionTarget.BUILT_IN

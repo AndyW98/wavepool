@@ -151,14 +151,19 @@ class SandboxMatrixTest {
         }
         id == "search_library" || id == "open_library_file" ->
             if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else Expect.ALLOW
-        id == "queue_download" || id in LIBRARY_WRITE_TOOLS -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
+        id == "queue_download" -> when {
+            s.libraryAccess != SandboxLibraryAccess.READ_WRITE || s.network == SandboxSwitch.OFF -> Expect.DENY
+            s.network == SandboxSwitch.ASK -> Expect.ASK
+            else -> Expect.ALLOW
+        }
+        id in LIBRARY_WRITE_TOOLS -> if (s.libraryAccess == SandboxLibraryAccess.READ_WRITE) Expect.ALLOW else Expect.DENY
         id in CODE_TOOLS -> code(s)
         // #19: library write (or read) and Run code, both; a denial on either side wins over an ask.
         id == "copy_sandbox_file_to_library" ->
             if (s.libraryAccess != SandboxLibraryAccess.READ_WRITE) Expect.DENY else code(s)
         id == "copy_library_file_to_sandbox" ->
             if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else code(s)
-        id == "create_plugin" -> Expect.ALLOW
+        id == "create_plugin" || id == "request_sandbox_folder" -> Expect.ALLOW
         else -> error("The matrix has no expectation for $id: add it")
     }
 
@@ -168,13 +173,18 @@ class SandboxMatrixTest {
         SandboxSwitch.ON -> Expect.ALLOW
     }
 
-    /** Why the pure policy asks: Run code's question, or (#26) Network's for the browser. */
+    /** Why the pure policy asks: Run code's question or Network's. */
     private fun askReason(action: AiAction) =
-        if (action is BrowserAction) "this sandbox asks before using the network" else "this sandbox asks before running code"
+        if (action is BrowserAction || action.id == "queue_download") "this sandbox asks before using the network"
+        else "this sandbox asks before running code"
 
     /** What the approval card says: for the browser, that it asks before each new site. */
     private fun promptReason(action: AiAction) =
-        if (action is BrowserAction) AiAgent.BROWSER_NETWORK_ASK else "this sandbox asks before running code"
+        if (action is BrowserAction) AiAgent.BROWSER_NETWORK_ASK else askReason(action)
+
+    private fun environmentReason(action: AiAction): String? =
+        if (action.id == "request_sandbox_folder") "One-time grant to create one empty folder. The folder stays until you remove it."
+        else null
 
     private fun SandboxVerdict.expect() = when (this) {
         SandboxVerdict.Allowed -> Expect.ALLOW
@@ -183,6 +193,51 @@ class SandboxMatrixTest {
     }
 
     private fun policy(action: AiAction, settings: SandboxSettings) = SandboxPolicy.check(settings, action) { registry[it] }
+
+    @Test fun `an environment grant is single use and cannot mutate another sandbox or create missing parents`() = runBlocking<Unit> {
+        val actionId = "request_sandbox_folder"
+        val folder = temp.newFolder()
+        val other = temp.newFolder()
+        val activities = mutableListOf<SandboxActivity>()
+        val agent = AiAgent(registry, AiApprovals(db.ai()))
+        db.ai().setApproval(AiApprovalEntity(actionId, AiTier.ALLOW))
+        var activeFolder = folder
+        suspend fun request(decision: Decision, path: String = "output", switchFolder: Boolean = false) {
+            val provider = object : AiProvider {
+                var round = 0
+                override suspend fun listModels() = listOf("model")
+                override fun chat(request: AiRequest) = flowOf(
+                    if (round++ == 0) AiEvent.ToolCalls(listOf(
+                        AiToolCall("one", actionId, """{"path":"$path","reason":"Organize files"}"""),
+                    )) else AiEvent.Text("Answer"),
+                    AiEvent.Done,
+                )
+            }
+            agent.run(
+                provider, "model", emptyList(), true, { SandboxSettings.ALL_OFF },
+                sandboxFolder = { activeFolder }, activity = { activities += it },
+            ) { prompt ->
+                assertTrue(!prompt.canAlwaysAllow)
+                if (switchFolder) activeFolder = other
+                decision
+            }.toList()
+        }
+
+        request(Decision.ALWAYS_ALLOW)
+        request(Decision.DENY)
+        request(Decision.ALLOW_ONCE, switchFolder = true)
+        assertTrue(folder.listFiles().orEmpty().isEmpty())
+        assertTrue(other.listFiles().orEmpty().isEmpty())
+        activeFolder = folder
+        request(Decision.ALLOW_ONCE, path = "missing/child")
+        assertTrue(folder.listFiles().orEmpty().isEmpty())
+        request(Decision.ALLOW_ONCE)
+        assertTrue(folder.resolve("output").isDirectory)
+        assertEquals(
+            listOf(ActivityOutcome.DENIED, ActivityOutcome.DENIED, ActivityOutcome.DENIED, ActivityOutcome.FAILED, ActivityOutcome.DONE),
+            activities.filterIsInstance<SandboxActivity.ToolCall>().map { it.outcome },
+        )
+    }
 
     @Test fun `the registry has every kind of tool the matrix is about`() {
         val ids = registry.actions.map { it.id }.toSet()
@@ -239,11 +294,13 @@ class SandboxMatrixTest {
     @Test fun `through the agent every tool is offered, asked or refused as the table says`() = runBlocking<Unit> {
         val agent = AiAgent(registry, AiApprovals(db.ai()), currentHost = { "example.test" })
         val ids = registry.actions.map { it.id }
+        val folder = temp.newFolder()
         for (settings in COMBINATIONS) {
             val provider = ForcingProvider(ids)
             val prompts = mutableListOf<Pair<String, String?>>()
             val events = agent.run(
                 provider, "model", emptyList(), true, { settings }, canSeeImages = true,
+                sandboxFolder = { folder },
                 browserSandbox = { BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0)) },
             ) { approval ->
                 prompts += approval.action.id to approval.sandboxReason
@@ -272,7 +329,7 @@ class SandboxMatrixTest {
                     }
                     Expect.ALLOW -> {
                         assertEquals("${action.id} $where", shown(DENIED), result)
-                        expectedPrompts += action.id to null
+                        expectedPrompts += action.id to environmentReason(action)
                     }
                 }
             }
@@ -307,12 +364,14 @@ class SandboxMatrixTest {
             val agent = AiAgent(registry, AiApprovals(db.ai()), currentHost = { "example.test" })
             // The on-device model can't see images, so tools that return a screenshot are left out; nothing else is.
             val textOnly = registry.actions.filterNot { it is BrowserAction && it.imageOutput }
+            val folder = temp.newFolder()
             assertEquals(listOf("browser_screenshot"), registry.actions.map { it.id } - textOnly.map { it.id }.toSet())
             for (settings in COMBINATIONS) {
                 offered.clear()
                 val prompts = mutableListOf<Pair<String, String?>>()
                 agent.run(
                     recording, "model", emptyList(), true, { settings },
+                    sandboxFolder = { folder },
                     browserSandbox = { BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0)) },
                 ) { approval ->
                     prompts += approval.action.id to approval.sandboxReason
@@ -328,7 +387,7 @@ class SandboxMatrixTest {
                 for (action in allowed) {
                     val shown = if (action is BrowserAction) PageModel.untrusted(DENIED) else DENIED
                     assertEquals("${action.id} $where", shown, results.getValue("call_${action.id}"))
-                    expectedPrompts += action.id to if (expect(action.id, settings) == Expect.ASK) promptReason(action) else null
+                    expectedPrompts += action.id to if (expect(action.id, settings) == Expect.ASK) promptReason(action) else environmentReason(action)
                 }
                 assertEquals(where, expectedPrompts, prompts)
                 recording.requests.clear()
@@ -412,6 +471,7 @@ class SandboxMatrixTest {
 
         /** The least arguments [tool]'s schema accepts: each required argument with a value of its type. */
         fun validArguments(tool: AiToolSpec): String {
+            if (tool.name == "request_sandbox_folder") return arguments(tool.name)
             val schema = Json.parseToJsonElement(tool.parametersJsonSchema).jsonObject
             val properties = schema["properties"] as? JsonObject ?: return "{}"
             val required = (schema["required"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
@@ -431,7 +491,11 @@ class SandboxMatrixTest {
             }
         }
 
-        fun arguments(id: String) = if (id == "browser_open") """{"url":"https://example.test/"}""" else "{}"
+        fun arguments(id: String) = when (id) {
+            "browser_open" -> """{"url":"https://example.test/"}"""
+            "request_sandbox_folder" -> """{"path":"output","reason":"Organize the generated files"}"""
+            else -> "{}"
+        }
         val CODE_TOOLS = listOf(
             "list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "delete_sandbox_file", "make_sandbox_folder",
             "move_sandbox_file", "run_python",

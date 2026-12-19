@@ -123,8 +123,12 @@ context** to choose a collection of local library files for this chat. Only the 
 files go with new messages. Use the existing attachment controls to send an image, or approve an
 action if the assistant needs to open a file. Use **Chat instructions** for collection-specific guidance.
 
-Code blocks include a copy button. Open the action count below a reply in progress or a previous
-turn to review what the assistant returned from its tools. Requests for approval stay above the composer.
+Code blocks in chat show the language when the message specifies one and highlight common languages.
+Swipe horizontally to read long lines. **Copy code** copies the full block, including lines hidden
+in the preview. Select **Show all code** to expand a long block.
+
+Open the action count below a reply in progress or a previous turn to review what the assistant
+returned from its tools. Requests for approval stay above the composer.
 
 Set **Custom instructions** in Settings to guide every chat. Use **Chat instructions** in the chat
 menu for a single conversation. When the two conflict, the chat instructions take precedence.
@@ -523,12 +527,13 @@ the **Browser** setting of each sandbox says so until Android System WebView is 
 ## Sandboxes
 
 Every chat belongs to a sandbox: a folder of the assistant's own on this phone, plus settings
-for what the assistant may do in that chat. Find them in **Settings → AI → Sandboxes** (shown while
+for what the assistant may do in that chat. Open **Sandbox settings** from the chat’s sandbox menu,
+or manage all sandboxes in **Settings → AI → Sandboxes** (shown while
 the AI assistant is on). Tap a sandbox to open its settings.
 
 | Setting | Choices | What it does |
 | --- | --- | --- |
-| **Network** | Off / Ask each time / On | Whether Python and the browser in the sandbox can reach the internet. **Ask each time** asks you before each request Python makes, and before the assistant's browser goes to each new site (see [The browser and Network](#the-browser-and-network)). |
+| **Network** | Off / Ask each time / On | Whether the sandbox can use Python HTTP, the browser, or queue web downloads. **Ask each time** asks before each Python request, each download submission, and each new site the assistant's browser visits (see [The browser and Network](#the-browser-and-network)). |
 | **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library: add links to the download queue, and create notes and rename, move, tag or delete files (see [Change your library](#change-your-library)). |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
 | **Browser** | Off / On | Whether the assistant can open web pages in its own browser. It also needs **Network**. Each sandbox's browser has its own sign-ins for the session, and its **Site exceptions** are listed underneath. |
@@ -541,6 +546,11 @@ with what the assistant could already do: **Your library** set to read and write
 the browser keeps working and asks before each new site). A Default sandbox you already had keeps its
 settings: if its **Network** is **Off**, its browser doesn't open until you change it. Those two switches are gone: each sandbox's **Run code** and
 **Network** now decide on their own.
+A sandbox can pick a default model connection or follow the app default. New chats inherit that
+choice. Use the chat's connection menu for a thread override, or choose **Use sandbox default**
+to remove it. An on-device-only sandbox skips server connections at every level. When adding or
+editing a server connection, open the model list and search by the display name or model ID.
+
 The settings apply to every action the assistant can take in that chat, including on-device models
 and each step of a plugin. An action the sandbox doesn't allow isn't offered to the assistant at all,
 and if it asks for one anyway it's told the sandbox doesn't allow it. Changes apply straight away, even
@@ -646,6 +656,22 @@ Trash, files still being added, and files on your other devices can't be copied 
 linked file (one kept where it was, with **Copy into the library** off) is copied from where it is, as long as Wave Pool
 can still read it there.
 
+### Switch between Chat and Project
+
+Use the **Project mode** switch in the Assistant header to browse the current chat's sandbox
+files, activity and settings. The same thread stays active, including any pending approval.
+Return the switch to **Chat**, or use Android Back from the top of Project, to pick up your draft.
+
+### Approve an environment change
+
+The assistant can request one empty folder at an exact path in the active sandbox. The permission
+card names the sandbox, path, and reason. **Allow once** applies only to that request. The folder
+stays until removed through Files. Missing parents cause the request to fail without writing anything.
+The request cannot install packages, change network settings, or grant lasting tool permissions.
+
+Permission prompts remain beside the composer. A prompt expires after two minutes or when its
+sandbox or execution host changes. The chat shows its decision and sandbox activity records the outcome.
+
 ### Sandbox activity
 
 Each sandbox keeps a log of what happened in it: what the assistant read, wrote, ran and fetched there,
@@ -708,7 +734,13 @@ including requests that send data from the sandbox's files:
 - **On**: requests go ahead without asking.
 
 The setting is checked for every request, so changing it applies to the next request of a run that
-is already going. Requests use a separate client with no saved browser cookies or AI connection keys.
+is already going. Denied bridge requests appear in the activity log with method, host and path.
+The HTTP bridge uses a separate client without saved browser cookies or AI connection keys. It
+returns redirect responses to the script. A follow-up request passes through the same network check.
+
+The app sends chat requests directly to the configured model endpoint, even with sandbox Network
+off. To keep model requests on this phone, enable **On-device model only**. Approved downloads
+already handed to the library queue can be stopped in **Downloads**.
 
 ```python
 from stillwater_http import request

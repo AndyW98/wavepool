@@ -146,7 +146,7 @@ class SandboxPolicyTest {
         assertEquals(
             mapOf(
                 "search_library" to setOf(LIBRARY_READ), "open_library_file" to setOf(LIBRARY_READ),
-                "queue_download" to setOf(LIBRARY_WRITE), "create_library_note" to setOf(LIBRARY_WRITE),
+                "queue_download" to setOf(LIBRARY_WRITE, NETWORK), "create_library_note" to setOf(LIBRARY_WRITE),
                 "rename_library_file" to setOf(LIBRARY_WRITE), "move_library_file" to setOf(LIBRARY_WRITE),
                 "tag_library_file" to setOf(LIBRARY_WRITE), "trash_library_file" to setOf(LIBRARY_WRITE),
                 "list_sandbox_files" to setOf(CODE), "read_sandbox_file" to setOf(CODE), "write_sandbox_file" to setOf(CODE),
@@ -155,6 +155,7 @@ class SandboxPolicyTest {
                 "copy_sandbox_file_to_library" to setOf(LIBRARY_WRITE, CODE),
                 "copy_library_file_to_sandbox" to setOf(LIBRARY_READ, CODE),
                 "create_plugin" to setOf(NONE),
+                "request_sandbox_folder" to setOf(NONE),
             ),
             SandboxPolicy.BUILT_IN,
         )

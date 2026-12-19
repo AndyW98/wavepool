@@ -30,6 +30,9 @@ interface AiDao {
     @Query("DELETE FROM ai_connections WHERE id = :id")
     suspend fun deleteConnection(id: String)
 
+    @Query("UPDATE ai_sandboxes SET defaultConnectionId = NULL WHERE defaultConnectionId = :connectionId")
+    suspend fun clearSandboxDefault(connectionId: String)
+
     @Query("UPDATE ai_connections SET isDefault = (id = :id)")
     suspend fun markOnlyDefault(id: String)
 
@@ -55,6 +58,7 @@ interface AiDao {
     /** Deletes a connection; if no default remains, the newest remaining one becomes the default. */
     @Transaction
     suspend fun deleteAndRepairDefault(id: String) {
+        clearSandboxDefault(id)
         deleteConnection(id)
         if (defaultCount() == 0) newestConnectionId()?.let { markOnlyDefault(it) }
     }
@@ -92,7 +96,7 @@ interface AiDao {
     suspend fun setSystemPrompt(chatId: String, prompt: String?)
 
     @Query("UPDATE ai_chats SET connectionId = :connectionId WHERE id = :chatId")
-    suspend fun setChatConnection(chatId: String, connectionId: String)
+    suspend fun setChatConnection(chatId: String, connectionId: String?)
 
     /** Moves a chat to another sandbox; null means Default. The agent reads it again on its next round. */
     @Query("UPDATE ai_chats SET sandboxId = :sandboxId WHERE id = :chatId")

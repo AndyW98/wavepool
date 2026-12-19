@@ -67,12 +67,12 @@ class SandboxToolCoverageTest {
                 if (action is AiActionSequence) continue
                 assertTrue("${action.id} has no sandbox capability", SandboxPolicy.capabilitiesOf(action).orEmpty().isNotEmpty())
             }
-            // With everything on, every real tool and the plugin is allowed; with everything off only create_plugin is.
+            // With everything on, every real tool and the plugin is allowed; environment proposals still require approval with everything off.
             for (action in actions) {
                 assertEquals(action.id, SandboxVerdict.Allowed, SandboxPolicy.check(SandboxSettings.ALL_ON, action) { registry[it] })
             }
             assertEquals(
-                listOf("create_plugin"),
+                listOf("create_plugin", "request_sandbox_folder"),
                 actions.filter { SandboxPolicy.check(SandboxSettings.ALL_OFF, it) { id -> registry[id] } !is SandboxVerdict.Denied }
                     .map { it.id },
             )

@@ -36,6 +36,7 @@ internal data class SandboxHttpResult(
 internal class SandboxHttp {
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
+        .followSslRedirects(false)
         .retryOnConnectionFailure(false)
         .callTimeout(8, TimeUnit.SECONDS)
         .build()

@@ -18,6 +18,11 @@ class AiActionRegistry(
     operator fun get(id: String): AiAction? = actions.firstOrNull { it.id == id }
 }
 
+/** An approved environment change has an exact scope and never allows standing approval. */
+internal interface SandboxEnvironmentAction : AiAction {
+    fun approvalScope(argumentsJson: String): String?
+}
+
 /** A plugin delegates to built-in actions so each step passes the regular approval policy. */
 internal interface AiActionSequence : AiAction {
     fun steps(): List<Pair<String, String>>

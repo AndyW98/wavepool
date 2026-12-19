@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -47,7 +48,15 @@ data class PendingApproval(
      * saves a site exception in the chat's sandbox, and the sandbox doesn't ask for that site again.
      */
     val canAlwaysAllow: Boolean = sandboxReason == null,
+    val sandboxName: String? = null,
+    val requestId: String = UUID.randomUUID().toString(),
 )
+
+internal enum class ApprovalOutcome(val label: String) {
+    APPROVED("Approved"), DENIED("Denied"), EXPIRED("Expired"),
+}
+
+internal data class ApprovalReceipt(val action: String, val outcome: ApprovalOutcome)
 
 @Serializable
 internal data class MessageDetails(
@@ -86,6 +95,9 @@ class ChatSession(
     private val status: AssistantStatus? = null,
     private val sandboxTargetFor: suspend (String?) -> ExecutionTarget? = { ExecutionTarget.BUILT_IN },
     private val recoveryInstructions: (AiChatEntity) -> String = { it.systemPrompt.orEmpty() },
+    private val approvalSandboxName: suspend (String?) -> String? = { null },
+    private val approvalTimeoutMs: Long = 120_000,
+    private val sandboxConnectionFor: suspend (String?) -> String? = { null },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -94,6 +106,8 @@ class ChatSession(
     val messages = dao.observeMessages(chatId)
     private val _pendingApproval = MutableStateFlow<PendingApproval?>(null)
     val pendingApproval = _pendingApproval.asStateFlow()
+    private val _approvalReceipt = MutableStateFlow<ApprovalReceipt?>(null)
+    internal val approvalReceipt = _approvalReceipt.asStateFlow()
     private val _contextCut = MutableStateFlow<ContextCut?>(null)
 
     /** What the latest request left out or shortened to fit the model's context (#23); null when nothing was cut. */
@@ -168,6 +182,7 @@ class ChatSession(
     private fun start(turn: Turn): Job? {
         if (!client.enabled || response?.isCompleted == false || (turn.text.isBlank() && turn.images.isEmpty())) return null
         _error.value = null
+        _approvalReceipt.value = null
         retryTurn = turn
         pauseRequested.value = false
         steering.value = emptyList()
@@ -218,8 +233,12 @@ class ChatSession(
     }
 
     fun resolve(value: Decision) {
-        val pending = decision ?: return
-        pending.complete(value)
+        _pendingApproval.value?.let { resolve(it, value) }
+    }
+
+    internal fun resolve(approval: PendingApproval, value: Decision) {
+        if (_pendingApproval.value !== approval) return
+        decision?.complete(if (value == Decision.ALWAYS_ALLOW && !approval.canAlwaysAllow) Decision.DENY else value)
     }
 
     /** Hides a finished reply's task card (a failure stays until dismissed or the next message). */
@@ -382,7 +401,7 @@ class ChatSession(
     }
 
     /**
-     * The connection this chat's next reply uses: its own (or the default), except that in an on-device-only
+     * The connection this chat's next reply uses: its override, sandbox default or app default. In an on-device-only
      * sandbox (#24) only an on-device connection qualifies; null when there is none to use.
      */
     suspend fun connection(): AiConnectionEntity? {
@@ -394,8 +413,12 @@ class ChatSession(
     suspend fun onDeviceOnly(): Boolean = sandbox().onDeviceOnly
 
     private suspend fun connectionFor(chat: AiChatEntity, onDeviceOnly: Boolean): AiConnectionEntity? {
-        val chosen = chat.connectionId?.let { dao.getConnection(it) } ?: dao.getDefaultConnection()
-        return if (onDeviceOnly) OnDeviceOnly.connectionFor(chosen, dao.connections(), onDeviceOnly = true) else chosen
+        val explicit = chat.connectionId?.let { dao.getConnection(it) }
+        if (explicit != null && OnDeviceOnly.allows(onDeviceOnly, explicit)) return explicit
+        val inherited = sandboxConnectionFor(chat.sandboxId)?.let { dao.getConnection(it) }
+        if (inherited != null && OnDeviceOnly.allows(onDeviceOnly, inherited)) return inherited
+        val appDefault = dao.getDefaultConnection()
+        return if (onDeviceOnly) OnDeviceOnly.connectionFor(appDefault, dao.connections(), onDeviceOnly = true) else appDefault
     }
 
     /** Read at every check, so changing the sandbox's settings mid-chat applies to the next call; a deleted chat gets nothing. */
@@ -427,20 +450,37 @@ class ChatSession(
         val original = dao.getChat(chatId) ?: return Decision.DENY
         val originalTarget = sandboxTargetFor(original.sandboxId)?.withThreadOverrides(original) ?: return Decision.DENY
         if (originalTarget != ExecutionTarget.BUILT_IN) return Decision.DENY
+        val prompt = approval.copy(sandboxName = approvalSandboxName(original.sandboxId))
         val reply = CompletableDeferred<Decision>()
         decision = reply
-        _pendingApproval.value = approval
+        _approvalReceipt.value = null
+        _pendingApproval.value = prompt
+        var outcome = ApprovalOutcome.EXPIRED
         return try {
-            val selected = reply.await()
+            val selected = withTimeoutOrNull(approvalTimeoutMs) { reply.await() }
             val latest = dao.getChat(chatId)
             val latestTarget = latest?.let { sandboxTargetFor(it.sandboxId)?.withThreadOverrides(it) }
             val effective = if (latest?.sandboxId == original.sandboxId && latestTarget == originalTarget) selected
-                else Decision.DENY
-            updateTask { it.decided(effective) }
-            effective
+                else null
+            outcome = when (effective) {
+                null -> ApprovalOutcome.EXPIRED
+                Decision.DENY -> ApprovalOutcome.DENIED
+                else -> ApprovalOutcome.APPROVED
+            }
+            (effective ?: Decision.DENY).also { applied -> updateTask { it.decided(applied) } }
         } finally {
+            _approvalReceipt.value = ApprovalReceipt(LiveTask.labelFor(approval.action.id), outcome)
             _pendingApproval.value = null
             decision = null
+            val auditOutcome = when (outcome) {
+                ApprovalOutcome.APPROVED -> app.stillwater.ai.sandbox.ActivityOutcome.DONE
+                ApprovalOutcome.DENIED -> app.stillwater.ai.sandbox.ActivityOutcome.DENIED
+                ApprovalOutcome.EXPIRED -> app.stillwater.ai.sandbox.ActivityOutcome.REFUSED
+            }
+            activityLog?.record(
+                original.sandboxId ?: Sandboxes.DEFAULT_ID, chatId,
+                SandboxActivity.ToolCall("permission_${approval.action.id}", approval.argumentsJson, auditOutcome, outcome.label),
+            )
         }
     }
 
