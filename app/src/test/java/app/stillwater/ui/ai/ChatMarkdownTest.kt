@@ -59,7 +59,7 @@ class ChatMarkdownTest {
 
     @Test fun `scrolls long lines and copies the full block while collapsed`() {
         val code = (1..20).joinToString("\n") { index ->
-            if (index == 1) "a".repeat(90) else "line $index"
+            if (index == 1) "a".repeat(600) else "line $index"
         }
         compose.setContent {
             StillwaterTheme(Palettes.default) {
