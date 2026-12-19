@@ -268,15 +268,19 @@ class ChatSessionTest {
     @Test fun `an external harness never falls back to the native tools`() = runBlocking {
         val client = AiClient(settings) { error("External harness chats must not use the native agent") }
         val host = app.stillwater.testing.FakeExecutionHost()
-        val registry = app.stillwater.ai.harness.HarnessRegistry(listOf(host), listOf(app.stillwater.testing.FakeHarnessAdapter()))
+        val adapter = app.stillwater.testing.FakeHarnessAdapter(onPrompt = {
+            push { app.stillwater.ai.harness.HarnessEvent.TextDelta(it, "from the harness") }
+            push { app.stillwater.ai.harness.HarnessEvent.TurnEnded(it) }
+        })
+        val registry = app.stillwater.ai.harness.HarnessRegistry(listOf(host), listOf(adapter))
         val session = ChatSession(
             "chat", db.ai(), agent, { SandboxSettings.ALL_ON }, client, this,
             sandboxTargetFor = { ExecutionTarget(host.id, app.stillwater.testing.FakeHarnessAdapter.ID) },
             resolveTarget = registry::resolve,
         )
         session.send("hello")?.join()
-        assertEquals(TaskPhase.FAILED, session.task.value?.phase)
-        assertTrue(session.messages.first().isEmpty())
+        assertEquals(TaskPhase.DONE, session.task.value?.phase)
+        assertEquals("from the harness", session.messages.first().last().content)
         // A host that can't enforce the sandbox reports that instead.
         host.capabilities = app.stillwater.testing.FakeExecutionHost.capabilities(host.id, enforces = emptySet())
         session.send("hello")?.join()

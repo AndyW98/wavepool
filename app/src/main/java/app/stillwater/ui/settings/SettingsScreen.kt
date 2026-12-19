@@ -175,6 +175,7 @@ private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit, onOp
                     AiSection()
                     if (assistantEnabled) {
                         SandboxesSection(onOpenActivity = onOpenSandboxActivity)
+                        HostsSection()
                         PluginsSection()
                     }
                 }

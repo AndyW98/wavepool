@@ -454,6 +454,10 @@ class AppContainer(context: Context) {
             androidHost = app.stillwater.ai.harness.AndroidExecutionHost(appVersion),
         )
     }
+    /** #78/#77: hosts set up on this device, registered in [harnesses] while they exist. */
+    val executionHosts by lazy {
+        app.stillwater.ai.harness.ExecutionHosts(db.harness(), db.ai(), sandboxes, aiKeyStore, harnesses, http)
+    }
     val aiAgent = AiAgent(
         aiActions, aiApprovals,
         currentHost = { sandboxId -> browserSession.activeFor(sandboxId)?.currentHost() },

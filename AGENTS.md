@@ -62,7 +62,9 @@ app/src/main/java/app/stillwater/
                       ui/settings/SandboxesSection; ai/workspace keeps files in the sandbox folder
   ai/harness          harness adapters and execution hosts (#74): HarnessAdapter/HarnessSession/HarnessEvent, ExecutionHost
                       + HostCapabilities, HarnessRegistry.resolve (fail closed), HarnessApprovalGate/HarnessRun (approvals
-                      through SandboxPolicy, resume cursor); NativeWavepoolHarness on AndroidExecutionHost is the default
+                      through SandboxPolicy, resume cursor); NativeWavepoolHarness on AndroidExecutionHost is the default;
+                      opencode/ (OpenCode over HTTP, #75), remote/PinnedTls (#78), ExecutionHosts + HarnessStore
+                      (ai_hosts, ai_harness_sessions); ChatSession.replyThroughHarness runs external chats (#128)
   ai/connect          one-click cloud connections: CloudProvider presets (key pages, model preference), OpenRouter PKCE sign-in
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)

@@ -146,6 +146,16 @@ class Sandboxes(
     /** #24: whether chats in the sandbox may use only the on-device model. */
     suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean) = dao.setOnDeviceOnly(id, onDeviceOnly, clock())
 
+    /** #128: where the sandbox's chats run; [ExecutionTarget.BUILT_IN] (or null) is stored as null, the default. */
+    suspend fun setExecutionTarget(id: String, target: ExecutionTarget?) {
+        val stored = target?.takeIf { it != ExecutionTarget.BUILT_IN }
+        if (id == DEFAULT_ID) ensureDefault()
+        dao.setExecutionTarget(id, stored?.hostId, stored?.harnessId, clock())
+    }
+
+    /** #78: sandboxes on a removed host go back to the built-in target. */
+    suspend fun clearExecutionHost(hostId: String) = dao.clearExecutionHost(hostId, clock())
+
     /**
      * Deletes a sandbox, its chats (cascade), its site rules, its folder and its browser profile (#25). The Default
      * sandbox can't be deleted.

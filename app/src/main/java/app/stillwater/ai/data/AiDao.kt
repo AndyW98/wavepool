@@ -98,6 +98,14 @@ interface AiDao {
     @Query("UPDATE ai_chats SET connectionId = :connectionId WHERE id = :chatId")
     suspend fun setChatConnection(chatId: String, connectionId: String?)
 
+    /** #128: the chat's own host and harness; null for both follows its sandbox. */
+    @Query("UPDATE ai_chats SET executionHostId = :hostId, harnessId = :harnessId WHERE id = :chatId")
+    suspend fun setChatExecutionTarget(chatId: String, hostId: String?, harnessId: String?)
+
+    /** #78: chats that picked a removed host follow their sandbox again. */
+    @Query("UPDATE ai_chats SET executionHostId = NULL, harnessId = NULL WHERE executionHostId = :hostId")
+    suspend fun clearChatExecutionHost(hostId: String)
+
     /** Moves a chat to another sandbox; null means Default. The agent reads it again on its next round. */
     @Query("UPDATE ai_chats SET sandboxId = :sandboxId WHERE id = :chatId")
     suspend fun setChatSandbox(chatId: String, sandboxId: String?)
@@ -206,8 +214,12 @@ interface AiDao {
     @Query("DELETE FROM ai_sandboxes") suspend fun deleteAllSandboxes()
     @Query("DELETE FROM ai_sandbox_activity") suspend fun deleteAllSandboxActivity()
 
+    @Query("DELETE FROM ai_harness_sessions") suspend fun deleteAllHarnessSessions()
+    @Query("DELETE FROM ai_hosts") suspend fun deleteAllExecutionHosts()
+
     @Transaction
     suspend fun wipeAll() {
+        deleteAllHarnessSessions(); deleteAllExecutionHosts()
         deleteAllMessages(); deleteAllChats(); deleteAllConnections(); deleteAllApprovals(); deleteAllSiteRules()
         deleteAllSandboxActivity()
         deleteAllSandboxes() // after the chats that reference them; Default is recreated on next use

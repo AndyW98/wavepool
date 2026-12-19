@@ -50,6 +50,14 @@ interface SandboxDao {
     @Query("UPDATE ai_sandboxes SET onDeviceOnly = :onDeviceOnly, updatedAt = :at WHERE id = :id")
     suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean, at: Long)
 
+    /** #128: where this sandbox's chats run; null for both is the built-in target. */
+    @Query("UPDATE ai_sandboxes SET executionHostId = :hostId, harnessId = :harnessId, updatedAt = :at WHERE id = :id")
+    suspend fun setExecutionTarget(id: String, hostId: String?, harnessId: String?, at: Long)
+
+    /** #78: a removed host's sandboxes go back to the built-in target. */
+    @Query("UPDATE ai_sandboxes SET executionHostId = NULL, harnessId = NULL, updatedAt = :at WHERE executionHostId = :hostId")
+    suspend fun clearExecutionHost(hostId: String, at: Long)
+
     @Query("""
         UPDATE ai_sandboxes SET defaultConnectionId = :connectionId, updatedAt = :at
         WHERE id = :id AND (:connectionId IS NULL OR EXISTS (

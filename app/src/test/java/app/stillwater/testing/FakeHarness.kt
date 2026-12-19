@@ -33,7 +33,11 @@ class FakeExecutionHost(
     var reachable: Boolean = true,
     /** Thrown by [probe] when set. */
     var failure: Exception? = null,
+    /** The folder that holds a folder per sandbox; null for a host with none. */
+    private val workingRoot: String? = "/work",
 ) : ExecutionHost {
+    override fun workingDirFor(sandboxId: String): String? = workingRoot?.let { "$it/$sandboxId" }
+
     var probes = 0
         private set
 

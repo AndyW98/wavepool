@@ -78,6 +78,10 @@ object OpenCodeAdapter : HarnessAdapter {
     /** Versions checked against a real server. Others are refused until someone checks them (see docs/developer/harnesses.md). */
     val TESTED_VERSIONS = Regex("""1\.19\.\d+""")
 
+    /** How the setup guide names [TESTED_VERSIONS], and the npm version range that installs one. */
+    const val SUPPORTED_LABEL = "1.19"
+    const val SUPPORTED_NPM = "1.19"
+
     override fun supportsVersion(version: String) = TESTED_VERSIONS.matches(version.trim())
 
     override suspend fun start(host: ExecutionHost, request: SessionRequest): HarnessStart =

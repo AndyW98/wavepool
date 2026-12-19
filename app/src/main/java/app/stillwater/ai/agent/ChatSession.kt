@@ -35,8 +35,20 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
+import app.stillwater.ai.harness.EndReason
+import app.stillwater.ai.harness.HarnessApprovalGate
+import app.stillwater.ai.harness.HarnessDao
+import app.stillwater.ai.harness.HarnessEvent
 import app.stillwater.ai.harness.HarnessRegistry
 import app.stillwater.ai.harness.HarnessResolution
+import app.stillwater.ai.harness.HarnessRun
+import app.stillwater.ai.harness.HarnessSession
+import app.stillwater.ai.harness.HarnessSessionEntity
+import app.stillwater.ai.harness.HarnessStart
+import app.stillwater.ai.harness.HarnessToolAction
+import app.stillwater.ai.harness.ResumeCursor
+import app.stillwater.ai.harness.SessionRequest
+import kotlinx.coroutines.flow.transformWhile
 
 data class PendingApproval(
     val action: AiAction,
@@ -107,6 +119,11 @@ class ChatSession(
      * [app.stillwater.ai.harness.HarnessRegistry.resolve]. The default knows only the built-in target.
      */
     private val resolveTarget: suspend (ExecutionTarget, SandboxSettings) -> HarnessResolution = BUILT_IN_ONLY::resolve,
+    /**
+     * #128: where a chat's external harness session and its resume cursor are kept, so the next message goes on in
+     * the same session; null keeps them in memory for this session object only.
+     */
+    private val harnessSessions: HarnessDao? = null,
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -137,6 +154,13 @@ class ChatSession(
     private val editing = Mutex()
     private var response: Job? = null
     private var retryTurn: Turn? = null
+
+    /** The execution target the running reply started on; an approval is refused once the chat's target differs. */
+    @Volatile private var turnTarget: ExecutionTarget = ExecutionTarget.BUILT_IN
+
+    /** The running reply goes through an external harness (#128): no steering or pausing, which only `AiAgent` has. */
+    @Volatile private var harnessTurn = false
+    private var memorySession: HarnessSessionEntity? = null
 
     private class Turn(
         val text: String, val images: List<ByteArray>, val page: Int?, val system: String, val videoPositions: List<Long>,
@@ -218,13 +242,13 @@ class ChatSession(
 
     /** Redirect at the next model step, after results from the current tool round have been saved. */
     internal fun steer(text: String): Boolean {
-        if (_task.value?.phase != TaskPhase.RUNNING || text.isBlank()) return false
+        if (harnessTurn || _task.value?.phase != TaskPhase.RUNNING || text.isBlank()) return false
         steering.value = steering.value + text
         return true
     }
 
     fun togglePause() {
-        if (_task.value?.active != true) return
+        if (harnessTurn || _task.value?.active != true) return
         val requested = !pauseRequested.value
         updateTask { it.copy(pauseRequested = requested, paused = requested && it.paused) }
         pauseRequested.value = requested
@@ -284,15 +308,17 @@ class ChatSession(
                 return
             }
             val sandboxSettings = sandboxFor(chat.sandboxId)
+            turnTarget = target
+            harnessTurn = false
             when (val resolution = resolveTarget(target, sandboxSettings)) {
                 is HarnessResolution.Unavailable -> {
                     _error.value = resolution.message
                     return
                 }
                 is HarnessResolution.Available -> if (!resolution.adapter.isNative) {
-                    // External harness sessions are wired into chats by #128; never fall back to the native tools.
-                    _error.value = "${resolution.adapter.displayName} on ${resolution.host.displayName} can’t run chats yet."
-                    return
+                    // #128: the chat runs in the external harness; it never falls back to the native tools.
+                    harnessTurn = true
+                    return replyThroughHarness(turn, chat, resolution, sandboxSettings)
                 }
             }
             val onDeviceOnly = sandboxSettings.onDeviceOnly
@@ -311,29 +337,11 @@ class ChatSession(
                 _error.value = "This connection can't see images."
                 return
             }
-            dao.stopDrafts(chatId, STREAMING)
-            _contextCut.value = null
-            val stored = messages.first()
-            val retrying = stored.any { it.id == turn.userId }
-            val at = maxOf(System.currentTimeMillis(), stored.lastOrNull()?.createdAt ?: 0L)
-            val title = if (stored.isEmpty() && chat.title == "New chat") {
-                text.trim().lineSequence().first().take(60).ifBlank { if (page != null) "PDF page" else "Video frames" }
-            } else chat.title
-            val initialDraft = message(AiRole.ASSISTANT, "", STREAMING, at)
-            draft = initialDraft
-            if (retrying) {
-                val previous = stored.lastOrNull()?.takeIf { it.toolCallJson in STOPPED_MARKERS }
-                if (previous == null) dao.insertMessage(initialDraft)
-                else dao.replaceDraft(previous.id, listOf(initialDraft))
-            } else {
-                val details = if (page != null || turn.videoPositions.isNotEmpty()) {
-                    MessageDetails(attachedPage = page, attachedVideoPositions = turn.videoPositions).encode()
-                } else null
-                val user = message(AiRole.USER, text, details, at)
-                dao.insertMessages(listOf(user, initialDraft))
-                turn.userId = user.id
-            }
-            dao.renameChat(chatId, title, at)
+            val begun = begin(turn, chat)
+            val stored = begun.stored
+            val retrying = begun.retrying
+            val at = begun.at
+            draft = begun.draft
             val history = buildList {
                 if (system.isNotBlank()) add(AiMessage(AiRole.SYSTEM, system))
                 stored.filterNot { it.toolCallJson in STOPPED_MARKERS }.forEach {
@@ -411,17 +419,216 @@ class ChatSession(
             _error.value = "Check the server URL and API key in Settings."
         } finally {
             if (completed) retryTurn = null
-            draft?.let { last ->
-                withContext(NonCancellable) {
-                    when {
-                        !completed -> dao.stopDrafts(chatId, last.toolCallJson ?: STREAMING)
-                        last.content.isBlank() -> dao.deleteMessage(last.id)
-                        else -> dao.updateMessage(last.copy(toolCallJson = null))
-                    }
-                }
-            }
+            draft?.let { finishDraft(it, completed) }
         }
     }
+
+    private class Begun(val stored: List<AiMessageEntity>, val retrying: Boolean, val at: Long, val draft: AiMessageEntity)
+
+    /** Saves the user's message (unless this retries it) and an empty assistant draft after it, and names a new chat. */
+    private suspend fun begin(turn: Turn, chat: AiChatEntity): Begun {
+        val text = turn.text
+        val page = turn.page
+        dao.stopDrafts(chatId, STREAMING)
+        _contextCut.value = null
+        val stored = messages.first()
+        val retrying = stored.any { it.id == turn.userId }
+        val at = maxOf(System.currentTimeMillis(), stored.lastOrNull()?.createdAt ?: 0L)
+        val title = if (stored.isEmpty() && chat.title == "New chat") {
+            text.trim().lineSequence().first().take(60).ifBlank { if (page != null) "PDF page" else "Video frames" }
+        } else chat.title
+        val initialDraft = message(AiRole.ASSISTANT, "", STREAMING, at)
+        if (retrying) {
+            val previous = stored.lastOrNull()?.takeIf { it.toolCallJson in STOPPED_MARKERS }
+            if (previous == null) dao.insertMessage(initialDraft)
+            else dao.replaceDraft(previous.id, listOf(initialDraft))
+        } else {
+            val details = if (page != null || turn.videoPositions.isNotEmpty()) {
+                MessageDetails(attachedPage = page, attachedVideoPositions = turn.videoPositions).encode()
+            } else null
+            val user = message(AiRole.USER, text, details, at)
+            dao.insertMessages(listOf(user, initialDraft))
+            turn.userId = user.id
+        }
+        dao.renameChat(chatId, title, at)
+        return Begun(stored, retrying, at, initialDraft)
+    }
+
+    /** Keeps a finished draft (an empty one goes), or marks an unfinished one stopped so it can be continued. */
+    private suspend fun finishDraft(last: AiMessageEntity, completed: Boolean) = withContext(NonCancellable) {
+        when {
+            !completed -> dao.stopDrafts(chatId, last.toolCallJson ?: STREAMING)
+            last.content.isBlank() -> dao.deleteMessage(last.id)
+            else -> dao.updateMessage(last.copy(toolCallJson = null))
+        }
+    }
+
+    /**
+     * #128: one reply through an external harness (OpenCode). The harness keeps the conversation itself, so only the
+     * new message is sent. Every approval it asks for goes through [HarnessApprovalGate] (the sandbox, then this
+     * chat's approval card), and [HarnessRun] stops the session if a tool runs without one. The session and how far
+     * this chat has read it are saved after every event, so the next message, or a reconnect, goes on from there.
+     */
+    private suspend fun replyThroughHarness(
+        turn: Turn, chat: AiChatEntity, resolution: HarnessResolution.Available, settings: SandboxSettings,
+    ) {
+        val adapter = resolution.adapter
+        val host = resolution.host
+        if (turn.images.isNotEmpty()) {
+            _error.value = "${adapter.displayName} chats take text only."
+            return
+        }
+        // A harness reads files without asking, and reads count as Run code: anything short of On would stop it.
+        if (settings.codeExecution != app.stillwater.ai.sandbox.SandboxSwitch.ON) {
+            _error.value = "${adapter.displayName} works on the sandbox’s files: set Run code to On in this sandbox to use it."
+            return
+        }
+        val sandboxId = chat.sandboxId ?: Sandboxes.DEFAULT_ID
+        val folder = host.workingDirFor(sandboxId)
+        if (folder == null) {
+            _error.value = "${host.displayName} has no folder for this sandbox."
+            return
+        }
+        val request = SessionRequest(chatId, sandboxId, folder, settings, resolution.protocol)
+        var draft: AiMessageEntity? = null
+        var completed = false
+        var run: HarnessRun? = null
+        var saved: HarnessSessionEntity? = null
+        try {
+            val (session, cursor) = openSession(host, adapter, request) ?: return
+            val current = HarnessRun(
+                session,
+                HarnessApprovalGate(adapter.displayName, settings = { sandbox() }, decide = { approval ->
+                    updateTask { it.on(AgentEvent.NeedsApproval(approval)) }
+                    ask(approval)
+                }),
+                cursor,
+            )
+            run = current
+            val entity = HarnessSessionEntity(chatId, host.id, adapter.id, session.id, cursor.encode(), true, now())
+            saved = entity
+            saveSession(entity)
+            val begun = begin(turn, chat)
+            draft = begun.draft
+            session.send(turn.text, requestId = checkNotNull(turn.userId))
+            val actions = HashMap<String, HarnessToolAction>()
+            current.events().transformWhile { event ->
+                emit(event)
+                event !is HarnessEvent.TurnEnded && event !is HarnessEvent.SessionEnded
+            }.collect { event ->
+                val last = checkNotNull(draft)
+                when (event) {
+                    is HarnessEvent.TextDelta -> {
+                        updateTask { it.on(AgentEvent.Text(event.text)) }
+                        val next = last.copy(content = last.content + event.text)
+                        dao.updateMessageContent(next.id, next.content)
+                        draft = next
+                    }
+                    is HarnessEvent.ToolCallStarted -> {
+                        retryTurn = null // the harness may have changed files: never replay this turn
+                        val action = HarnessToolAction(adapter.displayName, event.call)
+                        actions[event.callId] = action
+                        updateTask { it.on(AgentEvent.ActionStarted(action.id)) }
+                        if (last.toolCallJson != EXECUTING) {
+                            val marked = last.copy(toolCallJson = EXECUTING)
+                            dao.updateMessage(marked)
+                            draft = marked
+                        }
+                    }
+                    is HarnessEvent.ToolCallFinished -> {
+                        val action = actions.remove(event.callId)
+                        if (action != null) {
+                            val result = if (event.ok) event.summary.ifBlank { "Done" }
+                                else "Couldn't finish ${action.call.name}" + event.summary.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+                            updateTask { it.on(AgentEvent.ActionResult(action.id, result)) }
+                            recordActivity(
+                                SandboxActivity.ToolCall(
+                                    "${adapter.id}:${action.call.name}", action.call.argumentsJson,
+                                    if (event.ok) app.stillwater.ai.sandbox.ActivityOutcome.DONE
+                                    else app.stillwater.ai.sandbox.ActivityOutcome.FAILED,
+                                    result,
+                                ),
+                            )
+                        }
+                    }
+                    is HarnessEvent.Error -> if (!event.recoverable) _error.value = event.message
+                    is HarnessEvent.TurnEnded -> if (event.ok) {
+                        completed = true
+                        updateTask { it.on(AgentEvent.Done) }
+                    } else {
+                        _error.value = "${adapter.displayName} stopped before it finished."
+                    }
+                    is HarnessEvent.SessionEnded -> {
+                        forgetSession()
+                        saved = null
+                        if (event.reason != EndReason.COMPLETED && _error.value == null) {
+                            _error.value = event.message ?: "${adapter.displayName} ended the session."
+                        }
+                    }
+                    is HarnessEvent.ApprovalRequested, is HarnessEvent.SubagentStarted, is HarnessEvent.SubagentFinished -> Unit
+                }
+                saved?.let { s ->
+                    val ended = event is HarnessEvent.TurnEnded
+                    saveCursor(s.copy(cursor = current.cursor.encode(), turnOpen = !ended, updatedAt = now()))
+                }
+            }
+        } catch (e: CancellationException) {
+            retryTurn = null
+            // Stop: the harness stops too. Its session has then ended, so the next message starts a new one.
+            withContext(NonCancellable) {
+                runCatching { run?.cancel() }
+                forgetSession()
+            }
+            throw e
+        } catch (e: Exception) {
+            // The host went away mid-reply; the session is kept, so the next message reattaches to it.
+            _error.value = "${host.displayName} stopped answering: ${e.message ?: e.javaClass.simpleName}"
+        } finally {
+            if (completed) retryTurn = null
+            draft?.let { finishDraft(it, completed) }
+        }
+    }
+
+    /**
+     * The chat's harness session: the saved one, reattached, when it is on the same host and harness and its last turn
+     * ended; otherwise a new one (an unfinished turn is interrupted first, so none of it lands in this reply).
+     */
+    private suspend fun openSession(
+        host: app.stillwater.ai.harness.ExecutionHost, adapter: app.stillwater.ai.harness.HarnessAdapter, request: SessionRequest,
+    ): Pair<HarnessSession, ResumeCursor>? {
+        val saved = (harnessSessions?.session(chatId) ?: memorySession)?.takeIf { it.hostId == host.id && it.harnessId == adapter.id }
+        if (saved != null) {
+            val attached = (adapter.attach(host, saved.sessionId, request) as? HarnessStart.Started)?.session
+            val cursor = ResumeCursor.decode(saved.cursor)?.takeIf { it.sessionId == saved.sessionId }
+            if (attached != null && cursor != null && !saved.turnOpen) return attached to cursor
+            if (attached != null) runCatching { withContext(NonCancellable) { attached.cancel() } }
+        }
+        forgetSession()
+        return when (val started = adapter.start(host, request)) {
+            is HarnessStart.Refused -> {
+                _error.value = started.reason
+                null
+            }
+            is HarnessStart.Started -> started.session to ResumeCursor(started.session.id)
+        }
+    }
+
+    private suspend fun saveSession(session: HarnessSessionEntity) {
+        memorySession = session
+        harnessSessions?.saveSession(session)
+    }
+
+    private suspend fun saveCursor(session: HarnessSessionEntity) {
+        memorySession = session
+        harnessSessions?.saveCursor(chatId, session.sessionId, session.cursor, session.turnOpen, session.updatedAt)
+    }
+
+    private suspend fun forgetSession() {
+        memorySession = null
+        harnessSessions?.forgetSession(chatId)
+    }
+
+    private fun now() = System.currentTimeMillis()
 
     /**
      * The connection this chat's next reply uses: its override, sandbox default or app default. In an on-device-only
@@ -474,7 +681,7 @@ class ChatSession(
         val sandboxId = original.sandboxId ?: Sandboxes.DEFAULT_ID
         if (approval.requestedSandboxId != null && approval.requestedSandboxId != sandboxId) return Decision.DENY
         val originalTarget = sandboxTargetFor(original.sandboxId)?.withThreadOverrides(original) ?: return Decision.DENY
-        if (originalTarget != ExecutionTarget.BUILT_IN) return Decision.DENY
+        if (originalTarget != turnTarget) return Decision.DENY
         val prompt = approval.copy(sandboxName = approvalSandboxName(original.sandboxId))
         val reply = CompletableDeferred<Decision>()
         decision = reply

@@ -113,7 +113,9 @@ internal fun ChatPanel(
             status = container.assistantStatus,
             sessions = container.chatSessions,
             sessionScope = container.chatSessionScope,
-            resolveTarget = container.harnesses::resolve,
+            resolveTarget = container.executionHosts::resolve,
+            harnessSessions = container.db.harness(),
+            executionHosts = container.executionHosts,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -439,6 +441,11 @@ private fun ChatConversation(
             chat, sandboxes, enabled = !busy && !voiceActive,
             onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true },
             onOpenSettings = { sandboxSettings = chatSandbox(chat, sandboxes)?.id },
+        )
+        val hosts by vm.hostList.collectAsStateWithLifecycle(emptyList())
+        ChatRunsOn(
+            chat, chatSandbox(chat, sandboxes), hosts, enabled = !busy && !voiceActive,
+            onPick = { vm.setExecutionTarget(chat.id, it) },
         )
         sandboxSettings?.let { id -> SandboxSettingsDialog(id) { sandboxSettings = null } }
         call?.let { active ->

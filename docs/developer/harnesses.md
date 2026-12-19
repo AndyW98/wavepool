@@ -89,9 +89,59 @@ dropped, even if the transport re-delivers them. A re-delivered approval gets it
 
 `NativeWavepoolHarness` (id `wavepool`, `isNative = true`) on `AndroidExecutionHost` (id `android`) is always registered
 and can't be replaced or removed. It has no external session: `start` and `attach` refuse, and `ChatSession` runs a chat
-that resolves to it through `AiAgent` as before. A chat that resolves to an external adapter is refused with a message
-until #128 wires `HarnessRun` into chats. `AppContainer.harnesses` holds the app's registry; later tickets
-`register` their hosts and adapters there.
+that resolves to it through `AiAgent` as before. `AppContainer.harnesses` holds the app's registry;
+`AppContainer.executionHosts` registers the saved hosts and the OpenCode adapter there.
+
+## Chats on a harness (#128)
+
+A sandbox has a default target (`ai_sandboxes.executionHostId`/`harnessId`, null = This phone) and a chat can override
+it (`ai_chats`, null = follow the sandbox). **Runs on** sets both: in a chat (`ChatRunsOn`, shown once a host exists)
+and in Settings for a sandbox (`SandboxRunsOn`). Nothing is changed while a chat is replying.
+
+`ChatSession.reply` resolves the target with `ExecutionHosts.resolve`, which first syncs the registry with `ai_hosts`.
+An unavailable target shows its message; it never falls back to the native tools. An external adapter goes to
+`replyThroughHarness`:
+
+1. Text only: a message with images is refused. The sandbox's **Run code** must be `ON`: OpenCode reads without
+   asking (reads are allowed in its config) and `HarnessToolPolicy` counts reads as code, so under `ASK` or `OFF`
+   the first read would be a self-approval. The host must have a folder for the sandbox (`workingDirFor`).
+2. The chat's session comes from `ai_harness_sessions` (`HarnessSessionEntity`: host, harness, session id, encoded
+   `ResumeCursor`, `turnOpen`). It is reattached when it is on the same host and harness and its last turn ended;
+   otherwise a new session starts. A turn left open (the app stopped mid-reply) is interrupted first, because its
+   remaining events would otherwise land in the new reply.
+3. The user message and an empty draft are saved like a native reply. Only the new text is sent
+   (`send(text, requestId = user message id)`): the harness keeps the conversation itself.
+4. `HarnessRun` follows the events until `TurnEnded` or `SessionEnded`. Approvals go through `HarnessApprovalGate`
+   (the sandbox, then the approval tier, then the chat's card via `ChatSession.ask`, with no "always"); `ask` refuses
+   once the chat's target differs from the one the reply started on. Text is appended to the draft, tool calls become
+   steps of the live task and are written to the sandbox's activity log as `<harness>:<tool>`. The cursor is saved
+   after every event.
+5. **Stop** cancels the harness. The session has then ended, so the next message starts a new one. A lost connection
+   keeps the session: the next message reattaches. Steering and pausing aren't offered (only `AiAgent` has them).
+
+## Hosts (#78, #77, #130)
+
+`ai_hosts` (`ExecutionHostEntity`) holds each host: kind (`REMOTE` or `TERMUX`), name, OpenCode address, workspace
+folder, pinned certificate fingerprint (remote only) and the server password, encrypted with `AiKeyStore` under the id
+`host:<id>`. `ExecutionHosts`:
+
+- `problem(setup)` checks a setup before anything is sent: a remote host needs `https://` and a confirmed SHA-256
+  fingerprint; Termux needs `127.0.0.1`/`localhost`; the folder must be absolute.
+- `add(setup)` probes the server and saves the host only if it demands its password, runs a supported OpenCode
+  version and enforces `BASELINE` (approval routing and the folder boundary; stricter sandboxes are checked per chat).
+- `remove(id)` forgets its sessions and password, moves the sandboxes and chats that ran there back to This phone and
+  unregisters it. **Delete all AI data** deletes every host and session (`AiDao.wipeAll`), and the key store is
+  destroyed.
+- `presentedFingerprint(url)` reads the certificate a host shows, for the owner to compare before pairing.
+
+`PinnedTls` (in `ai/harness/remote/`) replaces certificate-authority trust with the pinned fingerprint: any other
+certificate fails the handshake, before the password or a prompt is sent. Lint's `CustomX509TrustManager` warning
+there is expected. `PinnedTlsTest` checks it with real self-signed certificates (okhttp-tls).
+
+Settings → AI → **Hosts** (`HostsSection`) adds, checks and removes hosts and shows the setup steps (#130) with the
+recommended `opencode.json` to copy. OpenCode publishes no Android build on npm (its platform packages are Linux
+glibc, macOS and Windows), so the Termux steps go through `proot-distro`. **That route hasn't been tried on a
+device**, and neither has a remote host over a real network: both need checking on a phone.
 
 ## OpenCode (#75)
 
@@ -166,9 +216,22 @@ runs `OpenCodeLiveTest` against the real server: an approved edit is written, a 
 the folder and a wrong password is refused. `OPENCODE_VERSION=… scripts/opencode-live-check.sh` checks another
 version. The test is skipped in the normal suite.
 
+## Claude Code (#76): not yet
+
+Checked on 2026-12-19 against `@anthropic-ai/claude-agent-sdk` 0.3.353 (its `sdk.d.ts`): the Agent SDK has what an
+adapter needs. `canUseTool` is called before each tool runs, `disallowedTools` removes tools (such as `Bash`) from
+the model, `cwd` sets the session folder and `resume` reloads a session by id. But it is a Node library with no
+server of its own, and its licence (all rights reserved, Anthropic's legal agreements) doesn't allow bundling it.
+Driving it from the phone therefore needs a bridge service that the owner installs on the host next to Claude Code:
+the SDK, plus an authenticated HTTP API in the shape of the OpenCode one. Its `canUseTool` would wait for Wave Pool's
+answer. That is a new component with its own security review, so it moves to a later iteration. Like OpenCode, the
+SDK publishes no Android build (Linux, macOS and Windows packages only).
+
 ## Testing
 
 `app/src/test/java/app/stillwater/testing/FakeHarness.kt` has `FakeExecutionHost` (scriptable capabilities,
-reachability and failures), `FakeHarnessAdapter` and `FakeHarnessSession` (push numbered events, re-deliver old
-ones, record responses, prompts and file calls). `HarnessRegistryTest` and `HarnessRunTest` show their use.
+reachability, failures and a working folder), `FakeHarnessAdapter` and `FakeHarnessSession` (push numbered events,
+re-deliver old ones, record responses, prompts and file calls). `HarnessRegistryTest`, `HarnessRunTest` and
+`HarnessChatTest` (chats end to end through `ChatSession`) show their use; `ExecutionHostsTest` adds, resolves and
+removes hosts against a scripted OpenCode server.
 Real hosts, transports and harness processes need a device or a real host: test their wire code behind these ports.

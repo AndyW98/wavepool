@@ -71,6 +71,7 @@ internal fun SandboxesSection(
     LaunchedEffect(Unit) { c.sandboxes.ensureDefault() }
     val settingsVm = aiSettingsViewModel()
     val connections by c.db.ai().observeConnections().collectAsStateWithLifecycle(emptyList())
+    val hosts by remember { c.executionHosts.observe() }.collectAsStateWithLifecycle(emptyList())
     val browserSupported = remember { c.browserSession.supported() }
 
     if (sandboxId == null) SectionLabel("Sandboxes", Modifier.padding(top = 12.dp))
@@ -111,6 +112,11 @@ internal fun SandboxesSection(
                     onDelete = { deleting = sandbox.id }.takeIf { sandboxId == null && sandbox.id != Sandboxes.DEFAULT_ID },
                     browserSupported = browserSupported,
                     siteRules = { AiSiteRules(settingsVm, sandbox.id, working = false) { siteRuleError = it } },
+                    runsOn = {
+                        app.stillwater.ui.ai.SandboxRunsOn(sandbox, hosts) { target ->
+                            scope.launch { c.sandboxes.setExecutionTarget(sandbox.id, target) }
+                        }
+                    },
                 )
                 PersistentFileGrants(sandbox.id, c.sandboxFileGrants, c.sandboxActivity)
             }
@@ -239,9 +245,12 @@ private fun SandboxControls(
     browserSupported: Boolean = true,
     /** This sandbox's site exceptions (#25). */
     siteRules: @Composable () -> Unit = {},
+    /** #128: where this sandbox's chats run. */
+    runsOn: @Composable () -> Unit = {},
 ) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SandboxModelChoice(sandbox, connections, onDefaultConnection)
+        runsOn()
         SandboxChoice(
             "Network", NETWORK_EXPLANATION,
             SandboxSwitch.entries, sandbox.network, ::switchLabel, onNetwork,

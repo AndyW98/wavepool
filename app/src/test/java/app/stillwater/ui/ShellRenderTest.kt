@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -227,9 +228,12 @@ class ShellRenderTest {
     }
 
     /** With AI on before the app starts, it opens to the chat (#89). */
-    private fun renderChatHome(name: String, width: WindowWidthSizeClass, palette: SwPalette = Palettes.default) {
+    private fun renderChatHome(
+        name: String, width: WindowWidthSizeClass, palette: SwPalette = Palettes.default, onHost: Boolean = false,
+    ) {
         c.aiSettings.setEnabled(true)
         runBlocking {
+            if (onHost) saveHost()
             val dao = c.db.ai()
             dao.upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
                 "local", "Local model", app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE,
@@ -239,6 +243,7 @@ class ShellRenderTest {
             dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
                 "user", "chat", app.stillwater.ai.data.AiRole.USER, "What's in my trip folder?", null, 1,
             ))
+            if (onHost) dao.setChatExecutionTarget("chat", "host-1", app.stillwater.ai.harness.opencode.OpenCodeAdapter.ID)
             dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
                 "answer", "chat", app.stillwater.ai.data.AiRole.ASSISTANT,
                 "Your **Trip** folder has the itinerary PDF and two videos from the beach.", null, 2,
@@ -250,6 +255,28 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneChatHome() = renderChatHome("phone-chat-home", WindowWidthSizeClass.Compact)
+
+    /** #128: a chat that runs in OpenCode on a paired host. */
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneChatRunsOn() = renderChatHome("phone-chat-runs-on", WindowWidthSizeClass.Compact, onHost = true)
+
+    /** #78: a paired host in Settings → AI → Hosts. */
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletSettingsHosts() {
+        runBlocking { saveHost() }
+        render("tablet-settings-hosts", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Homelab") {
+            c.aiSettings.setEnabled(true)
+            it.open(Screen.Settings(SettingsPage.Ai))
+            compose.onNodeWithText("Add host").performScrollTo()
+        }
+    }
+
+    private suspend fun saveHost() = c.db.harness().saveHost(
+        app.stillwater.ai.harness.ExecutionHostEntity(
+            "host-1", "REMOTE", "Homelab", "https://homelab.local:4096/", "/home/owner/wavepool",
+            List(32) { "AB" }.joinToString(":"), null, 1,
+        ),
+    )
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletChatHome() = renderChatHome("tablet-chat-home", WindowWidthSizeClass.Expanded)

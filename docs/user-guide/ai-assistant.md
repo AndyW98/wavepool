@@ -592,6 +592,46 @@ You can't switch while the assistant is replying. New chats start in the sandbox
 (Default at first, or again if that sandbox has been deleted). With more than one sandbox, **Chats**
 shows each chat's sandbox under its title.
 
+### Run a sandbox's chats in OpenCode
+
+Instead of the built-in tools on this phone, a sandbox or a single chat can run in
+[OpenCode](https://opencode.ai) on another computer you own (a desktop or homelab server), or in Termux on this
+phone. OpenCode then works in a folder for that sandbox on that machine, with its own model and sign-in.
+
+1. Set up OpenCode on the host. **Settings → AI → Hosts → How to set up a host** lists the steps and has the
+   `opencode.json` to copy: it lets OpenCode read files and ask before every edit, and turns off its shell,
+   subagents, web tools and anything outside the folder. Start the server with a password.
+2. Tap **Add host**. Choose **Another computer** or **Termux on this phone**, then enter a name, the OpenCode
+   address, the workspace folder on the host and the server password. For another computer, tap **Read
+   certificate**, compare the fingerprint with the one on the host and tick **It matches**: Wave Pool then talks only
+   to a server with that certificate. **Add** checks the server first: it must ask for its password, run a version
+   Wave Pool supports (OpenCode 1.19) and keep to the rules above.
+3. Choose where chats run under **Runs on**: for a sandbox in its settings, or for one chat at the top of the chat
+   (**Sandbox default** follows the sandbox).
+
+![Settings, AI, Hosts with one paired host and its Check and Remove buttons](../assets/screens/tablet-settings-hosts.png){ .screen }
+
+![A chat that runs on OpenCode on a paired host, warning that its sandbox needs Run code on](../assets/screens/phone-chat-runs-on.png){ .screen }
+
+In a chat that runs in OpenCode:
+
+- The sandbox needs **Run code** set to **On**: OpenCode reads the sandbox's files without asking. Every edit it
+  wants to make still shows an approval card first (with no **Always allow**). A tool that runs without your
+  approval stops OpenCode and the reply.
+- If the host can't enforce the sandbox's settings (for example **Network** is off but OpenCode may fetch web pages,
+  or the sandbox is **On-device model only**), the chat says so and nothing is sent. It never falls back to the
+  tools on this phone.
+- Only text is sent; OpenCode keeps the conversation, and your next message goes on in the same OpenCode session.
+  **Stop** stops OpenCode too, and the next message starts a new session.
+- Each tool OpenCode runs is listed in the reply's steps and in the sandbox's **Activity**.
+
+**Check** shows a host's OpenCode version and what it enforces. **Remove** forgets the host's address and
+password; sandboxes and chats that ran there run on this phone again. Nothing on the host is deleted.
+
+!!! note "Not yet tried on a phone"
+    OpenCode has no Android build, so Termux needs a Linux installed with `proot-distro` first. Neither that route
+    nor a host over a real network has been tried on a device yet.
+
 ### Create, rename and delete sandboxes
 
 - **Create**: tap **New sandbox…** in the chat's sandbox menu (the chat moves into it), or **New
