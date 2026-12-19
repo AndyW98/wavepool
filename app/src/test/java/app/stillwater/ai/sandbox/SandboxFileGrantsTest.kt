@@ -67,22 +67,31 @@ class SandboxFileGrantsTest {
     }
 
     @Test fun unsuccessfulSaveDoesNotPublishAGrant() = runBlocking {
-        val failing = object : SharedPreferences by preferences {
-            override fun edit(): SharedPreferences.Editor {
-                val editor = preferences.edit()
-                return object : SharedPreferences.Editor by editor {
-                    override fun putString(key: String?, value: String?): SharedPreferences.Editor {
-                        editor.putString(key, value)
-                        return this
-                    }
-
-                    override fun commit(): Boolean = false
-                }
-            }
-        }
-        val grants = SandboxFileGrants(failing)
+        val grants = SandboxFileGrants(failingPreferences())
         assertFalse(grants.grant("a", "note.txt"))
         assertFalse(grants.allows("a", "note.txt"))
         assertEquals(emptySet<String>(), grants.paths("a").first())
+    }
+
+    @Test fun failedRemovalStopsAccessInTheCurrentProcess() = runBlocking {
+        val original = SandboxFileGrants(preferences)
+        assertTrue(original.grant("a", "note.txt"))
+        assertTrue(original.grant("b", "note.txt"))
+        val grants = SandboxFileGrants(failingPreferences())
+        assertTrue(grants.allows("a", "note.txt"))
+        assertFalse(grants.revoke("a", "note.txt"))
+        assertFalse(grants.allows("a", "note.txt"))
+        assertTrue(grants.allows("b", "note.txt"))
+        assertFalse(grants.clear())
+        assertFalse(grants.allows("b", "note.txt"))
+        assertEquals(emptySet<String>(), grants.paths("b").first())
+    }
+
+    private fun failingPreferences(): SharedPreferences = object : SharedPreferences by preferences {
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor by preferences.edit() {
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor = this
+
+            override fun commit(): Boolean = false
+        }
     }
 }

@@ -31,15 +31,15 @@ internal class SandboxFileGrants(private val preferences: SharedPreferences) {
 
     suspend fun revoke(sandboxId: String, path: String): Boolean {
         if (!SandboxPath.isValid(path)) return false
-        return update { previous ->
+        return update(removesAccess = true) { previous ->
             val remaining = previous[sandboxId].orEmpty() - path
             if (remaining.isEmpty()) previous - sandboxId else previous + (sandboxId to remaining)
         }
     }
 
-    suspend fun clearSandbox(sandboxId: String): Boolean = update { it - sandboxId }
+    suspend fun clearSandbox(sandboxId: String): Boolean = update(removesAccess = true) { it - sandboxId }
 
-    suspend fun clear(): Boolean = update { emptyMap() }
+    suspend fun clear(): Boolean = update(removesAccess = true) { emptyMap() }
 
     fun paths(sandboxId: String): Flow<Set<String>> = flow {
         current()
@@ -50,12 +50,16 @@ internal class SandboxFileGrants(private val preferences: SharedPreferences) {
         mutex.withLock { load() }
     }
 
-    private suspend fun update(change: (Map<String, Set<String>>) -> Map<String, Set<String>>): Boolean =
+    private suspend fun update(
+        removesAccess: Boolean = false,
+        change: (Map<String, Set<String>>) -> Map<String, Set<String>>,
+    ): Boolean =
         withContext(Dispatchers.IO + NonCancellable) {
             mutex.withLock {
                 val updated = change(load())
                 val saved = preferences.edit().putString(KEY, Json.encodeToString(updated)).commit()
-                if (saved) snapshot.value = updated
+                // A failed write must never add access or let revoked access continue in this process.
+                if (saved || removesAccess) snapshot.value = updated
                 saved
             }
         }
