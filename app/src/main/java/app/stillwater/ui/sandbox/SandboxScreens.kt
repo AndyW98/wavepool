@@ -85,6 +85,7 @@ internal fun SandboxFolderScreen(
     onMessage: (String) -> Unit,
     /** Opens the sandbox's activity log (#20). */
     onOpenActivity: () -> Unit = {},
+    showHeader: Boolean = true,
 ) {
     val c = appContainer()
     val context = LocalContext.current
@@ -113,7 +114,7 @@ internal fun SandboxFolderScreen(
 
     Column(Modifier.fillMaxSize().background(Sw.Content)) {
         val ready = state as? SandboxFolderState.Ready
-        Header(
+        if (showHeader) Header(
             title = ready?.sandbox?.name ?: "Sandbox",
             subtitle = buildString {
                 append(if (path.isEmpty()) "Sandbox folder" else path.replace("/", " / "))

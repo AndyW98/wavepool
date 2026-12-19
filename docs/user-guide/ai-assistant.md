@@ -652,6 +652,12 @@ Trash, files still being added, and files on your other devices can't be copied 
 linked file (one kept where it was, with **Copy into the library** off) is copied from where it is, as long as Wave Pool
 can still read it there.
 
+### Switch between Chat and Project
+
+Use the **Project mode** switch in the Assistant header to browse the current chat's sandbox
+files, activity and settings. The same thread stays active, including any pending approval.
+Return the switch to **Chat**, or use Android Back from the top of Project, to pick up your draft.
+
 ### Approve an environment change
 
 The assistant can request one empty folder at an exact path in the active sandbox. The permission

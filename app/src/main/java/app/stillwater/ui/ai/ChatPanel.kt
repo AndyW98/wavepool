@@ -3,6 +3,7 @@ package app.stillwater.ui.ai
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -104,6 +105,7 @@ internal fun ChatPanel(
     /** Opens the browser in a sandbox's profile (#25): the chat's `sandboxId`, null for Default. */
     onOpenBrowser: (sandboxId: String?) -> Unit,
     onOpenSettings: () -> Unit = {},
+    projectNavigation: ProjectNavigation? = null,
     /** The chat home's navigation (#89), at the end of the header. */
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -162,7 +164,7 @@ internal fun ChatPanel(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ChatContents(
                 vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
-                openBrowser, docked && !focused, focused, onFocus, onOpenSettings, actions,
+                openBrowser, docked && !focused, focused, onFocus, onOpenSettings, projectNavigation, actions,
             )
         }
     }
@@ -172,6 +174,7 @@ internal fun ChatPanel(
 private fun ChatContents(
     vm: ChatViewModel, target: ChatTarget?, onDismiss: (() -> Unit)?, modifier: Modifier,
     onOpenBrowser: ((sandboxId: String?) -> Unit)?, docked: Boolean, focused: Boolean, onFocus: (() -> Unit)?, onOpenSettings: () -> Unit,
+    projectNavigation: ProjectNavigation?,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
@@ -193,6 +196,9 @@ private fun ChatContents(
         it.id == chat?.connectionId && OnDeviceOnly.allows(onDeviceOnly, it)
     } ?: inheritedConnection
     val chatState = rememberSaveableStateHolder()
+    var projectMode by rememberSaveable { mutableStateOf(false) }
+    val showProject = projectNavigation != null && projectMode && chat != null && selected != null
+    BackHandler(enabled = showProject) { projectMode = false }
 
     Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,9 +238,21 @@ private fun ChatContents(
             }
             actions()
         }
+        if (projectNavigation != null) {
+            ProjectModeToggle(
+                checked = showProject,
+                enabled = chat != null && selected != null,
+                onChange = { projectMode = it },
+            )
+        }
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
-            chatState.SaveableStateProvider(chat.id) {
+            if (showProject && projectNavigation != null) {
+                ProjectWorkspace(
+                    chat, selected, currentSandbox, connection, projectNavigation,
+                    Modifier.weight(1f),
+                )
+            } else chatState.SaveableStateProvider(chat.id) {
                 ChatConversation(
                     vm, selected, chat, connections, connection, inheritedConnection, onDeviceOnly, target,
                     Modifier.weight(1f), onOpenSettings,

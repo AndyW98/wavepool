@@ -31,8 +31,13 @@ A contrasting, labelled approval card remains visible near the composer. A pendi
 
 Existing threads keep their identifiers, history, selected provider, and sandbox references. They appear in ordinary chat without a project. Old threads with the existing default sandbox reference retain its files and permissions during migration. The first move into a project keeps the thread and sandbox rather than creating another conversation. Existing Files sandbox tabs open the same sandbox settings and file list. Existing Settings provider controls remain the place to manage credentials and endpoints. When AI is disabled, files and existing device navigation remain available. [Current chat-first navigation](chat-first-migration.md)
 
-## Decision for review
+## Selected design
 
-The **header switch** gives the clearest boundaries on small phones and gives many concurrent tasks a full screen. The **project drawer** keeps guidance and artifacts together on a tablet and keeps the default phone chat simpler. Trial both with large text and TalkBack, then check that switching preserves a draft, a pending approval, and the active sandbox.
+The owner selected **Header switch** with a single **Chat / Project** toggle. Chat is the default.
+The toggle switches the active thread between the conversation and its sandbox workspace. Back
+returns from Project to Chat after going up any open folder. The active model and sandbox stay
+with the thread, and context such as the chat draft and pending approval survive the switch.
 
-Review and record the selected proposal in #127 before implementing the redesign or its gated code-fence UI. These wireframes are proposals for that review. [Issue #127](https://github.com/AndyW98/wavepool/issues/127)
+The Iteration 9 workspace uses existing sandbox files, settings, activity and live task controls.
+Dedicated project organization, parallel worktrees, diffs and the terminal are covered by
+[Iteration 12](https://github.com/AndyW98/wavepool/issues/133).

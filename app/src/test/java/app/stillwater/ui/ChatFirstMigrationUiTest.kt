@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -112,6 +114,30 @@ class ChatFirstMigrationUiTest {
     }
 
     // ------------------------------------------------------------------ phone
+
+    @Test fun `project toggle shows the active sandbox and keeps the same chat draft`() {
+        seed(aiOn = true)
+        runBlocking {
+            c.sandboxes.defaultFolder().resolve("itinerary.md").writeText("# Trip")
+        }
+        val vm = show(WindowWidthSizeClass.Compact)
+        awaitText("Trip planning")
+        val project = compose.onNodeWithContentDescription("Project mode")
+        project.assertIsOff()
+        compose.onNodeWithText("Message").performTextInput("Continue the trip plan")
+
+        click("Project mode")
+        project.assertIsOn()
+        awaitText("Sandbox files")
+        awaitText("itinerary.md")
+        compose.onNodeWithText("Continue the trip plan").assertDoesNotExist()
+        assertEquals(Screen.Chat, vm.screen.value)
+
+        systemBack()
+        project.assertIsOff()
+        awaitText("Continue the trip plan")
+        awaitText("Trip planning")
+    }
 
     @Test fun `phone with AI on - every former tab is reachable from the chat home and Back returns to it`() {
         seed(aiOn = true)
