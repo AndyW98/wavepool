@@ -528,7 +528,7 @@ the AI assistant is on). Tap a sandbox to open its settings.
 
 | Setting | Choices | What it does |
 | --- | --- | --- |
-| **Network** | Off / Ask each time / On | Whether Python and the browser in the sandbox can reach the internet. **Ask each time** asks you before each request Python makes, and before the assistant's browser goes to each new site (see [The browser and Network](#the-browser-and-network)). |
+| **Network** | Off / Ask each time / On | Whether the sandbox can use Python HTTP, the browser, or queue web downloads. **Ask each time** asks before each Python request, each download submission, and each new site the assistant's browser visits (see [The browser and Network](#the-browser-and-network)). |
 | **Your library** | No access / Read only / Read and write | **Read only** lets the assistant search and open your files. **Read and write** also lets it change your library: add links to the download queue, and create notes and rename, move, tag or delete files (see [Change your library](#change-your-library)). |
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
 | **Browser** | Off / On | Whether the assistant can open web pages in its own browser. It also needs **Network**. Each sandbox's browser has its own sign-ins for the session, and its **Site exceptions** are listed underneath. |
@@ -718,7 +718,13 @@ including requests that send data from the sandbox's files:
 - **On**: requests go ahead without asking.
 
 The setting is checked for every request, so changing it applies to the next request of a run that
-is already going. Requests use a separate client with no saved browser cookies or AI connection keys.
+is already going. Denied bridge requests appear in the activity log with method, host and path.
+The HTTP bridge uses a separate client without saved browser cookies or AI connection keys. It
+returns redirect responses to the script. A follow-up request passes through the same network check.
+
+The app sends chat requests directly to the configured model endpoint, even with sandbox Network
+off. To keep model requests on this phone, enable **On-device model only**. Approved downloads
+already handed to the library queue can be stopped in **Downloads**.
 
 ```python
 from stillwater_http import request

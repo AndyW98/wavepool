@@ -78,7 +78,7 @@ function validResult(data) {
         data.deleted.every(validPath) && data.folders.every(validPath);
 }
 
-window.stillwaterRun = function (networkEnabled) {
+window.stillwaterRun = function () {
     clearTimeout(timer);
     worker?.terminate();
     window.stillwaterMessage = null;
@@ -97,8 +97,7 @@ window.stillwaterRun = function (networkEnabled) {
             if (window.stillwaterMessage?.request !== undefined) return;
             pauseTimer();
             window.stillwaterMessage = { request: data.request };
-            if (!networkEnabled) window.stillwaterHttpResult({ error: "Sandbox network access is off." });
-            else if (data.request.length > 64 * 1024) window.stillwaterHttpResult({ error: "The HTTP request exceeded 64 KiB." });
+            if (data.request.length > 64 * 1024) window.stillwaterHttpResult({ error: "The HTTP request exceeded 64 KiB." });
             return;
         }
         const output = typeof data?.output === "string" ? data.output.slice(0, OUTPUT_LIMIT) : "";
@@ -115,5 +114,5 @@ window.stillwaterRun = function (networkEnabled) {
     worker.onerror = () => complete({ error: "Couldn't start the Python runtime." });
     remaining = 18000;
     startTimer();
-    worker.postMessage({ ...run, networkEnabled });
+    worker.postMessage(run);
 };
