@@ -4,6 +4,8 @@ Wavepool opens a plain chat when AI is enabled. The new thread receives an activ
 
 [Open the mobile wireframes](../design/iteration-9-wireframes.html) to compare default chat, the project workspace, sandbox settings, and the transition between modes in each proposal.
 
+[Header switch image](../design/iteration-9-header-switch.png) · [Project drawer image](../design/iteration-9-project-drawer.png)
+
 | Decision | Header switch | Project drawer |
 | --- | --- | --- |
 | Discoverability | Chat and Project are named tabs in a stable location. Both modes are available at a glance. | The Project action is always in the chat header. Opening it reveals workspace options while the thread stays in view. |
