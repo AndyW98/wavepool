@@ -117,6 +117,7 @@ internal fun ChatPanel(
             activityLog = container.sandboxActivity,
             drafts = createSavedStateHandle(),
             status = container.assistantStatus,
+            hosts = container.hosts,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -400,9 +401,14 @@ private fun ChatConversation(
             }
         }
         val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
+        val hosts by vm.hostList.collectAsStateWithLifecycle(emptyList())
         ChatSandboxBar(
             chat, sandboxes, enabled = !busy && !voiceActive,
             onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true }, onOpenSettings = onOpenSettings,
+        )
+        ChatEnvironmentSelect(
+            chat, chatSandbox(chat, sandboxes), hosts, enabled = !busy && !voiceActive,
+            onChange = { host, harness -> vm.setEnvironment(chat.id, host, harness) },
         )
         call?.let { active ->
             // #93: the call stays in sight above the conversation; a call in another chat can be opened or ended here.

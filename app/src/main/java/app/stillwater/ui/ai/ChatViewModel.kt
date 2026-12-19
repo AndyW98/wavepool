@@ -49,6 +49,8 @@ internal class ChatViewModel(
     private val drafts: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle(),
     /** The app-wide view of live tasks (#93): sessions publish to it, and the shell's **Open chat** comes from it. */
     private val status: app.stillwater.ai.agent.AssistantStatus? = null,
+    /** #80: execution hosts; null leaves every chat on This phone with the Wave Pool assistant, unchecked. */
+    private val hosts: app.stillwater.ai.hosts.ExecutionHosts? = null,
     /** Its viewModelScope. Tests pass one off Dispatchers.Main: see [app.stillwater.ui.mainViewModelScope]. */
     scope: kotlinx.coroutines.CoroutineScope = app.stillwater.ui.mainViewModelScope(),
     private val describeTarget: suspend (ChatTarget?) -> String,
@@ -58,6 +60,8 @@ internal class ChatViewModel(
     val connections = dao.observeConnections()
     /** Every sandbox, for the switcher at the top of a chat. */
     val sandboxList = sandboxes.observe()
+    /** #80: every execution host, for a chat's Runs on menu. */
+    val hostList = hosts?.observe() ?: kotlinx.coroutines.flow.flowOf(emptyList())
     val instructions = settings.customInstructions
     private val sessions = mutableMapOf<String, ChatSession>()
     private val _selected = MutableStateFlow<ChatSession?>(null)
@@ -83,6 +87,7 @@ internal class ChatViewModel(
         ChatSession(
             id, dao, agent, sandboxFor, client, viewModelScope, sandboxes::folderForChat, activityLog,
             sandboxes::browserSandboxForChat, status,
+            hosts?.let { h -> { chat -> h.environmentFor(chat, sandboxes.forChat(chat.sandboxId)) } },
         ).also { session ->
             viewModelScope.launch { session.restore() }
         }
@@ -148,6 +153,17 @@ internal class ChatViewModel(
     fun setSandbox(chatId: String, sandboxId: String) = viewModelScope.launch {
         client.request { moveToSandbox(chatId, sandboxId) }
     }
+
+    /**
+     * #80: the chat thread's own host and harness; null for either inherits its sandbox's default. Applies from the
+     * next reply; not while the chat is replying.
+     */
+    fun setEnvironment(chatId: String, hostId: String?, harness: app.stillwater.ai.hosts.AgentHarness?) =
+        viewModelScope.launch {
+            val h = hosts ?: return@launch
+            if (isBusy(chatId)) return@launch
+            client.request { h.setChatOverrides(chatId, hostId, harness) }
+        }
 
     /** Creates a sandbox (everything off) and moves the chat into it. */
     fun createSandbox(chatId: String, name: String) = viewModelScope.launch {

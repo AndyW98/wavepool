@@ -60,6 +60,10 @@ data class AiChatEntity(
     val collectionJson: String? = null,
     /** The sandbox this chat belongs to; null means the Default sandbox. Deleting a sandbox deletes its chats. */
     val sandboxId: String? = null,
+    /** #80: the execution host this thread runs on; null inherits the sandbox's default (see ExecutionHosts). */
+    val hostId: String? = null,
+    /** #80: the agent harness this thread runs in (an AgentHarness id); null inherits the sandbox's default. */
+    val harness: String? = null,
 )
 
 @Entity(

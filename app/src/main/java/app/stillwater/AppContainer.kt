@@ -108,6 +108,8 @@ class AppContainer(context: Context) {
         },
     )
     /** Each sandbox's activity log (#20); records nothing while AI is off. */
+    /** #80: execution hosts, and the host and harness each sandbox and chat thread runs with. */
+    val hosts = app.stillwater.ai.hosts.ExecutionHosts(db.hosts())
     val sandboxActivity = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { aiSettings.enabled.value })
     /** One lock per sandbox folder, taken by the assistant's file tools and the file manager's Sandboxes view. */
     internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()

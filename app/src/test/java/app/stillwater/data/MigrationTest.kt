@@ -367,7 +367,32 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v24 sandboxes and chats survive and inherit this phone and the Wave Pool assistant`() {
+        helper.createDatabase(DB, 24).apply {
+            execSQL("""INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt, network, libraryAccess, codeExecution, browser, onDeviceOnly)
+                VALUES ('s1', 'Work', 's1', 0, 0, 'ASK', 'READ_ONLY', 'ON', 1, 1)""")
+            execSQL("INSERT INTO ai_chats (id, title, connectionId, createdAt, updatedAt, pinned, sandboxId) VALUES ('c1', 'Chat', NULL, 0, 0, 0, 's1')")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT network, onDeviceOnly, defaultHostId, defaultHarness FROM ai_sandboxes").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("ASK", c.getString(0))
+                assertEquals(1, c.getInt(1))
+                assertTrue(c.isNull(2))
+                assertTrue(c.isNull(3))
+            }
+            db.query("SELECT sandboxId, hostId, harness FROM ai_chats").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("s1", c.getString(0))
+                assertTrue(c.isNull(1))
+                assertTrue(c.isNull(2))
+            }
+            db.query("SELECT COUNT(*) FROM ai_hosts").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 24 }
+        const val LATEST = 25 }
 }

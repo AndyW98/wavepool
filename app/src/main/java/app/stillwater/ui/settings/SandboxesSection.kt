@@ -27,6 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.ai.hosts.AgentHarness
+import app.stillwater.ai.hosts.ExecutionHostEntity
+import app.stillwater.ai.hosts.ExecutionHosts
 import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
 import app.stillwater.ai.sandbox.SandboxSwitch
@@ -45,6 +48,7 @@ import kotlinx.coroutines.launch
 internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
     val c = appContainer()
     val sandboxes by c.sandboxes.observe().collectAsStateWithLifecycle(emptyList())
+    val hosts by remember { c.hosts.observe() }.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
     var open by rememberSaveable { mutableStateOf<String?>(Sandboxes.DEFAULT_ID) }
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -60,7 +64,7 @@ internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
         Text(
             "Each chat belongs to a sandbox: a folder of its own and what the assistant may do there. " +
                 "New sandboxes start with everything off. Approvals still apply on top. " +
-                "Switch a chat's sandbox at the top of the chat.",
+                "Switch a chat's sandbox at the top of the chat, where a chat can also pick its own host and harness.",
             style = MaterialTheme.typography.bodySmall,
             color = Sw.TextMuted,
         )
@@ -85,6 +89,8 @@ internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
                     onCode = { scope.launch { c.sandboxes.setCodeExecution(sandbox.id, it) } },
                     onBrowser = { scope.launch { c.sandboxes.setBrowser(sandbox.id, it) } },
                     onOnDeviceOnly = { scope.launch { c.sandboxes.setOnDeviceOnly(sandbox.id, it) } },
+                    hosts = hosts,
+                    onDefaults = { host, harness -> scope.launch { c.hosts.setSandboxDefaults(sandbox.id, host, harness) } },
                     onRename = { renaming = sandbox.id },
                     onActivity = { onOpenActivity(sandbox.id) },
                     onDelete = { deleting = sandbox.id }.takeIf { sandbox.id != Sandboxes.DEFAULT_ID },
@@ -145,6 +151,9 @@ private fun SandboxControls(
     onCode: (SandboxSwitch) -> Unit,
     onBrowser: (Boolean) -> Unit,
     onOnDeviceOnly: (Boolean) -> Unit,
+    /** #80: every execution host, and how to set this sandbox's default host and harness (null = the app's). */
+    hosts: List<ExecutionHostEntity>,
+    onDefaults: (hostId: String?, harness: AgentHarness?) -> Unit,
     onRename: () -> Unit,
     onActivity: () -> Unit,
     /** Null for Default, which can't be deleted. */
@@ -179,12 +188,34 @@ private fun SandboxControls(
                 "Nothing is sent to a cloud model; without an on-device model, chats here can't reply.",
             onChange = onOnDeviceOnly,
         )
+        SandboxDefaults(sandbox, hosts, onDefaults)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onActivity) { Text("Activity") }
             TextButton(onClick = onRename) { Text("Rename") }
             if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete sandbox", color = Sw.Danger) }
         }
     }
+}
+
+/**
+ * #80: where this sandbox's chats run and in which harness, unless a chat picks its own. The built-in choices are
+ * stored as null (the app's defaults), so they follow the app if its defaults change.
+ */
+@Composable
+private fun SandboxDefaults(
+    sandbox: SandboxEntity, hosts: List<ExecutionHostEntity>, onDefaults: (hostId: String?, harness: AgentHarness?) -> Unit,
+) {
+    if (hosts.isEmpty()) return
+    val current = app.stillwater.ui.ai.sandboxEnvironment(sandbox, hosts)
+    val storedHarness = sandbox.defaultHarness?.let(AgentHarness::fromId)
+    SandboxChoice(
+        "Runs on", "Where this sandbox's chats run, unless a chat picks its own host.",
+        hosts, current.host ?: hosts.first(), { it.name },
+    ) { host -> onDefaults(host.id.takeUnless { it == ExecutionHosts.THIS_DEVICE_ID }, storedHarness) }
+    SandboxChoice(
+        "Harness", "Which agent answers in this sandbox's chats, unless a chat picks its own.",
+        AgentHarness.entries, current.harness ?: AgentHarness.DEFAULT, { it.label },
+    ) { harness -> onDefaults(sandbox.defaultHostId, harness.takeUnless { it == AgentHarness.DEFAULT }) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

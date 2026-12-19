@@ -16,18 +16,19 @@ import androidx.room.RoomDatabase
         app.stillwater.ai.data.AiConnectionEntity::class, app.stillwater.ai.data.AiChatEntity::class,
         app.stillwater.ai.data.AiMessageEntity::class, app.stillwater.ai.data.AiApprovalEntity::class,
         app.stillwater.ai.data.AiSiteRuleEntity::class, app.stillwater.ai.sandbox.SandboxEntity::class,
-        app.stillwater.ai.sandbox.SandboxActivityEntity::class,
+        app.stillwater.ai.sandbox.SandboxActivityEntity::class, app.stillwater.ai.hosts.ExecutionHostEntity::class,
         app.stillwater.versions.FileVersionEntity::class, app.stillwater.versions.RemoteFileVersionEntity::class,
         app.stillwater.versions.FileHashEntity::class, app.stillwater.versions.FileLinkEntity::class,
     ],
-    version = 24,
+    version = 25,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18, spec = RemoveConcerts::class), AutoMigration(from = 18, to = 19, spec = RemoveMusicLabels::class), AutoMigration(from = 19, to = 20), AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22), AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18, spec = RemoveConcerts::class), AutoMigration(from = 18, to = 19, spec = RemoveMusicLabels::class), AutoMigration(from = 19, to = 20), AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22), AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24), AutoMigration(from = 24, to = 25)],
     // 15 → 16 used to seed starter genres; those tables are dropped again in 18 → 19, so it no longer does.
     // 19 → 20 adds ai_sandboxes and ai_chats.sandboxId; the Default sandbox row is created on first use (Sandboxes.ensureDefault).
     // 20 → 21 adds local_files.trashedAt (the Trash, #18).
     // 21 → 22 adds ai_sandbox_activity (each sandbox's activity log, #20).
     // 23 → 24 adds ai_site_rules.sandboxId (site rules per sandbox, #25); existing rules move to Default.
+    // 24 → 25 adds ai_hosts plus ai_sandboxes.defaultHostId/defaultHarness and ai_chats.hostId/harness (#80); all null = inherit.
     // 8 → 9 moved columns into new tables, which Room can't auto-migrate: see MIGRATION_8_9.
 )
 abstract class StillwaterDatabase : RoomDatabase() {
@@ -43,6 +44,7 @@ abstract class StillwaterDatabase : RoomDatabase() {
     abstract fun ai(): app.stillwater.ai.data.AiDao
     abstract fun sandboxes(): app.stillwater.ai.sandbox.SandboxDao
     abstract fun sandboxActivity(): app.stillwater.ai.sandbox.SandboxActivityDao
+    abstract fun hosts(): app.stillwater.ai.hosts.HostDao
     abstract fun versions(): app.stillwater.versions.VersionDao
 
     companion object {

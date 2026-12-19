@@ -50,6 +50,10 @@ data class SandboxEntity(
     @ColumnInfo(defaultValue = "0") val browser: Boolean = false,
     /** See [SandboxSettings.onDeviceOnly]. */
     @ColumnInfo(defaultValue = "0") val onDeviceOnly: Boolean = false,
+    /** #80: the host this sandbox's chats run on unless a chat picks its own; null is This phone. */
+    val defaultHostId: String? = null,
+    /** #80: the harness (an AgentHarness id) this sandbox's chats run in unless a chat picks its own; null is the default. */
+    val defaultHarness: String? = null,
 )
 
 /** This sandbox's capability settings. */
