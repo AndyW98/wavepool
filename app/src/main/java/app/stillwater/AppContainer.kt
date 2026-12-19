@@ -92,6 +92,9 @@ class AppContainer(context: Context) {
     val aiClient = AiClient(aiSettings, http, aiKeyStore, ::localChatProvider)
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
+    internal val sandboxFileGrants = app.stillwater.ai.sandbox.SandboxFileGrants(
+        appContext.getSharedPreferences("sandbox_file_grants", Context.MODE_PRIVATE),
+    )
     /** Assistant sandboxes: rows in `ai_sandboxes`, folders under `filesDir/sandboxes/`. */
     val sandboxes = app.stillwater.ai.sandbox.Sandboxes(
         dao = db.sandboxes(),
@@ -104,6 +107,7 @@ class AppContainer(context: Context) {
         },
         // #25: its browser profile goes with it. Profiles are main-thread only; one still in use is swept later.
         onDeleted = { sandbox ->
+            sandboxFileGrants.clearSandbox(sandbox.id)
             withContext(Dispatchers.Main) { runCatching { browserSession.forget(sandbox.id) } }
         },
     )
@@ -113,7 +117,9 @@ class AppContainer(context: Context) {
     internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()
     internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request, sandboxLocks)
     internal val assistantPlugins = AssistantPlugins(appContext)
-    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { deleteLocalAiData() }
+    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient, beforeWipe = {
+        if (!sandboxFileGrants.clear()) throw java.io.IOException("Couldn't remove saved file access. Try deleting AI data again.")
+    }) { deleteLocalAiData() }
 
     /** The on-device part of "Delete all AI data" (the wiper deletes the database rows and keys). */
     internal fun deleteLocalAiData() {
@@ -444,6 +450,8 @@ class AppContainer(context: Context) {
         isOffered = { it !is BrowserAction || (aiClient.enabled && browserSession.supported()) },
         networkApproved = browserSession::networkApproved,
         approveNetwork = browserSession::approveNetwork,
+        fileGrantAllowed = sandboxFileGrants::allows,
+        persistFileGrant = sandboxFileGrants::grant,
     )
 
     /**

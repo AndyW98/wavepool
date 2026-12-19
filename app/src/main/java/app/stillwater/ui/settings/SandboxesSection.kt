@@ -28,10 +28,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.sandbox.ActivityOutcome
 import app.stillwater.ai.sandbox.OnDeviceOnly
+import app.stillwater.ai.sandbox.SandboxActivityLog
+import app.stillwater.ai.sandbox.SandboxFileGrants
 import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
 import app.stillwater.ai.sandbox.SandboxSwitch
@@ -42,7 +47,9 @@ import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SwMenuItem
 import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.theme.Sw
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings → AI → Sandboxes: every sandbox with its settings. Shown only while AI is on.
@@ -105,6 +112,7 @@ internal fun SandboxesSection(
                     browserSupported = browserSupported,
                     siteRules = { AiSiteRules(settingsVm, sandbox.id, working = false) { siteRuleError = it } },
                 )
+                PersistentFileGrants(sandbox.id, c.sandboxFileGrants, c.sandboxActivity)
             }
         }
         siteRuleError?.let { Text(it.message, color = Sw.Danger) }
@@ -155,6 +163,51 @@ internal fun SandboxSettingsDialog(sandboxId: String, onClose: () -> Unit) {
         confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
         containerColor = Sw.Sidebar,
     )
+}
+
+@Composable
+private fun PersistentFileGrants(sandboxId: String, grants: SandboxFileGrants, activity: SandboxActivityLog) {
+    val paths by remember(sandboxId, grants) { grants.paths(sandboxId) }.collectAsStateWithLifecycle(emptySet())
+    val scope = rememberCoroutineScope()
+    var pending by remember(sandboxId) { mutableStateOf<String?>(null) }
+    var failed by remember(sandboxId) { mutableStateOf(emptySet<String>()) }
+    val listedPaths = paths + failed
+    if (listedPaths.isNotEmpty()) {
+        Text("Persistent file access", style = MaterialTheme.typography.titleSmall)
+        Text("Read-only access to the listed paths in this sandbox.", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+        for (path in listedPaths.sorted()) {
+            val retry = path in failed
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(path, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+                TextButton(
+                    modifier = Modifier.semantics {
+                        contentDescription = if (retry) "Retry revoking access to $path" else "Revoke access to $path"
+                    },
+                    enabled = pending == null,
+                    onClick = {
+                        pending = path
+                        scope.launch {
+                            try {
+                                val revoked = withContext(NonCancellable) {
+                                    val saved = grants.revoke(sandboxId, path)
+                                    activity.owner(
+                                        sandboxId, "revoke_file_read_grant", path,
+                                        if (saved) ActivityOutcome.DONE else ActivityOutcome.FAILED,
+                                        if (saved) "Persistent read grant revoked" else "Could not save revocation",
+                                    )
+                                    saved
+                                }
+                                failed = if (revoked) failed - path else failed + path
+                            } finally {
+                                pending = null
+                            }
+                        }
+                    },
+                ) { Text(if (retry) "Retry" else "Revoke") }
+            }
+        }
+    }
+    if (failed.isNotEmpty()) Text("Access is blocked until restart. Retry to save the revocation.", color = Sw.Danger)
 }
 
 /** What deleting a sandbox loses; [chats] is null while it is still being counted. */

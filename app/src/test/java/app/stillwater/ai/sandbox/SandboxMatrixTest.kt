@@ -163,7 +163,7 @@ class SandboxMatrixTest {
             if (s.libraryAccess != SandboxLibraryAccess.READ_WRITE) Expect.DENY else code(s)
         id == "copy_library_file_to_sandbox" ->
             if (s.libraryAccess == SandboxLibraryAccess.NONE) Expect.DENY else code(s)
-        id == "create_plugin" || id == "request_sandbox_folder" -> Expect.ALLOW
+        id in setOf("create_plugin", "request_sandbox_folder", "request_sandbox_file_read") -> Expect.ALLOW
         else -> error("The matrix has no expectation for $id: add it")
     }
 
@@ -183,8 +183,11 @@ class SandboxMatrixTest {
         if (action is BrowserAction) AiAgent.BROWSER_NETWORK_ASK else askReason(action)
 
     private fun environmentReason(action: AiAction): String? =
-        if (action.id == "request_sandbox_folder") "One-time grant to create one empty folder. The folder stays until you remove it."
-        else null
+        when (action.id) {
+            "request_sandbox_folder" -> "One-time grant to create one empty folder. The folder stays until you remove it."
+            "request_sandbox_file_read" -> "Read one bounded slice of this file now. File contents will be shared with the selected model."
+            else -> null
+        }
 
     private fun SandboxVerdict.expect() = when (this) {
         SandboxVerdict.Allowed -> Expect.ALLOW
@@ -300,7 +303,7 @@ class SandboxMatrixTest {
             val prompts = mutableListOf<Pair<String, String?>>()
             val events = agent.run(
                 provider, "model", emptyList(), true, { settings }, canSeeImages = true,
-                sandboxFolder = { folder },
+                sandboxFolder = { folder }, sandboxId = { "default" },
                 browserSandbox = { BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0)) },
             ) { approval ->
                 prompts += approval.action.id to approval.sandboxReason
@@ -371,7 +374,7 @@ class SandboxMatrixTest {
                 val prompts = mutableListOf<Pair<String, String?>>()
                 agent.run(
                     recording, "model", emptyList(), true, { settings },
-                    sandboxFolder = { folder },
+                    sandboxFolder = { folder }, sandboxId = { "default" },
                     browserSandbox = { BrowserSandbox("default", "Default", BrowserSandbox.profileName("default", 0)) },
                 ) { approval ->
                     prompts += approval.action.id to approval.sandboxReason
@@ -471,7 +474,7 @@ class SandboxMatrixTest {
 
         /** The least arguments [tool]'s schema accepts: each required argument with a value of its type. */
         fun validArguments(tool: AiToolSpec): String {
-            if (tool.name == "request_sandbox_folder") return arguments(tool.name)
+            if (tool.name in setOf("request_sandbox_folder", "request_sandbox_file_read")) return arguments(tool.name)
             val schema = Json.parseToJsonElement(tool.parametersJsonSchema).jsonObject
             val properties = schema["properties"] as? JsonObject ?: return "{}"
             val required = (schema["required"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
@@ -494,6 +497,7 @@ class SandboxMatrixTest {
         fun arguments(id: String) = when (id) {
             "browser_open" -> """{"url":"https://example.test/"}"""
             "request_sandbox_folder" -> """{"path":"output","reason":"Organize the generated files"}"""
+            "request_sandbox_file_read" -> """{"path":"notes.txt","reason":"Read the task notes","duration":"once"}"""
             else -> "{}"
         }
         val CODE_TOOLS = listOf(

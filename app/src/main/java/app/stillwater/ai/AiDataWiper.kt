@@ -14,8 +14,18 @@ class AiDataWiper private constructor(
         wipe()
     })
 
-    constructor(dao: AiDao, keys: AiKeyStore, client: AiClient, clearExports: () -> Unit = {}) : this(dao, keys, { wipe ->
-        client.withoutRequests { wipe(); clearExports() }
+    constructor(
+        dao: AiDao,
+        keys: AiKeyStore,
+        client: AiClient,
+        beforeWipe: suspend () -> Unit = {},
+        clearExports: () -> Unit = {},
+    ) : this(dao, keys, { wipe ->
+        client.withoutRequests {
+            beforeWipe()
+            wipe()
+            clearExports()
+        }
     })
 
     suspend fun wipe() = afterCancellation {

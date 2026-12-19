@@ -50,6 +50,8 @@ data class PendingApproval(
     val canAlwaysAllow: Boolean = sandboxReason == null,
     val sandboxName: String? = null,
     val requestId: String = UUID.randomUUID().toString(),
+    val allowLabel: String = "Allow once",
+    val requestedSandboxId: String? = null,
 )
 
 internal enum class ApprovalOutcome(val label: String) {
@@ -323,6 +325,8 @@ class ChatSession(
             agent.run(
                 provider, connection.model, history, connection.canUseTools, ::sandbox, connection.canSeeImages,
                 sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox,
+                sandboxId = { dao.getChat(chatId)?.let { it.sandboxId ?: Sandboxes.DEFAULT_ID } },
+                sandboxGrantActivity = { id, entry -> activityLog?.record(id, chatId, entry) },
                 beforeStep = {
                     awaitResume()
                     val latest = dao.getChat(chatId)
@@ -448,6 +452,8 @@ class ChatSession(
 
     private suspend fun ask(approval: PendingApproval): Decision {
         val original = dao.getChat(chatId) ?: return Decision.DENY
+        val sandboxId = original.sandboxId ?: Sandboxes.DEFAULT_ID
+        if (approval.requestedSandboxId != null && approval.requestedSandboxId != sandboxId) return Decision.DENY
         val originalTarget = sandboxTargetFor(original.sandboxId)?.withThreadOverrides(original) ?: return Decision.DENY
         if (originalTarget != ExecutionTarget.BUILT_IN) return Decision.DENY
         val prompt = approval.copy(sandboxName = approvalSandboxName(original.sandboxId))

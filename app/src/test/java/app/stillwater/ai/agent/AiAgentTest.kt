@@ -18,6 +18,8 @@ import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.browser.BrowserCall
 import app.stillwater.ai.browser.BrowserSandbox
+import app.stillwater.ai.sandbox.ActivityOutcome
+import app.stillwater.ai.sandbox.SandboxActivity
 import app.stillwater.ai.sandbox.SandboxCall
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
 import app.stillwater.ai.sandbox.SandboxPolicy
@@ -25,17 +27,22 @@ import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.ai.sandbox.SandboxSwitch
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ai.provider.AiToolCall
+import app.stillwater.ai.workspace.SandboxFileReadAction
+import app.stillwater.ai.workspace.SandboxLocks
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -43,6 +50,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AiAgentTest {
+    @get:Rule val temp = TemporaryFolder()
+
     private lateinit var db: StillwaterDatabase
     private var runs = 0
     private val action = object : AiAction {
@@ -786,6 +795,107 @@ class AiAgentTest {
             error("No prompt")
         }.toList()
         assertTrue(local.requests.last().tools.isEmpty())
+    }
+
+    @Test fun `one-time file read asks each time and a task grant expires with the reply`() = runBlocking {
+        val files = FileGrantHarness()
+        val oneTime = files.run(files.call("once"), files.call("once")) { Decision.ALLOW_ONCE }
+        assertEquals(2, files.prompts.size)
+        assertTrue(oneTime.all { "first file" in it })
+        files.prompts.clear()
+
+        val duringTask = files.run(files.call("task"), files.call("once"), files.call("once", "other.txt")) {
+            if (files.prompts.size == 1) Decision.ALLOW_ONCE else Decision.DENY
+        }
+        assertEquals(2, files.prompts.size)
+        assertTrue(duringTask.take(2).all { "first file" in it })
+        assertEquals(AiAgent.DENIED, duringTask.last())
+        assertTrue(files.audit.any { (id, entry) -> id == "first" && entry.toolId == "file_grant_expired" })
+        assertEquals(listOf(AiAgent.DENIED), files.run(files.call("once")) { Decision.DENY })
+        assertTrue(files.saved.isEmpty())
+    }
+
+    @Test fun `persistent file access is exact and requires another approval after revocation`() = runBlocking {
+        val files = FileGrantHarness()
+        val granted = files.run(files.call("persistent")) { approval ->
+            assertEquals("first", approval.requestedSandboxId)
+            assertFalse(approval.canAlwaysAllow)
+            assertTrue(approval.sandboxReason.orEmpty().contains("until you revoke"))
+            Decision.ALLOW_ONCE
+        }
+        assertTrue("first file" in granted.single())
+        assertEquals(setOf("first" to "notes.txt"), files.saved)
+        assertTrue("first file" in files.run(files.call("once")) { error("The grant should apply") }.single())
+        assertEquals(listOf(AiAgent.DENIED), files.run(files.call("once", "other.txt")) { Decision.DENY })
+        files.sandboxId = "second"
+        assertEquals(listOf(AiAgent.DENIED), files.run(files.call("once")) { Decision.DENY })
+        files.sandboxId = "first"
+        files.saved.clear()
+        assertEquals(listOf(AiAgent.DENIED), files.run(files.call("once")) { Decision.DENY })
+    }
+
+    @Test fun `failed or denied file changes keep previous permissions`() = runBlocking {
+        val files = FileGrantHarness()
+        assertEquals(listOf(AiAgent.DENIED), files.run(files.call("persistent")) { Decision.ALWAYS_ALLOW })
+        assertTrue(files.run(files.call("persistent", "missing.txt")) { Decision.ALLOW_ONCE }.single().startsWith("Couldn't read"))
+        files.persistSucceeds = false
+        assertTrue(files.run(files.call("persistent")) { Decision.ALLOW_ONCE }.single().startsWith("Couldn't save"))
+        assertEquals(listOf(AiAgent.DENIED), files.run(files.call("persistent")) {
+            files.sandboxId = "second"
+            Decision.ALLOW_ONCE
+        })
+        assertTrue(files.saved.isEmpty())
+        assertTrue(files.audit.all { it.first == "first" })
+        assertTrue(files.audit.none { (_, entry) -> entry.toolId == "file_grant_applied" })
+        assertEquals(
+            listOf(ActivityOutcome.DENIED, ActivityOutcome.FAILED, ActivityOutcome.FAILED, ActivityOutcome.DENIED),
+            files.audit.map { it.second }.filter { it.toolId == SandboxFileReadAction.ID }.map { it.outcome },
+        )
+    }
+
+    @Test fun `stopping collection expires task file access`() = runBlocking {
+        val files = FileGrantHarness()
+        files.events(arrayOf(files.call("task"))) { Decision.ALLOW_ONCE }
+            .takeWhile { it !is AgentEvent.ToolRound }.toList()
+        assertTrue(files.audit.any { (_, entry) -> entry.toolId == "file_grant_expired" })
+        assertEquals(listOf(AiAgent.DENIED), files.run(files.call("once")) { Decision.DENY })
+    }
+
+    private inner class FileGrantHarness {
+        private val root = temp.newFolder().apply {
+            resolve("notes.txt").writeText("first file")
+            resolve("other.txt").writeText("second file")
+        }
+        private val action = SandboxFileReadAction(SandboxLocks())
+        var sandboxId = "first"
+        var persistSucceeds = true
+        val saved = mutableSetOf<Pair<String, String>>()
+        val prompts = mutableListOf<PendingApproval>()
+        val audit = mutableListOf<Pair<String, SandboxActivity.ToolCall>>()
+        private val agent = AiAgent(
+            AiActionRegistry(listOf(action)), AiApprovals(db.ai()),
+            fileGrantAllowed = { id, path -> id to path in saved },
+            persistFileGrant = { id, path ->
+                if (persistSucceeds) saved.add(id to path)
+                persistSucceeds
+            },
+        )
+
+        fun call(duration: String, path: String = "notes.txt") = AiToolCall(
+            "$duration-$path", action.id, """{"path":"$path","reason":"Read the notes","duration":"$duration"}""",
+        )
+
+        fun events(calls: Array<out AiToolCall>, decide: suspend (PendingApproval) -> Decision) = agent.run(
+            ScriptedProvider(calls.toList()), "model", emptyList(), true, { SandboxSettings.ALL_OFF },
+            sandboxFolder = { root }, sandboxId = { sandboxId },
+            sandboxGrantActivity = { id, entry -> audit += id to entry as SandboxActivity.ToolCall },
+        ) { approval ->
+            prompts += approval
+            decide(approval)
+        }
+
+        suspend fun run(vararg calls: AiToolCall, decide: suspend (PendingApproval) -> Decision): List<String> =
+            events(calls, decide).toList().filterIsInstance<AgentEvent.ToolRound>().flatMap { event -> event.results.map { it.text } }
     }
 
     private class ScriptedProvider(private val calls: List<AiToolCall>) : AiProvider {

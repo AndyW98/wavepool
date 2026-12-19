@@ -72,7 +72,7 @@ class SandboxToolCoverageTest {
                 assertEquals(action.id, SandboxVerdict.Allowed, SandboxPolicy.check(SandboxSettings.ALL_ON, action) { registry[it] })
             }
             assertEquals(
-                listOf("create_plugin", "request_sandbox_folder"),
+                listOf("create_plugin", "request_sandbox_folder", "request_sandbox_file_read"),
                 actions.filter { SandboxPolicy.check(SandboxSettings.ALL_OFF, it) { id -> registry[id] } !is SandboxVerdict.Denied }
                     .map { it.id },
             )

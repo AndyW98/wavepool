@@ -76,7 +76,7 @@ internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> U
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !submitted.value, onClick = { decide(Decision.ALLOW_ONCE) }) { Text("Allow once") }
+                Button(enabled = !submitted.value, onClick = { decide(Decision.ALLOW_ONCE) }) { Text(approval.allowLabel) }
                 OutlinedButton(enabled = !submitted.value, onClick = { decide(Decision.DENY) }) { Text("Deny") }
                 if (approval.canAlwaysAllow && (approval.action !is BrowserAction || approval.host != null)) {
                     TextButton(enabled = !submitted.value, onClick = { decide(Decision.ALWAYS_ALLOW) }) {

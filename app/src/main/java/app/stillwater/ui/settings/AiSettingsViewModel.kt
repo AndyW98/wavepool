@@ -107,7 +107,13 @@ internal class AiSettingsViewModel(
         return if (delete) deleteAll() else AiSettingsResult.Success(Unit)
     }
 
-    suspend fun deleteAll() = report {
+    suspend fun deleteAll() = try {
+        report { wipeAiData() }
+    } catch (e: java.io.IOException) {
+        AiSettingsResult.Error(e.message.orEmpty())
+    }
+
+    private suspend fun wipeAiData() {
         withContext(Dispatchers.IO + NonCancellable) {
             wiper.wipe()
             settings.setCustomInstructions("")
