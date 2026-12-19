@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
@@ -82,7 +84,7 @@ class ChatMarkdownTest {
         }
         compose.onNodeWithText("Show all code").performClick()
         compose.onNodeWithText("line 20", substring = true).assertExists()
-        compose.onNodeWithText("Show less code").performClick()
+        compose.onNodeWithText("Show less code").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("line 20", substring = true).assertDoesNotExist()
     }
 
