@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.1.0](https://github.com/AndyW98/wavepool/compare/v1.0.0...v1.1.0) (2026-12-19)
+
+### Features
+
+* **assistant:** configure sandbox model defaults and search model catalogs ([16bd60f](https://github.com/AndyW98/wavepool/commit/16bd60f92fa2cd9717bb217754d31dac37262330))
+* **assistant:** merge iteration 9 sandbox and project toggle ([27ab2ca](https://github.com/AndyW98/wavepool/commit/27ab2ca2d94cc1517994f3cd1dee993ee5a09770))
+* **assistant:** merge iteration 9 sandbox model settings ([869886c](https://github.com/AndyW98/wavepool/commit/869886cc227758632d3ececd430497a278fdcea7))
+* **assistant:** scope and surface sandbox approval decisions ([c28cc7c](https://github.com/AndyW98/wavepool/commit/c28cc7c3b24bbd000458ef22edb75f1e3e1aa572))
+* **assistant:** toggle between chat and its sandbox workspace ([667bc57](https://github.com/AndyW98/wavepool/commit/667bc57b3610ce3d17dd124662a425275ad06d31))
+* **chat:** merge fenced code panels into iteration 9 ([2ada3fa](https://github.com/AndyW98/wavepool/commit/2ada3fa2fa3b0434dc02f55fba87532fed0bf89f))
+* **chat:** render fenced code in expandable highlighted panels ([bb58841](https://github.com/AndyW98/wavepool/commit/bb588417cf51844efd277a2973192979987967cd))
+* **sandbox:** complete Iteration 9 environment approvals ([07327ef](https://github.com/AndyW98/wavepool/commit/07327ef1bfe25c6f74b905637a716730a441b962))
+* **sandbox:** persist and revoke exact-path read grants ([7e211ab](https://github.com/AndyW98/wavepool/commit/7e211abc9d69d0d7570e8f00f4b679707f312d15))
+* **sandbox:** request narrowly scoped file reads in chat ([17f914c](https://github.com/AndyW98/wavepool/commit/17f914c9fc8a10be66b06f4ae89f49462cfdb3fb))
+
+### Bug fixes
+
+* **assistant:** distinguish repeated permission requests ([7de1c71](https://github.com/AndyW98/wavepool/commit/7de1c71af11229128e4112aaf2e72f0ca39915ef))
+* **assistant:** enforce sandbox network policy on outbound tools ([db28524](https://github.com/AndyW98/wavepool/commit/db2852461945c0467616a4451893e9cec3c42552))
+* **assistant:** keep active voice and files visible in project mode ([10b84d3](https://github.com/AndyW98/wavepool/commit/10b84d3b16a58ba32e25e92c352b68ae7b12e7a9))
+* **assistant:** restore the project folder after switching to chat ([1d4c0f6](https://github.com/AndyW98/wavepool/commit/1d4c0f65150b7fe167c599bb9e0fe8e1c22daa41))
+* **browser:** check the latest sandbox network setting before closing ([4f5e9df](https://github.com/AndyW98/wavepool/commit/4f5e9dfa6545399bf0574bd95a1df650b0216f22))
+* **browser:** revoke service worker network on teardown ([241ab4a](https://github.com/AndyW98/wavepool/commit/241ab4a0608cc4cedcd868eff778cb492223ba24))
+* **browser:** stop network loads when closing sandbox sessions ([d359b62](https://github.com/AndyW98/wavepool/commit/d359b624a6142c1c0cf9af83bf0f0962de82b5ce))
+* **chat:** keep code collapse control above long blocks ([077dafb](https://github.com/AndyW98/wavepool/commit/077dafb198dc1e97ebe93c52d1a5f96b41b6d5eb))
+* **chat:** keep code highlighting bounded on long strings ([0cbb5de](https://github.com/AndyW98/wavepool/commit/0cbb5deaade9860afca419595cea62d862568a5e))
+* **chat:** preserve incomplete fenced code from the Markdown syntax tree ([4e18bda](https://github.com/AndyW98/wavepool/commit/4e18bda8dfd4ea9a08ac153ec3a939ae03011f94))
+* **sandbox:** bind saved file access to its sandbox lifecycle ([c7c590f](https://github.com/AndyW98/wavepool/commit/c7c590f4717cee0636d8bbce60ab9e947f7c702b))
+* **sandbox:** keep unsuccessful revocations available to retry ([71ed463](https://github.com/AndyW98/wavepool/commit/71ed4631e43eb94e3e33b8b43e4f872533e2313c))
+* **sandbox:** merge iteration 9 tool network isolation ([bdcbd0b](https://github.com/AndyW98/wavepool/commit/bdcbd0b7589d5f3c8a576a41f5d9451e04cf4feb))
+* **sandbox:** merge one-time grant audit safeguards ([544600f](https://github.com/AndyW98/wavepool/commit/544600feebb43fa730d7181ef8eeb4bfd717e34e))
+* **sandbox:** revalidate scoped folder grants after locking ([da37e69](https://github.com/AndyW98/wavepool/commit/da37e69d90eaf6af9277ca5189ea0a17aa719966))
+* **sandbox:** suspend access when grant removal fails to persist ([1ff83c1](https://github.com/AndyW98/wavepool/commit/1ff83c15164129d73ba56895a25ef3530cbf156a))
+* **settings:** keep sandbox expansion dismissible ([4301cdf](https://github.com/AndyW98/wavepool/commit/4301cdf6be3996f680745ecd9d1eca09371ac976))
+
 ## 1.0.0 (2026-12-18)
 
 ### ⚠ BREAKING CHANGES
