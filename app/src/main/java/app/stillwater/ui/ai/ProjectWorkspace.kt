@@ -102,6 +102,9 @@ internal fun ProjectWorkspace(
         } else {
             receipt?.let { ApprovalReceiptCard(it) }
         }
+        if (sandbox == null && chat.sandboxId != null) {
+            Text("This chat’s sandbox is unavailable.", color = Sw.TextDim)
+        }
         if (sandbox != null) {
             Row(
                 Modifier.fillMaxWidth(),

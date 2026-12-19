@@ -33,6 +33,11 @@
   .screen-header { justify-content: space-between; }
   .pills span, .rail span, .button { display: inline-block; padding: .2rem .45rem; border: 1px solid var(--line); border-radius: .45rem; }
   .active { background: var(--tint); font-weight: 700; }
+  .mode-toggle { display: flex; gap: .4rem; align-items: center; }
+  .mode-track { position: relative; display: inline-block; width: 2.55rem; height: 1.5rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
+  .mode-track::after { content: ""; position: absolute; top: .2rem; left: .2rem; width: 1rem; height: 1rem; border-radius: 50%; background: var(--muted); }
+  .mode-track.on { background: var(--tint); border-color: var(--accent); }
+  .mode-track.on::after { left: 1.25rem; background: var(--accent); }
   .message, .approval, .code, .sheet { border-radius: .65rem; padding: .55rem; background: var(--tint); }
   .message { margin-left: .9rem; }
   .approval { border: 2px solid var(--line); background: var(--caution); }
@@ -62,7 +67,7 @@
         <figcaption>Default chat</figcaption>
         <div class="phone">
           <div class="screen-header"><strong>Trip notes</strong><span class="button">Tools</span></div>
-          <div class="rail"><span class="active">Chat</span><span>Project</span></div>
+          <div class="mode-toggle"><strong>Chat</strong><span class="mode-track" aria-hidden="true"></span><span>Project</span></div>
           <div class="actions pills"><span>Local model</span><span>Trip sandbox</span></div>
           <p class="message">Can you summarize the itinerary?</p>
           <p>I found three stops in your notes.</p>
@@ -74,7 +79,7 @@
         <figcaption>Project workspace</figcaption>
         <div class="phone">
           <div class="screen-header"><strong>Trip notes</strong><span class="button">Tools</span></div>
-          <div class="rail"><span>Chat</span><span class="active">Project</span></div>
+          <div class="mode-toggle"><span>Chat</span><span class="mode-track on" aria-hidden="true"></span><strong>Project</strong></div>
           <div class="actions pills"><span>Local model</span><span>Trip sandbox</span></div>
           <div class="rail"><span class="active">Files</span><span>Tasks</span><span>Activity</span></div>
           <h3>Files and artifacts</h3>
@@ -96,14 +101,13 @@
         <figcaption>Switching modes</figcaption>
         <div class="phone">
           <div class="screen-header"><strong>Trip notes</strong><span class="button">Tools</span></div>
-          <div class="rail"><span class="active">Chat</span><span>Project</span></div>
-          <p>Tap <strong>Project</strong> to open workspace tools for this thread.</p>
+          <div class="mode-toggle"><strong>Chat</strong><span class="mode-track" aria-hidden="true"></span><span>Project</span></div>
+          <p>Turn on the switch to open the workspace for this thread.</p>
           <div class="sheet">
-            <h3>Open project view</h3>
-            <p>Continue Trip notes in Trip sandbox.</p>
-            <div class="actions"><span class="button">Stay in chat</span><span class="button active">Open project</span></div>
+            <h3>Keep your place</h3>
+            <p>Trip notes stays in Trip sandbox. The chat draft and pending approval remain available.</p>
           </div>
-          <p>The first switch offers to organize an ungrouped thread. Returning to Chat takes one tap.</p>
+          <p>Turn off the switch to return to Chat.</p>
         </div>
       </figure>
     </div>

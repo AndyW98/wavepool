@@ -249,7 +249,8 @@ private fun ChatContents(
         if (selected != null && chat != null) {
             if (showProject && projectNavigation != null) {
                 ProjectWorkspace(
-                    chat, selected, currentSandbox, connection, projectNavigation,
+                    chat, selected, sandboxes.firstOrNull { it.id == (chat.sandboxId ?: Sandboxes.DEFAULT_ID) },
+                    connection, projectNavigation,
                     Modifier.weight(1f),
                 )
             } else chatState.SaveableStateProvider(chat.id) {
