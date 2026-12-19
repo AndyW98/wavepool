@@ -667,7 +667,15 @@ Return the switch to **Chat**, or use Android Back from the top of Project, to p
 The assistant can request one empty folder at an exact path in the active sandbox. The permission
 card names the sandbox, path, and reason. **Allow once** applies only to that request. The folder
 stays until removed through Files. Missing parents cause the request to fail without writing anything.
-The request cannot install packages, change network settings, or grant lasting tool permissions.
+The assistant can also request access to read one existing file at an exact sandbox path. The
+permission card shows the reason and how long access would last. Approving shares file text
+with the selected model, including its server if the model runs remotely. The request can cover
+one read, the current reply, or future reads at that path until you revoke access.
+
+To revoke saved access, open **Settings → AI → Sandboxes**, select the sandbox, then choose
+**Revoke** beside the path in **Persistent file access**. A saved grant also covers replacement files
+at that path. Revocation stops future reads through that grant. Text already shared can still be
+in the conversation. Environment requests only cover folder creation and file reads.
 
 Permission prompts remain beside the composer. A prompt expires after two minutes or when its
 sandbox or execution host changes. The chat shows its decision and sandbox activity records the outcome.

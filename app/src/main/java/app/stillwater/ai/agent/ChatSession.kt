@@ -51,6 +51,7 @@ data class PendingApproval(
     val sandboxName: String? = null,
     val requestId: String = UUID.randomUUID().toString(),
     val allowLabel: String = "Allow once",
+    val requestedSandboxId: String? = null,
 )
 
 internal enum class ApprovalOutcome(val label: String) {
@@ -451,6 +452,8 @@ class ChatSession(
 
     private suspend fun ask(approval: PendingApproval): Decision {
         val original = dao.getChat(chatId) ?: return Decision.DENY
+        val sandboxId = original.sandboxId ?: Sandboxes.DEFAULT_ID
+        if (approval.requestedSandboxId != null && approval.requestedSandboxId != sandboxId) return Decision.DENY
         val originalTarget = sandboxTargetFor(original.sandboxId)?.withThreadOverrides(original) ?: return Decision.DENY
         if (originalTarget != ExecutionTarget.BUILT_IN) return Decision.DENY
         val prompt = approval.copy(sandboxName = approvalSandboxName(original.sandboxId))

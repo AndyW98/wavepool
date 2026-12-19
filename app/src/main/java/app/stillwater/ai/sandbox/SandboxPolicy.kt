@@ -37,8 +37,8 @@ enum class SandboxCapability {
     NETWORK,
 
     /**
-     * Touches nothing a sandbox controls. Only `create_plugin`: it saves a disabled plugin for the owner to
-     * review in Settings (its approval is Ask); once enabled, each of the plugin's steps is checked here.
+     * Requires no standing sandbox capability. Environment requests still require a scoped approval.
+     * Plugin creation saves a disabled plugin for the owner to review, and each enabled step is checked here.
      */
     NONE,
 }
