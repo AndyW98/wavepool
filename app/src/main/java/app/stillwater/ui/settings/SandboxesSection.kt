@@ -31,7 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.sandbox.ActivityOutcome
 import app.stillwater.ai.sandbox.OnDeviceOnly
+import app.stillwater.ai.sandbox.SandboxActivityLog
+import app.stillwater.ai.sandbox.SandboxFileGrants
 import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
 import app.stillwater.ai.sandbox.SandboxSwitch
@@ -105,6 +108,7 @@ internal fun SandboxesSection(
                     browserSupported = browserSupported,
                     siteRules = { AiSiteRules(settingsVm, sandbox.id, working = false) { siteRuleError = it } },
                 )
+                PersistentFileGrants(sandbox.id, c.sandboxFileGrants, c.sandboxActivity)
             }
         }
         siteRuleError?.let { Text(it.message, color = Sw.Danger) }
@@ -155,6 +159,41 @@ internal fun SandboxSettingsDialog(sandboxId: String, onClose: () -> Unit) {
         confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
         containerColor = Sw.Sidebar,
     )
+}
+
+@Composable
+private fun PersistentFileGrants(sandboxId: String, grants: SandboxFileGrants, activity: SandboxActivityLog) {
+    val paths by remember(sandboxId, grants) { grants.paths(sandboxId) }.collectAsStateWithLifecycle(emptySet())
+    val scope = rememberCoroutineScope()
+    var pending by remember(sandboxId) { mutableStateOf<String?>(null) }
+    var error by remember(sandboxId) { mutableStateOf<String?>(null) }
+    if (paths.isNotEmpty()) {
+        Text("Persistent file access", style = MaterialTheme.typography.titleSmall)
+        Text("Read-only access to the listed paths in this sandbox.", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+        for (path in paths.sorted()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(path, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+                TextButton(enabled = pending == null, onClick = {
+                    pending = path
+                    error = null
+                    scope.launch {
+                        try {
+                            val revoked = grants.revoke(sandboxId, path)
+                            activity.owner(
+                                sandboxId, "revoke_file_read_grant", path,
+                                if (revoked) ActivityOutcome.DONE else ActivityOutcome.FAILED,
+                                if (revoked) "Persistent read grant revoked" else "Could not save revocation",
+                            )
+                            if (!revoked) error = "Could not revoke file access. Try again."
+                        } finally {
+                            pending = null
+                        }
+                    }
+                }) { Text("Revoke") }
+            }
+        }
+    }
+    error?.let { Text(it, color = Sw.Danger) }
 }
 
 /** What deleting a sandbox loses; [chats] is null while it is still being counted. */
