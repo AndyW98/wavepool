@@ -70,9 +70,15 @@ private fun AiMessage.toJson(): JsonObject = buildJsonObject {
     toolCallId?.let { put("tool_call_id", it) }
 }
 
-internal fun parseModelIds(body: String): List<String> =
+internal fun parseModelCatalog(body: String): List<AiModel> =
     chatJson.parseToJsonElement(body).jsonObject["data"]?.jsonArray
-        ?.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull }
+        ?.mapNotNull { entry ->
+            val row = entry as? JsonObject ?: return@mapNotNull null
+            val id = (row["id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+                ?: return@mapNotNull null
+            val name = (row["name"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) ?: id
+            AiModel(id, name)
+        }
         .orEmpty()
 
 /** Accumulates the tool calls streamed across chunks. */

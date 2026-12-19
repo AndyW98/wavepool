@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -41,10 +40,10 @@ import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.models.progressLabel
 import app.stillwater.ai.models.sizeLine
+import app.stillwater.ai.provider.AiModel
 import app.stillwater.ui.appContainer
-import app.stillwater.ui.components.SwMenuItem
 import app.stillwater.ui.components.SwSegmented
-import app.stillwater.ui.components.SwSelect
+import app.stillwater.ui.components.SwSelectButton
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
@@ -65,7 +64,7 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
     var error by remember { mutableStateOf<AiSettingsResult.Error?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var replaceKey by remember { mutableStateOf(connection?.encryptedKey == null) }
-    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var models by remember { mutableStateOf<List<AiModel>>(emptyList()) }
     var picker by remember { mutableStateOf(false) }
     var manualModel by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -177,30 +176,26 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
                     OutlinedTextField(draft.model, { draft = draft.copy(model = it) }, Modifier.fillMaxWidth(),
                         enabled = !busy, label = { Text("Model ID") }, singleLine = true)
                 } else {
-                    SwSelect(
-                        draft.model.ifBlank { "Select a model" }, picker,
-                        onExpandedChange = { open ->
-                            if (!open) {
-                                picker = false
-                            } else if (!busy) {
-                                models = emptyList()
-                                picker = true
-                                perform({ vm.listModels(draft) }) { models = it }
-                            }
+                    SwSelectButton(
+                        draft.model.ifBlank { "Select a model" },
+                        onClick = {
+                            models = emptyList()
+                            picker = true
+                            perform({ vm.modelCatalog(draft) }) { models = it }
                         },
-                        label = "Model", fill = true, modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (models.isEmpty()) {
-                            val status = if (busy) "Loading models…" else error?.message ?: "No models listed"
-                            SwMenuItem(status, onClick = {}, enabled = false)
-                        }
-                        models.forEach { model ->
-                            SwMenuItem(model, selected = model == draft.model, onClick = {
-                                draft = draft.copy(model = model)
-                                picker = false
-                            })
-                        }
-                    }
+                        label = "Model", fill = true, expanded = picker, enabled = !busy,
+                    )
+                    if (picker) ModelCatalogDialog(
+                        models = models,
+                        selectedModelId = draft.model,
+                        loading = busy,
+                        error = error?.message,
+                        onDismiss = { picker = false },
+                        onSelect = { model ->
+                            draft = draft.copy(model = model.id)
+                            picker = false
+                        },
+                    )
                 }
                 TextButton(enabled = !busy, onClick = { manualModel = !manualModel }) {
                     Text(if (manualModel) "Select from server" else "Enter model ID manually")

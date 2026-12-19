@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.sandbox.OnDeviceOnly
 import app.stillwater.ai.sandbox.SandboxEntity
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
 import app.stillwater.ai.sandbox.SandboxSwitch
@@ -34,6 +39,8 @@ import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ui.ai.EditChatTextDialog
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
+import app.stillwater.ui.components.SwMenuItem
+import app.stillwater.ui.components.SwSelect
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
@@ -42,60 +49,69 @@ import kotlinx.coroutines.launch
  * Tap a sandbox to open its settings; one is open at a time (Default at first).
  */
 @Composable
-internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
+internal fun SandboxesSection(
+    sandboxId: String? = null,
+    onOpenActivity: ((String) -> Unit)? = {},
+) {
     val c = appContainer()
     val sandboxes by c.sandboxes.observe().collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
-    var open by rememberSaveable { mutableStateOf<String?>(Sandboxes.DEFAULT_ID) }
+    var open by rememberSaveable { mutableStateOf<String?>(sandboxId ?: Sandboxes.DEFAULT_ID) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var siteRuleError by remember { mutableStateOf<AiSettingsResult.Error?>(null) }
     LaunchedEffect(Unit) { c.sandboxes.ensureDefault() }
     val settingsVm = aiSettingsViewModel()
+    val connections by c.db.ai().observeConnections().collectAsStateWithLifecycle(emptyList())
     val browserSupported = remember { c.browserSession.supported() }
 
-    SectionLabel("Sandboxes", Modifier.padding(top = 12.dp))
+    if (sandboxId == null) SectionLabel("Sandboxes", Modifier.padding(top = 12.dp))
     SettingsCard {
-        Text(
+        if (sandboxId == null) Text(
             "Each chat belongs to a sandbox: a folder of its own and what the assistant may do there. " +
                 "New sandboxes start with everything off. Approvals still apply on top. " +
                 "Switch a chat's sandbox at the top of the chat.",
             style = MaterialTheme.typography.bodySmall,
             color = Sw.TextMuted,
         )
-        sandboxes.forEachIndexed { index, sandbox ->
+        sandboxes.filter { sandboxId == null || it.id == sandboxId }.forEachIndexed { index, sandbox ->
             if (index > 0) HorizontalDivider(color = Sw.Hairline)
-            val expanded = open == sandbox.id
+            val expanded = sandboxId != null || open == sandbox.id
             Row(
-                Modifier.fillMaxWidth().clickable { open = if (expanded) null else sandbox.id }.padding(vertical = 8.dp),
+                Modifier.fillMaxWidth().clickable(enabled = sandboxId == null) { open = if (expanded) null else sandbox.id }
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(sandbox.name, style = MaterialTheme.typography.titleSmall)
                     Text(sandboxSummary(sandbox), style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
                 }
-                Text(if (expanded) "▾" else "▸", color = Sw.TextDim)
+                if (sandboxId == null) Text(if (expanded) "▾" else "▸", color = Sw.TextDim)
             }
             if (expanded) {
                 SandboxControls(
                     sandbox,
+                    connections = connections,
+                    onDefaultConnection = { scope.launch { c.sandboxes.setDefaultConnection(sandbox.id, it) } },
                     onNetwork = { scope.launch { c.sandboxes.setNetwork(sandbox.id, it) } },
                     onLibrary = { scope.launch { c.sandboxes.setLibraryAccess(sandbox.id, it) } },
                     onCode = { scope.launch { c.sandboxes.setCodeExecution(sandbox.id, it) } },
                     onBrowser = { scope.launch { c.sandboxes.setBrowser(sandbox.id, it) } },
                     onOnDeviceOnly = { scope.launch { c.sandboxes.setOnDeviceOnly(sandbox.id, it) } },
                     onRename = { renaming = sandbox.id },
-                    onActivity = { onOpenActivity(sandbox.id) },
-                    onDelete = { deleting = sandbox.id }.takeIf { sandbox.id != Sandboxes.DEFAULT_ID },
+                    onActivity = onOpenActivity?.let { openActivity -> { openActivity(sandbox.id) } },
+                    onDelete = { deleting = sandbox.id }.takeIf { sandboxId == null && sandbox.id != Sandboxes.DEFAULT_ID },
                     browserSupported = browserSupported,
                     siteRules = { AiSiteRules(settingsVm, sandbox.id, working = false) { siteRuleError = it } },
                 )
             }
         }
         siteRuleError?.let { Text(it.message, color = Sw.Danger) }
-        HorizontalDivider(color = Sw.Hairline)
-        TextButton(onClick = { creating = true }) { Text("New sandbox") }
+        if (sandboxId == null) {
+            HorizontalDivider(color = Sw.Hairline)
+            TextButton(onClick = { creating = true }) { Text("New sandbox") }
+        }
     }
 
     if (creating) EditChatTextDialog("New sandbox", "", "Name", "Create", singleLine = true, onDismiss = { creating = false }) {
@@ -126,6 +142,21 @@ internal fun SandboxesSection(onOpenActivity: (String) -> Unit = {}) {
     }
 }
 
+@Composable
+internal fun SandboxSettingsDialog(sandboxId: String, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Sandbox settings") },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                SandboxesSection(sandboxId = sandboxId, onOpenActivity = null)
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+        containerColor = Sw.Sidebar,
+    )
+}
+
 /** What deleting a sandbox loses; [chats] is null while it is still being counted. */
 internal fun deleteSandboxWarning(chats: Int?): String {
     val lost = when (chats) {
@@ -140,13 +171,15 @@ internal fun deleteSandboxWarning(chats: Int?): String {
 @Composable
 private fun SandboxControls(
     sandbox: SandboxEntity,
+    connections: List<AiConnectionEntity>,
+    onDefaultConnection: (String?) -> Unit,
     onNetwork: (SandboxSwitch) -> Unit,
     onLibrary: (SandboxLibraryAccess) -> Unit,
     onCode: (SandboxSwitch) -> Unit,
     onBrowser: (Boolean) -> Unit,
     onOnDeviceOnly: (Boolean) -> Unit,
     onRename: () -> Unit,
-    onActivity: () -> Unit,
+    onActivity: (() -> Unit)?,
     /** Null for Default, which can't be deleted. */
     onDelete: (() -> Unit)?,
     /** Whether this phone's WebView can keep each sandbox's browser apart (#25); without it there is no browser. */
@@ -155,6 +188,7 @@ private fun SandboxControls(
     siteRules: @Composable () -> Unit = {},
 ) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SandboxModelChoice(sandbox, connections, onDefaultConnection)
         SandboxChoice(
             "Network", NETWORK_EXPLANATION,
             SandboxSwitch.entries, sandbox.network, ::switchLabel, onNetwork,
@@ -180,9 +214,38 @@ private fun SandboxControls(
             onChange = onOnDeviceOnly,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onActivity) { Text("Activity") }
+            if (onActivity != null) TextButton(onClick = onActivity) { Text("Activity") }
             TextButton(onClick = onRename) { Text("Rename") }
             if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete sandbox", color = Sw.Danger) }
+        }
+    }
+}
+
+@Composable
+private fun SandboxModelChoice(
+    sandbox: SandboxEntity,
+    connections: List<AiConnectionEntity>,
+    onSelect: (String?) -> Unit,
+) {
+    var expanded by remember(sandbox.id) { mutableStateOf(false) }
+    val selected = connections.firstOrNull { it.id == sandbox.defaultConnectionId }
+    SwSelect(selected?.name ?: "App default", expanded, { expanded = it }, label = "Default model") {
+        SwMenuItem("App default", selected = selected == null, onClick = {
+            expanded = false
+            onSelect(null)
+        })
+        connections.forEach { connection ->
+            val allowed = OnDeviceOnly.allows(sandbox.onDeviceOnly, connection)
+            SwMenuItem(
+                "${connection.name} · ${connection.model}",
+                supporting = if (allowed) null else "This sandbox allows on-device models only",
+                selected = connection.id == sandbox.defaultConnectionId,
+                enabled = allowed,
+                onClick = {
+                    expanded = false
+                    onSelect(connection.id)
+                },
+            )
         }
     }
 }
@@ -220,8 +283,9 @@ internal fun browserSubtitle(supported: Boolean, network: SandboxSwitch = Sandbo
 
 /** #26: Network covers code's requests and the browser. */
 internal const val NETWORK_EXPLANATION =
-    "Whether code and the browser in this sandbox can reach the internet. Ask each time asks before each request " +
-        "from code, and before the assistant's browser goes to each new site in a session."
+    "Controls internet access for code, downloads and the browser in this sandbox. Ask each time " +
+        "prompts before code requests and downloads, and before the assistant visits a new site in a session. " +
+        "The model connection follows On-device model only."
 
 internal fun switchLabel(value: SandboxSwitch) = when (value) {
     SandboxSwitch.OFF -> "Off"
