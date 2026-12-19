@@ -247,12 +247,15 @@ private fun ChatContents(
         }
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
+            val projectStateKey = "project-${chat.id}"
             if (showProject) {
-                ProjectWorkspace(
-                    chat, selected, sandboxes.firstOrNull { it.id == (chat.sandboxId ?: Sandboxes.DEFAULT_ID) },
-                    connection, projectNavigation, Modifier.weight(1f),
-                    onOpenChat = { id -> vm.select(id); projectMode = false },
-                )
+                chatState.SaveableStateProvider(projectStateKey) {
+                    ProjectWorkspace(
+                        chat, selected, sandboxes.firstOrNull { it.id == (chat.sandboxId ?: Sandboxes.DEFAULT_ID) },
+                        connection, projectNavigation, Modifier.weight(1f),
+                        onOpenChat = { id -> vm.select(id); projectMode = false },
+                    )
+                }
             } else chatState.SaveableStateProvider(chat.id) {
                 ChatConversation(
                     vm, selected, chat, connections, connection, inheritedConnection, onDeviceOnly, target,
@@ -260,6 +263,7 @@ private fun ChatContents(
                     fullScreen = focused,
                 ) {
                     chatState.removeState(chat.id)
+                    chatState.removeState(projectStateKey)
                 }
             }
         } else {

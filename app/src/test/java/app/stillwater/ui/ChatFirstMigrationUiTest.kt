@@ -118,7 +118,8 @@ class ChatFirstMigrationUiTest {
     @Test fun `project toggle shows the active sandbox and keeps the same chat draft`() {
         seed(aiOn = true)
         runBlocking {
-            c.sandboxes.defaultFolder().resolve("itinerary.md").writeText("# Trip")
+            val folder = c.sandboxes.defaultFolder().resolve("details").apply { mkdirs() }
+            folder.resolve("itinerary.md").writeText("# Trip")
         }
         val vm = show(WindowWidthSizeClass.Compact)
         awaitText("Trip planning")
@@ -129,10 +130,19 @@ class ChatFirstMigrationUiTest {
         click("Project mode")
         project.assertIsOn()
         awaitText("Sandbox files")
+        clickText("details")
         awaitText("itinerary.md")
         compose.onNodeWithText("Continue the trip plan").assertDoesNotExist()
         assertEquals(Screen.Chat, vm.screen.value)
 
+        click("Project mode")
+        project.assertIsOff()
+        awaitText("Continue the trip plan")
+        click("Project mode")
+        awaitText("itinerary.md")
+        systemBack()
+        awaitText("Sandbox files")
+        project.assertIsOn()
         systemBack()
         project.assertIsOff()
         awaitText("Continue the trip plan")
