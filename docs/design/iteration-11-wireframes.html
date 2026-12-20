@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavepool Iteration 11 Minimal Pro wireframes</title>
+<style>
+  /* Proposed Minimal Pro tokens (docs/developer/iteration-11-design.md). Illustrative, not final. */
+  .dark {
+    --rail: #0C1318; --sidebar: #0F171D; --content: #11191F; --card: #19242C; --cardHigh: #1F2B34; --elevated: #25333D;
+    --hairline: #293740; --borderStrong: #6E7E88; --text: #DCE4E9; --textDim: #A6B4BD; --textMuted: #8C9BA5;
+    --accent: #29B3B5; --accentDeep: #0E3B3E; --onAccent: #03201F; --online: #43C07A; --danger: #F2716F; --warning: #F0B85A;
+    --scrim: rgba(5, 9, 12, .62);
+  }
+  .light {
+    --rail: #E5EAED; --sidebar: #EDF1F3; --content: #F6F8F9; --card: #FFFFFF; --cardHigh: #F1F4F6; --elevated: #E8EDF0;
+    --hairline: #D3DCE1; --borderStrong: #7A8790; --text: #11191F; --textDim: #42515B; --textMuted: #53636D;
+    --accent: #0A7173; --accentDeep: #CDEDEE; --onAccent: #FFFFFF; --online: #237A48; --danger: #BE3D3D; --warning: #8F5F0C;
+    --scrim: rgba(17, 25, 31, .38);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0A1014; color: #DCE4E9; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1500px; margin: 0 auto; padding: 32px 28px 64px; }
+  a { color: #29B3B5; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -.3px; }
+  h2 { font-size: 21px; margin: 0 0 6px; letter-spacing: -.2px; }
+  .lede { color: #A6B4BD; max-width: 90ch; margin: 0 0 6px; }
+  section.board { margin-top: 36px; padding: 24px; border: 1px solid #293740; border-radius: 14px; background: #0D1418; }
+  section.board.lightboard { background: #DDE4E8; color: #11191F; border-color: #C3CDD3; }
+  section.board.lightboard .lede, section.board.lightboard .legend { color: #42515B; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; max-width: 412px; }
+  figure.wide { max-width: 673px; }
+  figcaption { font-weight: 650; font-size: 14px; }
+  .legend { margin: 0; padding-left: 0; list-style: none; color: #A6B4BD; font-size: 13px; max-width: 412px; display: grid; gap: 4px; }
+  .legend li { position: relative; padding-left: 26px; }
+  .legend li > .n:first-child { position: absolute; left: 0; top: 1px; }
+
+  /* Callout badge */
+  .n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+       background: #F0B85A; color: #1B1300; font: 700 11px/1 system-ui, sans-serif; vertical-align: middle; flex: none; }
+  .callout { position: absolute; z-index: 5; }
+
+  /* Device frames (CSS px = dp at deviceScaleFactor 1) */
+  .phone, .fold { position: relative; overflow: hidden; border-radius: 22px; outline: 6px solid #2A353D; background: var(--content); color: var(--text);
+          font-size: 14px; line-height: 20px; display: flex; flex-direction: column; }
+  .phone { width: 412px; height: 860px; }
+  .fold { width: 673px; height: 841px; }
+  .status { height: 24px; flex: none; display: flex; justify-content: space-between; padding: 4px 16px 0; font-size: 11px; color: var(--textDim); }
+  .gnav { height: 20px; flex: none; display: grid; place-items: center; }
+  .gnav::after { content: ""; width: 108px; height: 4px; border-radius: 2px; background: var(--textMuted); opacity: .6; }
+
+  /* Shared pieces */
+  .hdr { height: 48px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px; border-bottom: 1px solid var(--hairline); }
+  .ib { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 8px; color: var(--textDim); position: relative; }
+  .ib svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .ib.on { color: var(--accent); background: var(--accentDeep); }
+  .title { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+  .title b { font-weight: 600; font-size: 15px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title span { font-size: 12px; line-height: 16px; color: var(--textDim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctx { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--hairline); border-top-color: var(--accent); border-right-color: var(--accent); }
+  .msgs { flex: 1; overflow: hidden; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 12px; }
+  .you { align-self: flex-end; max-width: 78%; background: var(--card); border: 1px solid var(--hairline); border-radius: 14px 14px 4px 14px; padding: 8px 12px; }
+  .ai { max-width: 100%; }
+  .ai p { margin: 0 0 6px; }
+  .code { border: 1px solid var(--hairline); border-radius: 10px; background: var(--rail); overflow: hidden; font-size: 12.5px; }
+  .code .bar { display: flex; justify-content: space-between; padding: 4px 10px; border-bottom: 1px solid var(--hairline); color: var(--textMuted); font-size: 11px; }
+  .code pre { margin: 0; padding: 8px 10px; font: 12.5px/18px ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; color: var(--text); white-space: pre; overflow: hidden; }
+  .kw { color: var(--accent); } .str { color: var(--warning); }
+  .task { display: flex; align-items: center; gap: 8px; border: 1px solid var(--hairline); background: var(--card); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: var(--textDim); }
+  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--hairline); border-top-color: var(--accent); flex: none; }
+  .chev { margin-left: auto; color: var(--textMuted); }
+
+  .composer { flex: none; margin: 6px 12px 8px; border: 1px solid var(--borderStrong); border-radius: 18px; background: var(--card); padding: 8px 6px 4px 14px; }
+  .composer .field { min-height: 22px; color: var(--textMuted); padding-right: 8px; }
+  .composer .field.typed { color: var(--text); }
+  .composer .tools { display: flex; align-items: center; gap: 2px; margin-top: 4px; margin-left: -8px; }
+  .composer .tools .sp { flex: 1; }
+  .send { width: 36px; height: 36px; margin: 2px; border-radius: 50%; background: var(--accent); color: var(--onAccent); display: grid; place-items: center; }
+  .send svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .send.off { background: var(--cardHigh); color: var(--textMuted); }
+  .listening { color: var(--accent); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; border-radius: 8px; font-weight: 600; font-size: 13.5px; border: 1px solid var(--borderStrong); color: var(--text); background: transparent; }
+  .btn.primary { background: var(--accent); color: var(--onAccent); border-color: var(--accent); }
+  .btn.ghost { border-color: transparent; color: var(--accent); padding: 0 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--hairline); font-size: 12.5px; color: var(--textDim); }
+  .label { font-size: 11px; line-height: 16px; letter-spacing: .6px; font-weight: 600; color: var(--textMuted); text-transform: uppercase; }
+
+  /* Sidebar (#137) */
+  .scrim { position: absolute; inset: 24px 0 0 0; background: var(--scrim); }
+  .drawer { position: absolute; top: 24px; bottom: 0; left: 0; width: 344px; display: flex; background: var(--sidebar); border-right: 1px solid var(--hairline); border-radius: 0 16px 16px 0; overflow: hidden; }
+  .rail { width: 68px; flex: none; background: var(--rail); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; border-right: 1px solid var(--hairline); }
+  .sbx { position: relative; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 650; font-size: 15px; background: var(--card); color: var(--textDim); border: 1px solid var(--hairline); }
+  .sbx.sel { background: var(--accentDeep); color: var(--accent); border-color: var(--accent); }
+  .sbx.sel::before { content: ""; position: absolute; left: -12px; top: 10px; width: 4px; height: 24px; border-radius: 0 3px 3px 0; background: var(--accent); }
+  .sbx .dot { position: absolute; right: -3px; top: -3px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--rail); }
+  .sbx .dot.warn { background: var(--warning); } .sbx .dot.run { background: var(--accent); }
+  .sbx.add { background: transparent; border: 1px dashed var(--borderStrong); color: var(--accent); font-size: 22px; font-weight: 400; }
+  .rail .grow { flex: 1; }
+  .list { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .list .lh { height: 56px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 14px; border-bottom: 1px solid var(--hairline); }
+  .list .lh b { flex: 1; font-size: 16px; font-weight: 600; }
+  .list .body { padding: 10px 10px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+  .search { height: 36px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--content); color: var(--textMuted); display: flex; align-items: center; padding: 0 10px; font-size: 13px; margin: 6px 0 8px; }
+  .sess { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px; border-radius: 8px; }
+  .sess .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .sess .t b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sess .t span { font-size: 12px; color: var(--textMuted); line-height: 16px; }
+  .sess.cur { background: var(--cardHigh); }
+  .sess.cur b { color: var(--accent); }
+  .pill { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; border: 1px solid currentColor; }
+  .pill.warn { color: var(--warning); } .pill.run { color: var(--accent); }
+  .newchat { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--borderStrong); font-weight: 600; color: var(--text); }
+
+  /* Workspace beneath chat (#138) */
+  .ws { flex: 1; display: flex; flex-direction: column; background: var(--content); min-height: 0; }
+  .wsbar { height: 52px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--hairline); }
+  .seg { display: inline-flex; height: 36px; padding: 2px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--card); }
+  .seg span { display: grid; place-items: center; padding: 0 14px; border-radius: 6px; font-size: 13px; font-weight: 600; color: var(--textDim); }
+  .seg span.sel { background: var(--accentDeep); color: var(--text); }
+  .addr { flex: 1; height: 36px; border-radius: 8px; background: var(--card); border: 1px solid var(--hairline); display: flex; align-items: center; padding: 0 10px; color: var(--textDim); font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+  .web { flex: 1; margin: 0; background: var(--card); display: flex; flex-direction: column; gap: 10px; padding: 18px; min-height: 0; }
+  .web .blk { background: var(--elevated); border-radius: 6px; height: 14px; }
+  .web .img { background: var(--cardHigh); border-radius: 8px; height: 150px; }
+  .file { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; border-bottom: 1px solid var(--hairline); }
+  .file .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--card); border: 1px solid var(--hairline); display: grid; place-items: center; color: var(--textDim); font-size: 11px; font-weight: 700; }
+  .file .t { flex: 1; } .file .t span { display: block; font-size: 12px; color: var(--textMuted); line-height: 16px; }
+  .peek { flex: none; height: 64px; margin: 0; border-top: 1px solid var(--borderStrong); background: var(--sidebar); border-radius: 16px 16px 0 0; display: flex; flex-direction: column; }
+  .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--borderStrong); margin: 6px auto 4px; flex: none; }
+  .peek .pr { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; flex: 1; font-size: 13px; }
+  .peek .pr b { font-weight: 600; } .peek .pr span:not(.btn) { color: var(--textDim); }
+  .peek.warn { border-top: 2px solid var(--warning); }
+  .chatsheet { flex: none; display: flex; flex-direction: column; background: var(--content); border-top: 1px solid var(--borderStrong); border-radius: 16px 16px 0 0; }
+
+  /* Sheets (#140, #145) */
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--elevated); border-top: 1px solid var(--borderStrong); border-radius: 16px 16px 0 0; padding: 0 16px 20px; }
+  .sheet .grab { margin: 8px auto 0; }
+  .sheet .pad { height: 16px; }
+  .sheet h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; line-height: 22px; }
+  .sheet .meta { color: var(--textDim); font-size: 13px; }
+  .sheet .act { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .approval { border-left: 3px solid var(--warning); padding-left: 12px; }
+  .kv { display: grid; grid-template-columns: 82px 1fr; gap: 2px 8px; font-size: 13px; margin-top: 8px; }
+  .kv dt { color: var(--textMuted); } .kv dd { margin: 0; }
+  .step { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 32px; color: var(--textDim); }
+  .ok { color: var(--online); } .wait { color: var(--warning); }
+  .measure { position: absolute; right: 18px; font: 600 10px/1 system-ui; color: #F0B85A; border-left: 1px dashed #F0B85A; padding-left: 4px; }
+
+  /* Settings */
+  .group { margin: 0 12px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--card); overflow: hidden; }
+  .srow { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-bottom: 1px solid var(--hairline); }
+  .srow:last-child { border-bottom: 0; }
+  .srow .t { flex: 1; } .srow .t span { display: block; font-size: 12px; color: var(--textMuted); line-height: 16px; }
+  .sw { width: 36px; height: 20px; border-radius: 10px; background: var(--accent); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--onAccent); }
+  .sw.off { background: var(--cardHigh); border: 1px solid var(--borderStrong); }
+  .sw.off::after { left: 2px; right: auto; top: 1px; background: var(--textMuted); }
+  .tabs { display: flex; gap: 4px; padding: 8px 12px; overflow: hidden; }
+  .tabs span { height: 32px; padding: 0 12px; display: grid; place-items: center; border-radius: 6px; font-size: 13px; color: var(--textDim); border: 1px solid var(--hairline); white-space: nowrap; }
+  .tabs span.sel { background: var(--accentDeep); color: var(--text); border-color: var(--accent); }
+
+  /* Tokens board */
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+  .sw-card { border-radius: 10px; overflow: hidden; border: 1px solid #293740; font-size: 12px; }
+  .sw-card div:first-child { height: 46px; }
+  .sw-card div:last-child { padding: 6px 8px; background: #0F171D; color: #A6B4BD; }
+  .sw-card b { color: #DCE4E9; display: block; font-weight: 600; }
+  table.mini { border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  table.mini td, table.mini th { border: 1px solid #293740; padding: 4px 8px; text-align: left; }
+  table.mini th { color: #8C9BA5; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Iteration 11: Minimal Pro wireframes</h1>
+  <p class="lede">Annotated review mockups for the Iteration 11 design checkpoint (<a href="https://github.com/AndyW98/wavepool/issues/144">#144</a>).
+    Spec and decisions: <code>docs/developer/iteration-11-design.md</code>. Frames are drawn at 1 CSS px = 1 dp: a 412 dp phone and a 673 dp
+    unfolded foldable. Palette values are the proposal, not final. Content is illustrative; numbered badges match the notes under each frame.</p>
+  <p class="lede">Nothing here is built. Security gates (approvals, destructive confirmations, sandbox policy) are unchanged in every flow.</p>
+
+  <!-- ================= TOKENS ================= -->
+  <section class="board" id="tokens">
+    <h2>Proposed tokens</h2>
+    <p class="lede">Dark maps the ticket's starting palette onto existing <code>SwPalette</code> roles. Light keeps the hue but darkens the accent
+      (the ticket's <code>#29B3B5</code> is only 2.56:1 on white). Ratios from <code>scripts/palette-contrast.py</code>.</p>
+    <div class="swatches">
+      <div class="sw-card"><div style="background:#11191F"></div><div><b>content</b>#11191F · page</div></div>
+      <div class="sw-card"><div style="background:#19242C"></div><div><b>card</b>#19242C · surface</div></div>
+      <div class="sw-card"><div style="background:#25333D"></div><div><b>elevated</b>#25333D · sheets, menus</div></div>
+      <div class="sw-card"><div style="background:#293740"></div><div><b>hairline</b>#293740 · dividers</div></div>
+      <div class="sw-card"><div style="background:#6E7E88"></div><div><b>borderStrong</b>#6E7E88 · control outline</div></div>
+      <div class="sw-card"><div style="background:#29B3B5"></div><div><b>accent</b>#29B3B5 · teal</div></div>
+      <div class="sw-card"><div style="background:#DCE4E9"></div><div><b>text</b>#DCE4E9</div></div>
+      <div class="sw-card"><div style="background:#A6B4BD"></div><div><b>textDim</b>#A6B4BD</div></div>
+      <div class="sw-card"><div style="background:#F6F8F9"></div><div><b>light content</b>#F6F8F9</div></div>
+      <div class="sw-card"><div style="background:#FFFFFF"></div><div><b>light card</b>#FFFFFF</div></div>
+      <div class="sw-card"><div style="background:#0A7173"></div><div><b>light accent</b>#0A7173</div></div>
+      <div class="sw-card"><div style="background:#11191F;outline:1px solid #DCE4E9;outline-offset:-1px"></div><div><b>light text</b>#11191F</div></div>
+    </div>
+    <table class="mini">
+      <tr><th>Pair</th><th>Dark</th><th>Light</th><th>Target</th></tr>
+      <tr><td>text on content / card</td><td>13.80 / 12.27</td><td>16.67 / 17.76</td><td>4.5</td></tr>
+      <tr><td>textMuted on cardHigh (lowest)</td><td>5.06</td><td>5.64</td><td>4.5</td></tr>
+      <tr><td>accent on cardHigh (lowest)</td><td>5.65</td><td>4.84</td><td>4.5</td></tr>
+      <tr><td>onAccent on accent</td><td>6.67</td><td>5.80</td><td>4.5</td></tr>
+      <tr><td>borderStrong on elevated / cardHigh (lowest)</td><td>3.09 / 3.44</td><td>3.13 / 3.34</td><td>3.0</td></tr>
+      <tr><td>hairline on content (decorative only)</td><td>1.45</td><td>1.31</td><td>n/a, see spec</td></tr>
+    </table>
+  </section>
+
+  <!-- ================= PHONE DARK ================= -->
+  <section class="board" id="phone-dark">
+    <h2>Phone, dark: chat, sidebar, sessions, composer</h2>
+    <p class="lede">The chat is the home. Back opens the sandbox sidebar; selecting a sandbox shows its conversations; a conversation closes the sidebar.</p>
+    <div class="row">
+
+      <!-- Chat -->
+      <figure>
+        <figcaption>A · Chat with compact header (#135) and composer (#141)</figcaption>
+        <div class="phone dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="hdr">
+            <span class="callout n" style="left:6px;top:20px">1</span>
+            <div class="ib" aria-label="Sandboxes"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+            <div class="title"><b>Trip planning</b><span>Trip · Local model ▾</span></div>
+            <span class="callout n" style="left:196px;top:30px">2</span>
+            <div class="ib" aria-label="Context usage"><div class="ctx"></div></div>
+            <div class="ib" aria-label="Files and browser"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/></svg></div>
+            <span class="callout n" style="right:50px;top:20px">3</span>
+            <div class="ib" aria-label="Chat options"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r=".8"/><circle cx="12" cy="12" r=".8"/><circle cx="12" cy="19" r=".8"/></svg></div>
+          </div>
+          <div class="msgs">
+            <div class="you">What's in my trip folder? Make a packing list script.</div>
+            <div class="ai"><p>Your <b>Trip</b> folder has the itinerary PDF and two beach videos. Here's a small script:</p>
+              <div class="code"><div class="bar"><span>python</span><span>Copy</span></div><pre><span class="kw">items</span> = [<span class="str">"passport"</span>, <span class="str">"charger"</span>]
+<span class="kw">for</span> i <span class="kw">in</span> items: print(<span class="str">"- "</span> + i)</pre></div>
+            </div>
+            <div class="task" style="position:relative"><div class="spin"></div>Thinking · step 2 of 4 · 0:12<span class="chev">⌄</span><span class="callout n" style="right:-8px;top:-8px">4</span></div>
+          </div>
+          <div class="composer" style="position:relative">
+            <span class="callout n" style="left:-8px;top:-8px">5</span>
+            <div class="field">Message</div>
+            <div class="tools">
+              <div class="ib" aria-label="Attach"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+              <div class="sp"></div>
+              <div class="ib" aria-label="Dictate"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+              <div class="ib" aria-label="Read aloud"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></div>
+              <div class="ib" aria-label="Voice mode"><svg viewBox="0 0 24 24"><path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1"/></svg></div>
+              <span class="callout n" style="right:34px;top:-6px">6</span>
+              <div class="send off" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div>
+            </div>
+          </div>
+          <div class="gnav"></div>
+        </div>
+        <ol class="legend">
+          <li><span class="n">1</span>Sidebar button (also Android Back). Replaces the "Assistant" title row, Chats text button and nine-box Tools.</li>
+          <li><span class="n">2</span>One 48 dp header: chat title, then sandbox · model. Tapping the subline opens the chat details sheet (model, Runs on, sandbox summary and settings). The sandbox is shown, not switchable (#136).</li>
+          <li><span class="n">3</span>Context wheel, Files and browser (the non-gesture way to the workspace) and chat options (rename, pin, files in context, instructions, export, delete).</li>
+          <li><span class="n">4</span>Compact live task card with 12 dp vertical padding (#140); tap expands steps.</li>
+          <li><span class="n">5</span>One composer: text on top, actions below. No separate voice row.</li>
+          <li><span class="n">6</span>Attach, Dictate, Read aloud, Voice mode, Send: 48 dp touch targets, 20 dp outlined icons. Read aloud is disabled until there's a reply.</li>
+        </ol>
+      </figure>
+
+      <!-- Sidebar -->
+      <figure>
+        <figcaption>B · Sandbox sidebar and session list (#137, #136)</figcaption>
+        <div class="phone dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="hdr"><div class="ib"></div><div class="title"><b>Trip planning</b><span>Trip · Local model</span></div></div>
+          <div class="msgs"><div class="you">What's in my trip folder?</div></div>
+          <div class="scrim"></div>
+          <div class="drawer">
+            <div class="rail">
+              <span class="callout n" style="left:2px;top:6px">1</span>
+              <div class="sbx" aria-label="Default sandbox">D</div>
+              <div class="sbx sel" aria-label="Trip sandbox, selected">T<span class="dot run"></span></div>
+              <div class="sbx" aria-label="Code sandbox, 1 approval waiting">C<span class="dot warn"></span></div>
+              <span class="callout n" style="left:2px;top:150px">2</span>
+              <div class="sbx add" aria-label="New sandbox">+</div>
+              <span class="callout n" style="left:2px;top:208px">3</span>
+              <div class="grow"></div>
+              <div class="ib" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div>
+              <span class="callout n" style="left:2px;bottom:52px">4</span>
+            </div>
+            <div class="list">
+              <div class="lh"><b>Trip</b>
+                <div class="ib" aria-label="Trip sandbox settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></div>
+                <span class="callout n" style="right:6px;top:4px">5</span>
+              </div>
+              <div class="body">
+                <div class="newchat"><span style="color:var(--accent);font-size:18px">+</span>New chat in Trip<span class="n" style="margin-left:auto">6</span></div>
+                <div class="search">Search Trip chats</div>
+                <div class="label" style="padding:4px 8px">Pinned</div>
+                <div class="sess"><div class="t"><b>Packing list</b><span>Yesterday</span></div></div>
+                <div class="label" style="padding:8px 8px 4px">Recent</div>
+                <div class="sess cur"><div class="t"><b>Trip planning</b><span>Now</span></div><span class="pill run">Running</span><span class="n">7</span></div>
+                <div class="sess"><div class="t"><b>Hotel shortlist</b><span>Mon</span></div><span class="pill warn">Needs approval</span></div>
+                <div class="sess"><div class="t"><b>Flights to Lisbon</b><span>12 Dec</span></div></div>
+                <div class="sess"><div class="t"><b>Beach video notes</b><span>3 Dec</span></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="gnav" style="margin-top:auto"></div>
+        </div>
+        <ol class="legend">
+          <li><span class="n">1</span>Channel-style rail: one tile per sandbox, hidden by default. Tap selects (one tap). Selected tile: accent pill, fill and outline, and "selected" for TalkBack.</li>
+          <li><span class="n">2</span>Status dots, each with a text alternative: accent = running, warning = approval waiting.</li>
+          <li><span class="n">3</span><b>+</b> creates a sandbox (name sheet, then it's selected).</li>
+          <li><span class="n">4</span>Settings moves here from the chat header.</li>
+          <li><span class="n">5</span>Long-press a tile opens its settings. This button and a TalkBack custom action ("Sandbox settings") are the accessible alternatives.</li>
+          <li><span class="n">6</span>New chat is created in the selected sandbox and bound to it for life.</li>
+          <li><span class="n">7</span>Only this sandbox's conversations. Tap opens it and closes the sidebar; draft and scroll are kept per chat. Back here leaves the app (decision).</li>
+        </ol>
+      </figure>
+
+      <!-- Composer states + chat details -->
+      <figure>
+        <figcaption>C · Chat details sheet and composer states</figcaption>
+        <div class="phone dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="hdr"><div class="ib"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div><div class="title"><b>Trip planning</b><span>Trip · Local model ▾</span></div></div>
+          <div class="msgs">
+            <div class="label">Composer: dictating</div>
+            <div class="composer" style="margin:0">
+              <div class="field typed listening">Listening… “pack the blue charger”</div>
+              <div class="tools"><div class="ib"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><div class="sp"></div>
+                <div class="ib on" aria-label="Stop dictation"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+                <div class="ib"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6"/></svg></div>
+                <div class="ib"><svg viewBox="0 0 24 24"><path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1"/></svg></div>
+                <div class="send off"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div></div>
+            </div>
+            <div class="label" style="margin-top:6px">Composer: replying (Send becomes Stop)</div>
+            <div class="composer" style="margin:0">
+              <div class="field">Message</div>
+              <div class="tools"><div class="ib"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><div class="sp"></div>
+                <div class="ib"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+                <div class="ib on" aria-label="Stop reading"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><rect x="16" y="9" width="5" height="6" rx="1"/></svg></div>
+                <div class="ib"><svg viewBox="0 0 24 24"><path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1"/></svg></div>
+                <div class="send" aria-label="Stop" style="background:var(--cardHigh);color:var(--text);border:1px solid var(--borderStrong)"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></div></div>
+            </div>
+          </div>
+          <div class="scrim" style="top:470px"></div>
+          <div class="sheet">
+            <div class="grab"></div><div class="pad"></div>
+            <span class="measure" style="top:12px;height:16px">16 dp</span>
+            <h3>Chat details <span class="n">1</span></h3>
+            <dl class="kv"><dt>Sandbox</dt><dd><b>Trip</b> · fixed for this chat <span class="n">2</span></dd>
+              <dt>Allows</dt><dd>Network ask each time · Library read and write · Code off · Browser asks per site</dd>
+              <dt>Model</dt><dd>Local model ▾</dd><dt>Runs on</dt><dd>This phone ▾</dd></dl>
+            <div class="act"><span class="btn">Sandbox settings</span><span class="btn ghost">New chat in another sandbox…</span><span class="n">3</span></div>
+          </div>
+        </div>
+        <ol class="legend">
+          <li><span class="n">1</span>Holds what the header used to show in three rows (model select, sandbox select, policy summary).</li>
+          <li><span class="n">2</span>The sandbox is shown, not switchable: an existing chat never moves (#136).</li>
+          <li><span class="n">3</span>Using another sandbox starts a new chat there, optionally carrying the draft. The old chat stays where it was.</li>
+        </ol>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ================= WORKSPACE + APPROVALS ================= -->
+  <section class="board" id="workspace">
+    <h2>Workspace beneath chat (#138) and approvals while it's visible (#145)</h2>
+    <p class="lede">Swipe down on the chat header (or tap Files and browser) to reveal the workspace. The chat collapses to a 64 dp bar that keeps live status. Swipe up on it, tap it or press Back to restore the chat.</p>
+    <div class="row">
+      <figure>
+        <figcaption>D · Files (the chat's sandbox), chat collapsed</figcaption>
+        <div class="phone dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="ws">
+            <div class="wsbar"><div class="seg"><span class="sel">Files</span><span>Browser</span></div><span class="n">1</span><div style="flex:1"></div><span class="chip">Trip ▾</span><span class="n">2</span></div>
+            <div class="file"><div class="ic">PDF</div><div class="t">Itinerary.pdf<span>412 KB · 2 Dec</span></div></div>
+            <div class="file"><div class="ic">▶</div><div class="t">Beach day 1.mp4<span>1:42 · 3 Dec</span></div></div>
+            <div class="file"><div class="ic">▶</div><div class="t">Beach day 2.mp4<span>2:05 · 3 Dec</span></div></div>
+            <div class="file"><div class="ic">PY</div><div class="t">packing.py<span>Written by the assistant · now</span></div></div>
+            <div class="file"><div class="ic">MD</div><div class="t">notes.md<span>1 KB · Mon</span></div></div>
+          </div>
+          <div class="peek" style="position:relative">
+            <span class="callout n" style="left:8px;top:-9px">3</span>
+            <div class="grab"></div>
+            <div class="pr"><div class="spin"></div><b>Trip planning</b><span>· Writing packing.py</span><div style="flex:1"></div><div class="ib" aria-label="Show chat"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></div></div>
+          </div>
+          <div class="gnav" style="background:var(--sidebar)"></div>
+        </div>
+        <ol class="legend">
+          <li><span class="n">1</span>Files and Browser switch with one tap; the last one used is remembered per chat.</li>
+          <li><span class="n">2</span>Scope: this chat's sandbox by default; switch to Library (this device and peers) or another device. Peer files still stream, never copy (locked decision 2).</li>
+          <li><span class="n">3</span>Chat bar: title and live status, 48 dp Show chat button. It sits above the system gesture area, so swiping up from the screen edge still means Home.</li>
+        </ol>
+      </figure>
+
+      <figure>
+        <figcaption>E1 · Option A: approval sheet over the browser (recommended, with E2)</figcaption>
+        <div class="phone dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="ws">
+            <div class="wsbar"><div class="seg"><span>Files</span><span class="sel">Browser</span></div><div class="addr">booking.example/hotels/lisbon</div></div>
+            <div class="web"><div class="img"></div><div class="blk" style="width:70%"></div><div class="blk"></div><div class="blk" style="width:85%"></div><div class="blk" style="width:50%"></div></div>
+          </div>
+          <div class="scrim" style="top:76px"></div>
+          <div class="sheet" style="bottom:20px">
+            <div class="grab"></div><div class="pad"></div>
+            <span class="measure" style="top:12px;height:16px">16 dp</span>
+            <div class="approval">
+              <h3>Permission required <span class="n">1</span></h3>
+              <div class="meta">Code sandbox · “Hotel shortlist” · request 1 of 2 <span class="n">2</span></div>
+              <dl class="kv"><dt>Action</dt><dd>Fill and submit a form</dd><dt>Site</dt><dd>booking.example</dd><dt>Tool</dt><dd>browser.submit</dd></dl>
+            </div>
+            <div class="act"><span class="btn primary">Allow once</span><span class="btn">Deny</span><span class="btn ghost">Always allow on this site</span></div>
+            <div class="act" style="margin-top:6px;justify-content:space-between"><span class="btn ghost">Open chat</span><span class="btn ghost" style="color:var(--textDim)">Later</span><span class="n">3</span></div>
+          </div>
+          <div class="gnav" style="position:absolute;bottom:0;left:0;right:0;background:var(--elevated)"></div>
+        </div>
+        <ol class="legend">
+          <li><span class="n">1</span>Same content and buttons as the chat's approval card; keyed by request id, so a decision can only resolve that request.</li>
+          <li><span class="n">2</span>Says which sandbox, chat and request it is, even when it's not the chat on screen. Several requests: oldest first, "1 of 2".</li>
+          <li><span class="n">3</span>Later (or swipe down, or Back) hides the sheet without deciding; the request stays pending in the bar (E2). The browser page, scroll and the chat's state are kept. Never auto-approved.</li>
+        </ol>
+      </figure>
+
+      <figure>
+        <figcaption>E2 · Option B: persistent pending bar · E3 · Option C: auto-reveal chat</figcaption>
+        <div class="phone dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="ws" style="flex:none;height:300px">
+            <div class="wsbar"><div class="seg"><span>Files</span><span class="sel">Browser</span></div><div class="addr">booking.example/hotels/lisbon</div></div>
+            <div class="web"><div class="img" style="height:90px"></div><div class="blk" style="width:70%"></div><div class="blk"></div></div>
+          </div>
+          <div class="peek warn" style="position:relative">
+            <span class="callout n" style="left:8px;top:-9px">1</span>
+            <div class="grab"></div>
+            <div class="pr"><span style="color:var(--warning)">●</span><b>2 approvals waiting</b><span>· Hotel shortlist</span><div style="flex:1"></div><span class="btn primary" style="height:32px">Review</span></div>
+          </div>
+          <div style="padding:10px 16px 0;border-top:1px dashed var(--borderStrong);margin-top:14px">
+            <div class="label">Option C: chat slides up on its own</div>
+          </div>
+          <div class="chatsheet" style="flex:1;margin-top:6px;position:relative">
+            <span class="callout n" style="left:8px;top:-9px">2</span>
+            <div class="grab"></div>
+            <div class="hdr" style="border:0"><div class="ib"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div><div class="title"><b>Hotel shortlist</b><span>Code · OpenRouter</span></div></div>
+            <div style="margin:0 12px;border:2px solid var(--warning);border-radius:10px;padding:12px;background:var(--sidebar)">
+              <b>Permission required</b><div class="meta" style="color:var(--textDim);font-size:13px">Fill and submit a form · booking.example</div>
+              <div class="act" style="display:flex;gap:8px;margin-top:10px"><span class="btn primary">Allow once</span><span class="btn">Deny</span></div>
+            </div>
+          </div>
+          <div class="gnav"></div>
+        </div>
+        <ol class="legend">
+          <li><span class="n">1</span>B: the chat bar turns into a warning-outlined pending bar with a count; Review opens the sheet (E1). The sandbox tile in the sidebar shows the same dot. This stays until every request is decided.</li>
+          <li><span class="n">2</span>C: the chat comes back on its own with the card in place. It has the most context, but it takes the screen away mid-task and a tap meant for the page can land on Allow. Not recommended as the default.</li>
+        </ol>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ================= SHEETS + SETTINGS ================= -->
+  <section class="board" id="sheets">
+    <h2>Permission and thinking sheets (#140), settings</h2>
+    <div class="row">
+      <figure>
+        <figcaption>F · Thinking details sheet with consistent top inset</figcaption>
+        <div class="phone dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="hdr"><div class="ib"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div><div class="title"><b>Trip planning</b><span>Trip · Local model</span></div></div>
+          <div class="msgs"><div class="you">Make a packing list script.</div></div>
+          <div class="scrim" style="top:200px"></div>
+          <div class="sheet">
+            <div class="grab"></div><div class="pad"></div>
+            <span class="measure" style="top:12px;height:16px">16 dp</span>
+            <h3>Thinking · 0:12 <span class="n">1</span></h3>
+            <div class="meta">Step 2 of 4 · Trip sandbox</div>
+            <div style="margin-top:10px">
+              <div class="step"><span class="ok">✓</span>Listed Trip folder · 5 files</div>
+              <div class="step"><div class="spin"></div>Writing packing.py</div>
+              <div class="step"><span class="wait">○</span>Run the script (needs Code: off, will ask)</div>
+              <div class="step"><span class="wait">○</span>Summarise</div>
+            </div>
+            <div class="act"><span class="btn">Pause</span><span class="btn">Stop task</span><span class="n">2</span></div>
+          </div>
+        </div>
+        <ol class="legend">
+          <li><span class="n">1</span>Every sheet: drag handle, then 16 dp (<code>SwSpace.lg</code>) before the first line, 16 dp side insets, 20 dp + navigation-bar inset at the bottom. Text scales with the system font.</li>
+          <li><span class="n">2</span>Stop task still asks for confirmation; nothing here bypasses it.</li>
+        </ol>
+      </figure>
+
+      <figure>
+        <figcaption>G · Settings, compact (AI page)</figcaption>
+        <div class="phone dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="hdr"><div class="ib"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></div><div class="title"><b>Settings</b></div><span class="n" style="margin-right:12px">1</span></div>
+          <div class="tabs"><span>General</span><span>Library</span><span>Devices</span><span class="sel">AI</span><span>Backup</span></div>
+          <div class="label" style="padding:6px 16px">Assistant</div>
+          <div class="group">
+            <div class="srow"><div class="t">AI features<span>Master switch · off by default</span></div><div class="sw"></div></div>
+            <div class="srow"><div class="t">Connections<span>Local model, OpenRouter</span></div><span style="color:var(--textMuted)">›</span></div>
+            <div class="srow"><div class="t">On-device models<span>Speech, chat, read aloud</span></div><span style="color:var(--textMuted)">›</span></div>
+          </div>
+          <div class="label" style="padding:6px 16px">Sandboxes <span class="n">2</span></div>
+          <div class="group">
+            <div class="srow"><div class="t">Default<span>Network ask each time · Code off</span></div><span style="color:var(--textMuted)">›</span></div>
+            <div class="srow"><div class="t">Trip<span>Library read and write</span></div><span style="color:var(--textMuted)">›</span></div>
+            <div class="srow"><div class="t">Code<span>Code on · Network off</span></div><span style="color:var(--textMuted)">›</span></div>
+          </div>
+          <div class="label" style="padding:6px 16px">More</div>
+          <div class="group">
+            <div class="srow"><div class="t">Approvals<span>Always-allow rules you've granted</span></div><span style="color:var(--textMuted)">›</span></div>
+            <div class="srow"><div class="t">Speech<span>Dictate, read aloud, voice mode</span></div><span style="color:var(--textMuted)">›</span></div>
+            <div class="srow"><div class="t">Debug logging<span>Off</span></div><div class="sw off"></div></div>
+          </div>
+        </div>
+        <ol class="legend">
+          <li><span class="n">1</span>Same structure as today (page tabs on phones, page list on tablets), restyled only: grouped cards, 52 dp rows, outlined chevrons. Section names here are illustrative; no settings are added or moved except Settings' entry point (sidebar).</li>
+          <li><span class="n">2</span>The same sandbox settings the sidebar's long-press and settings button open.</li>
+        </ol>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ================= LIGHT ================= -->
+  <section class="board lightboard" id="phone-light">
+    <h2>Phone, light</h2>
+    <p class="lede">Same layouts in the light palette (darker teal accent for contrast).</p>
+    <div class="row">
+      <figure>
+        <figcaption>A · Chat</figcaption>
+        <div class="phone light">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="hdr">
+            <div class="ib"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+            <div class="title"><b>Trip planning</b><span>Trip · Local model ▾</span></div>
+            <div class="ib"><div class="ctx"></div></div>
+            <div class="ib"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/></svg></div>
+            <div class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r=".8"/><circle cx="12" cy="12" r=".8"/><circle cx="12" cy="19" r=".8"/></svg></div>
+          </div>
+          <div class="msgs">
+            <div class="you">What's in my trip folder? Make a packing list script.</div>
+            <div class="ai"><p>Your <b>Trip</b> folder has the itinerary PDF and two beach videos. Here's a small script:</p>
+              <div class="code"><div class="bar"><span>python</span><span>Copy</span></div><pre><span class="kw">items</span> = [<span class="str">"passport"</span>, <span class="str">"charger"</span>]
+<span class="kw">for</span> i <span class="kw">in</span> items: print(<span class="str">"- "</span> + i)</pre></div></div>
+            <div class="task"><div class="spin"></div>Thinking · step 2 of 4 · 0:12<span class="chev">⌄</span></div>
+          </div>
+          <div class="composer">
+            <div class="field typed">Also add sunscreen</div>
+            <div class="tools"><div class="ib"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><div class="sp"></div>
+              <div class="ib"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+              <div class="ib"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></div>
+              <div class="ib"><svg viewBox="0 0 24 24"><path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1"/></svg></div>
+              <div class="send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div></div>
+          </div>
+          <div class="gnav"></div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>B · Sidebar</figcaption>
+        <div class="phone light">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="hdr"><div class="ib"></div><div class="title"><b>Trip planning</b><span>Trip · Local model</span></div></div>
+          <div class="scrim"></div>
+          <div class="drawer">
+            <div class="rail">
+              <div class="sbx">D</div><div class="sbx sel">T<span class="dot run"></span></div><div class="sbx">C<span class="dot warn"></span></div><div class="sbx add">+</div>
+              <div class="grow"></div>
+              <div class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div>
+            </div>
+            <div class="list">
+              <div class="lh"><b>Trip</b><div class="ib"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></div></div>
+              <div class="body">
+                <div class="newchat"><span style="color:var(--accent);font-size:18px">+</span>New chat in Trip</div>
+                <div class="search">Search Trip chats</div>
+                <div class="label" style="padding:4px 8px">Recent</div>
+                <div class="sess cur"><div class="t"><b>Trip planning</b><span>Now</span></div><span class="pill run">Running</span></div>
+                <div class="sess"><div class="t"><b>Hotel shortlist</b><span>Mon</span></div><span class="pill warn">Needs approval</span></div>
+                <div class="sess"><div class="t"><b>Flights to Lisbon</b><span>12 Dec</span></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>E1 · Approval sheet over the browser</figcaption>
+        <div class="phone light">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div class="ws">
+            <div class="wsbar"><div class="seg"><span>Files</span><span class="sel">Browser</span></div><div class="addr">booking.example/hotels/lisbon</div></div>
+            <div class="web"><div class="img"></div><div class="blk" style="width:70%"></div><div class="blk"></div><div class="blk" style="width:85%"></div></div>
+          </div>
+          <div class="scrim" style="top:76px"></div>
+          <div class="sheet" style="bottom:20px">
+            <div class="grab"></div><div class="pad"></div>
+            <div class="approval"><h3>Permission required</h3><div class="meta">Code sandbox · “Hotel shortlist” · request 1 of 2</div>
+              <dl class="kv"><dt>Action</dt><dd>Fill and submit a form</dd><dt>Site</dt><dd>booking.example</dd></dl></div>
+            <div class="act"><span class="btn primary">Allow once</span><span class="btn">Deny</span><span class="btn ghost">Always allow on this site</span></div>
+            <div class="act" style="margin-top:6px;justify-content:space-between"><span class="btn ghost">Open chat</span><span class="btn ghost" style="color:var(--textDim)">Later</span></div>
+          </div>
+          <div class="gnav" style="position:absolute;bottom:0;left:0;right:0;background:var(--elevated)"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ================= FOLDABLE ================= -->
+  <section class="board" id="foldable">
+    <h2>Foldable: unfolded (inner screen, about 673 dp) and folded</h2>
+    <p class="lede">Folded, the cover screen is the phone layout above. Unfolded, the sidebar is docked and the chat sits beside it; the workspace still opens beneath the chat. Folding keeps the chat, draft, workspace tab and sidebar selection.</p>
+    <div class="row">
+      <figure class="wide">
+        <figcaption>H · Unfolded, dark: docked sidebar and chat</figcaption>
+        <div class="fold dark">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div style="flex:1;display:flex;min-height:0">
+            <div class="rail" style="position:relative"><span class="callout n" style="left:2px;top:4px">1</span>
+              <div class="sbx">D</div><div class="sbx sel">T<span class="dot run"></span></div><div class="sbx">C<span class="dot warn"></span></div><div class="sbx add">+</div>
+              <div class="grow"></div>
+              <div class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div>
+            </div>
+            <div class="list" style="flex:none;width:228px;background:var(--sidebar);border-right:1px solid var(--hairline);position:relative">
+              <span class="callout n" style="right:6px;top:60px">2</span>
+              <div class="lh"><b>Trip</b><div class="ib"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></div></div>
+              <div class="body">
+                <div class="newchat"><span style="color:var(--accent);font-size:18px">+</span>New chat</div>
+                <div class="search">Search</div>
+                <div class="sess cur"><div class="t"><b>Trip planning</b><span>Now · Running</span></div></div>
+                <div class="sess"><div class="t"><b>Hotel shortlist</b><span>Mon · Needs approval</span></div></div>
+                <div class="sess"><div class="t"><b>Flights to Lisbon</b><span>12 Dec</span></div></div>
+                <div class="sess"><div class="t"><b>Packing list</b><span>Yesterday</span></div></div>
+              </div>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;min-width:0;position:relative">
+              <div class="hdr">
+                <div class="title" style="padding-left:10px"><b>Trip planning</b><span>Trip · Local model ▾</span></div>
+                <div class="ib"><div class="ctx"></div></div>
+                <div class="ib"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/></svg></div>
+                <div class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r=".8"/><circle cx="12" cy="12" r=".8"/><circle cx="12" cy="19" r=".8"/></svg></div>
+              </div>
+              <span class="callout n" style="left:6px;top:4px">3</span>
+              <div class="msgs">
+                <div class="you">What's in my trip folder?</div>
+                <div class="ai"><p>Your <b>Trip</b> folder has the itinerary PDF and two beach videos.</p></div>
+                <div class="task"><div class="spin"></div>Writing packing.py · 0:12<span class="chev">⌄</span></div>
+              </div>
+              <div class="composer">
+                <div class="field">Message</div>
+                <div class="tools"><div class="ib"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><div class="sp"></div>
+                  <div class="ib"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+                  <div class="ib"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6"/></svg></div>
+                  <div class="ib"><svg viewBox="0 0 24 24"><path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1"/></svg></div>
+                  <div class="send off"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="gnav"></div>
+        </div>
+        <ol class="legend" style="max-width:673px">
+          <li><span class="n">1</span>The rail is always visible at medium width; tap selects, long-press or the settings button opens settings, + creates.</li>
+          <li><span class="n">2</span>The session list is docked (it can collapse to the rail only). Back no longer needs to open a sidebar here: it goes back within the chat (workspace, then sheets) and then leaves the app.</li>
+          <li><span class="n">3</span>No sidebar button in the chat header while the sidebar is docked. Swipe down on the header reveals the workspace beneath this chat column only.</li>
+        </ol>
+      </figure>
+
+      <figure class="wide">
+        <figcaption>I · Unfolded, light: workspace open beneath the chat column</figcaption>
+        <div class="fold light">
+          <div class="status"><span>9:41</span><span>▮▮ ◔</span></div>
+          <div style="flex:1;display:flex;min-height:0">
+            <div class="rail">
+              <div class="sbx">D</div><div class="sbx sel">T</div><div class="sbx">C<span class="dot warn"></span></div><div class="sbx add">+</div>
+              <div class="grow"></div>
+              <div class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div>
+            </div>
+            <div class="list" style="flex:none;width:228px;background:var(--sidebar);border-right:1px solid var(--hairline)">
+              <div class="lh"><b>Trip</b></div>
+              <div class="body">
+                <div class="newchat"><span style="color:var(--accent);font-size:18px">+</span>New chat</div>
+                <div class="sess cur"><div class="t"><b>Trip planning</b><span>Now · Running</span></div></div>
+                <div class="sess"><div class="t"><b>Hotel shortlist</b><span>Mon · Needs approval</span></div></div>
+              </div>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+              <div class="ws">
+                <div class="wsbar"><div class="seg"><span>Files</span><span class="sel">Browser</span></div><div class="addr">maps.example/lisbon</div></div>
+                <div class="web"><div class="img" style="height:240px"></div><div class="blk" style="width:70%"></div><div class="blk"></div><div class="blk" style="width:60%"></div></div>
+              </div>
+              <div class="peek"><div class="grab"></div><div class="pr"><div class="spin"></div><b>Trip planning</b><span>· Writing packing.py</span><div style="flex:1"></div><div class="ib"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></div></div></div>
+            </div>
+          </div>
+          <div class="gnav" style="background:var(--sidebar)"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+</main>
+</body>
+</html>
