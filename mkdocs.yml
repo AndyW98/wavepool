@@ -58,6 +58,7 @@ nav:
       - Backup & storage: user-guide/backup-and-storage.md
       - Settings: user-guide/settings.md
       - AI assistant: user-guide/ai-assistant.md
+      - Terminal: user-guide/terminal.md
       - Isolate a part: user-guide/isolate-your-part.md
       - Transcribe recordings: user-guide/transcribe-recordings.md
       - Troubleshooting & FAQ: user-guide/troubleshooting.md
@@ -68,6 +69,7 @@ nav:
       - Chat and workspace proposals: developer/iteration-9-design.md
       - Iteration 11 Minimal Pro design: developer/iteration-11-design.md
       - Iteration 11 status: developer/iteration-11-status.md
+      - Iteration 12 status: developer/iteration-12-status.md
       - Android harness packaging: developer/android-harness-packaging.md
       - Harness adapters and execution hosts: developer/harnesses.md
       - Building: developer/building.md

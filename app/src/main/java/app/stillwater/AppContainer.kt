@@ -101,7 +101,7 @@ class AppContainer(context: Context) {
         appContext.getSharedPreferences("sandbox_file_grants", Context.MODE_PRIVATE),
     )
     /** Assistant sandboxes: rows in `ai_sandboxes`, folders under `filesDir/sandboxes/`. */
-    val sandboxes = app.stillwater.ai.sandbox.Sandboxes(
+    val sandboxes: app.stillwater.ai.sandbox.Sandboxes = app.stillwater.ai.sandbox.Sandboxes(
         dao = db.sandboxes(),
         root = File(appContext.filesDir, "sandboxes"),
         legacyWorkspace = appContext.getSharedPreferences("assistant_workspace", Context.MODE_PRIVATE),
@@ -113,11 +113,49 @@ class AppContainer(context: Context) {
         // #25: its browser profile goes with it. Profiles are main-thread only; one still in use is swept later.
         onDeleted = { sandbox ->
             sandboxFileGrants.clearSandbox(sandbox.id)
+            terminals.closeSandbox(sandbox.id) // #105: its shells end before the folder is gone
             withContext(Dispatchers.Main) { runCatching { browserSession.forget(sandbox.id) } }
         },
     )
+    /**
+     * #105: the owner's own terminal shells, one per sandbox and chat. Deliberately separate from the assistant's
+     * harnesses, tools and approvals: nothing in `AiAgent` or the action registry can reach it. Turning AI off
+     * closes them.
+     */
+    val terminals: app.stillwater.ai.terminal.Terminals = app.stillwater.ai.terminal.Terminals(
+        backend = app.stillwater.ai.terminal.LocalShellTerminalBackend(
+            folderOf = sandboxes::folderForChat,
+            scope = appScope,
+        ),
+        folderOf = sandboxes::folderForChat,
+        nameOf = { id ->
+            if (id == app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID) sandboxes.ensureDefault().name
+            else sandboxes.get(id)?.name
+        },
+    ).also { terminals -> aiSettings.onDisabled { terminals.closeAll() } }
     /** Each sandbox's activity log (#20); records nothing while AI is off. */
     val sandboxActivity = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { aiSettings.enabled.value })
+    /**
+     * #84: Git worktrees for parallel chat tasks. Worktrees live under `<sandbox>/.worktrees/<chatId>`; git runs
+     * on this device, so a device without git reports worktrees as unavailable. Not a security boundary.
+     */
+    val worktrees: app.stillwater.ai.worktree.Worktrees = app.stillwater.ai.worktree.Worktrees(
+        dao = db.worktrees(),
+        git = app.stillwater.ai.worktree.ProcessGitRunner(),
+        sandboxFolder = { sandboxId -> sandboxes.folderForChat(sandboxId) },
+    )
+    /**
+     * #104: read-only changed-files and per-file diffs for the local sandbox folder or the chat's active worktree.
+     * Uses the same Git port as worktrees with a slightly larger output cap so an oversized diff becomes a
+     * "too large" fallback rather than being cut off mid-hunk. External execution hosts aren't covered in this slice.
+     */
+    val diffs: app.stillwater.ai.diff.Diffs = app.stillwater.ai.diff.Diffs(
+        git = app.stillwater.ai.worktree.ProcessGitRunner(
+            maxOutputChars = app.stillwater.ai.diff.DiffParser.MAX_DIFF_CHARS + 32 * 1024,
+        ),
+        worktrees = worktrees,
+        sandboxFolder = sandboxes::folderForChat,
+    )
     /** One lock per sandbox folder, taken by the assistant's file tools and the file manager's Sandboxes view. */
     internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()
     internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request, sandboxLocks)
@@ -128,6 +166,7 @@ class AppContainer(context: Context) {
 
     /** The on-device part of "Delete all AI data" (the wiper deletes the database rows and keys). */
     internal fun deleteLocalAiData() {
+        terminals.closeAll() // #105: end the owner's shells before their sandbox folders go
         aiExportDirectory.deleteRecursively()
         sandboxes.deleteAllFiles()
         assistantPlugins.clear()

@@ -20,6 +20,9 @@ import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ai.sandbox.settings
+import app.stillwater.ai.worktree.GitResult
+import app.stillwater.ai.worktree.GitRunner
+import app.stillwater.ai.worktree.Worktrees
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -488,5 +491,59 @@ class ChatViewModelTest {
         assertEquals("a view model rebuilt from the saved state has the draft", "Half a thought", withState().draft("chat"))
         first.setDraft("chat", "")
         assertEquals("", withState().draft("chat"))
+    }
+
+    @Test fun `a parallel task starts a new chat in the same sandbox and creates its worktree`() = runBlocking<Unit> {
+        val dao = db.ai()
+        val work = sandboxes.create("Work")
+        withTimeout(5000) { vm.newChatIn(work.id, fromChatId = null, carryDraft = false).join() }
+        val original = checkNotNull(vm.selected.value).chatId
+        val git = object : GitRunner {
+            override suspend fun run(dir: java.io.File, args: List<String>): GitResult = when {
+                args == listOf("rev-parse", "--show-toplevel") -> GitResult(0, dir.absolutePath + "\n")
+                args == listOf("symbolic-ref", "--short", "HEAD") -> GitResult(0, "main\n")
+                else -> GitResult(0)
+            }
+        }
+        val worktrees = Worktrees(
+            db.worktrees(), git = git,
+            sandboxFolder = { id -> sandboxes.folderForChat(id) },
+        )
+        val withTrees = ChatViewModel(
+            dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+            { SandboxSettings.ALL_ON }, sandboxes = sandboxes, scope = vmScope, worktrees = worktrees,
+        ) { "" }
+
+        withTimeout(5000) { withTrees.newParallelTask(original).join() }
+
+        val created = dao.observeChats().first().firstOrNull { it.id != original && it.title == PARALLEL_TASK_TITLE }
+        assertNotNull("the new parallel task chat is created", created)
+        assertEquals("the new chat stays in the same sandbox", work.id, created?.sandboxId)
+        assertEquals("the original chat is never retargeted", work.id, dao.getChat(original)?.sandboxId)
+        assertEquals("the new chat is selected", created?.id, withTrees.selected.value?.chatId)
+        val record = db.worktrees().get(created?.id.orEmpty())
+        assertEquals("wavepool/${created?.id}", record?.branch)
+        assertEquals(work.id, record?.sandboxId)
+        assertEquals(created?.id, record?.chatId)
+        assertTrue(withTrees.worktreeMessage.value.orEmpty().contains("Worktree ready"))
+    }
+
+    @Test fun `a parallel task still opens a chat when worktrees are unavailable`() = runBlocking<Unit> {
+        val dao = db.ai()
+        val original = "chat"
+        val withTrees = ChatViewModel(
+            dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+            { SandboxSettings.ALL_ON }, sandboxes = sandboxes, scope = vmScope, worktrees = null,
+        ) { "" }
+        sandboxes.ensureDefault()
+
+        withTimeout(5000) { withTrees.newParallelTask(original).join() }
+
+        val created = dao.observeChats().first().firstOrNull { it.id != original && it.title == PARALLEL_TASK_TITLE }
+        assertNotNull(created)
+        assertEquals(Sandboxes.DEFAULT_ID, created?.sandboxId)
+        assertNull("no worktree row without a worktree manager", db.worktrees().get(created?.id.orEmpty()))
+        assertEquals(WORKTREES_UNAVAILABLE, withTrees.worktreeMessage.value)
+        assertEquals(created?.id, withTrees.selected.value?.chatId)
     }
 }

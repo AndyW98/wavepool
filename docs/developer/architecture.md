@@ -304,7 +304,7 @@ cancellation, or a five-minute wait. It exchanges a received code at `/api/v1/au
 AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
 The browser round trip and each key page URL need checking on a device.
 
-Room has seven `ai_*` tables for connections, chats, messages, approval tiers, site exceptions (per sandbox), sandboxes and sandbox activity. The activity-scoped
+Room has ten `ai_*` tables for connections, chats, messages, approval tiers, site exceptions (per sandbox), sandboxes, sandbox activity, harness sessions, execution hosts and worktrees. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
@@ -457,7 +457,8 @@ It is not a view onto the library: library access is one of its settings
   A request already sent cannot be recalled. Downloads approved and transferred to the library
   queue are managed by that queue.
 - **Process isolation limits.** Android grants network access to the app UID. These controls cover
-  the app's supported tool and browser paths. There is no shell or external harness in this scope.
+  the app's supported tool and browser paths. The owner's terminal (#105, below) is a separate,
+  owner-operated shell and isn't an assistant tool, so these settings don't limit it.
   A future native or remote runtime must enforce sandbox egress at its process or host boundary
   before Wave Pool hands it operations. It must grant model access through a dedicated provider
   channel and preserve approval and audit boundaries.
@@ -650,6 +651,241 @@ It is not a view onto the library: library access is one of its settings
   (`AiDao.wipeAll`, after the chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
   Sandboxes are not in library backups (the exporter walks library rows) and the app sets
   `allowBackup="false"`, like the rest of the AI data.
+
+### User terminal (#105)
+
+The owner's own shell, reached from the terminal panel (`ui/ai/TerminalPanel.kt`), is separate from the assistant's
+harnesses, tools and approvals: nothing in `AiAgent`, the action registry or a `HarnessAdapter` can open, drive or
+see it. A manual terminal therefore works while no harness exists, and harness execution is unchanged.
+
+- **Port and backend (`ai/terminal`).** `TerminalBackend.open(target, limits)` returns `TerminalOpen.Opened(handle)`,
+  `Refused(reason)` or `Unsupported(reason)`; `TerminalHandle` has a capped `StateFlow<TerminalOutput>`, a
+  `StateFlow<TerminalState>`, `write(text)`, `resize(cols, rows)` and `close()`. `LocalShellTerminalBackend` is the
+  only backend in this slice: it starts `/system/bin/sh` directly with `ProcessBuilder` (no command string to inject
+  into, merged stdout/stderr, `TERM=dumb`) in the sandbox folder from an injected `folderOf` resolver (in
+  `AppContainer`, `sandboxes::folderForChat`). A `TerminalTarget.workingDir` override (an active worktree, #91) is
+  canonicalised, must be an existing folder and must stay inside the sandbox folder;
+  `TerminalAccess.resolveWorkingDir` refuses rather than guessing.
+  Output is kept in a `TerminalBuffer` capped at 2,000 lines and about 200 KiB (and 4,096 characters per line), and
+  the reader runs in the app scope so closing a panel doesn't kill a running command. Closing stops the process
+  (`close()` sends SIGTERM and kills it after two seconds); the shell is line-oriented with no prompt, because
+  there is no PTY.
+- **Sessions (`Terminals`, `AppContainer.terminals`).** One persistent session per `(sandboxId, owner)`, where the
+  owner is `"user"` or a chat id (`TerminalKey`). Opening is the owner's explicit action from the panel (**Start
+  terminal** is the confirmation); `open` reuses a running session and replaces an ended or refused one; `close`,
+  `closeSandbox` and `closeAll` end processes. Turning AI off (`aiSettings.onDisabled`), deleting a sandbox
+  (`Sandboxes.onDeleted`) and "Delete all AI data" close the matching sessions so no shell is left behind.
+- **Access and wording.** `TerminalAccess` is pure policy: only the built-in Android host has a shell; Code mode
+  passes the chat's or sandbox's execution host, so a remote host or Termux target returns
+  `TerminalState.Unsupported` and a clear refusal, never a silent local shell.
+  `TerminalAccess.notice` / `terminalNotice(sandboxName, host, cwd)` states: *"This terminal is yours: commands run
+  outside the agent's approvals and aren't in the agent's task log."* and shows host, sandbox, folder, connection
+  and permissions. A terminal is **owner-operated and is not a sandbox boundary**: its commands are not checked by
+  `SandboxPolicy`, need no approval, and are not written to the sandbox activity log or the agent's task card.
+- **Panel model and UI.** `TerminalScreenModel` is pure: folds capped `TerminalOutput` snapshots into a transcript,
+  adds local `$ command` echoes on submit (the pipe shell doesn't echo input), keeps capped input history with
+  Up/Down and a draft, clear, copy text and status labels. `TerminalPanel` is mounted in Code mode's Terminal tab
+  (#91, below) and takes `Terminals`, the `TerminalTarget`, sandbox name and an optional chat id; it shows the
+  notice and host/cwd/permissions before a **Start terminal** button, then a
+  monospace selectable output area and an input row with Run, history and copy/clear/stop buttons.
+- **Limitations.** No PTY: no prompt, colours, cursor keys or Ctrl-C; `resize` is accepted and reported as a no-op
+  note. Remote and Termux host terminals are not implemented in this slice. The changed-files diff viewer (#104,
+  below) shows the shell's edits in the sandbox/worktree folder; #91 mounts both panels in Code mode.
+  Needs checking on a real device: starting `/system/bin/sh` from the app process, interactive stdin over the pipe,
+  output and exit observation, capping under noisy commands, killing a shell with a child process, and deleting a
+  sandbox folder while its shell session is closing.
+
+### AI worktrees (#84)
+
+Parallel tasks (#84) let two chats in the same sandbox edit a Git repository without stepping on each
+other. A **worktree** is a Git worktree folder inside the sandbox folder, `.worktrees/<chatId>`, on its
+own branch `wavepool/<chatId>`, branching from the branch the sandbox folder had checked out.
+
+**Not a security boundary.** A worktree is only a different folder under the same sandbox folder: the
+sandbox's settings, approvals, activity log and quotas still apply to every tool call. `WorktreeRules`
+keeps every path inside the sandbox folder (canonical-path check, no `..`, no symlink out, only
+`.worktrees/<safe id>`), and the dot-folder rule in `SandboxPath` hides `.worktrees/` from the file
+manager and the assistant's sandbox file tools.
+
+- **Table** `ai_worktrees` (`WorktreeEntity`, `WorktreeDao`, schema v29, auto-migration 28 → 29): one row
+  per chat (`chatId` primary key, foreign key to `ai_chats.id` `ON DELETE CASCADE`), `sandboxId` (indexed),
+  `branch`, `baseBranch`, `path` (relative to the sandbox folder), `createdAt`, `updatedAt`, `state`
+  (`ACTIVE`/`MERGED`/`REMOVED`) and `mergeStatus` (`UNKNOWN`/`CLEAN`/`CONFLICT`/`MERGED`/`UNAVAILABLE`).
+  Deleting a chat deletes its row; deleting a sandbox cascades through its chats; `AiDao.wipeAll` deletes
+  `ai_worktrees` before the chats, and "Delete all AI data" removes the sandbox folders (including
+  `.worktrees/`) whole.
+- **Git port** `ai/worktree/GitRunner` (`GitResult`: exit code, stdout, stderr or an unavailable error).
+  `ProcessGitRunner` runs the device's `git -C <dir> <arg>…` with `ProcessBuilder`, never a shell: arguments
+  are separate, output is capped, stdout and stderr are drained concurrently, and the process has a
+  timeout. A missing `git` (`IOException`, the usual case on Android outside Termux) returns `UNAVAILABLE`
+  rather than crashing, so worktrees show as unavailable with a clear reason. Branch and path names are
+  validated by `WorktreeRules`: safe chat ids `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, branch names
+  `[A-Za-z0-9][A-Za-z0-9._/_-]{0,127}` with no leading `-`, `..`, `@{`, control characters, hidden or
+  `.lock` segments and no trailing `.` or `/`.
+- **`Worktrees`** (`ai/worktree/Worktrees.kt`) serialises operations with one mutex and returns a typed
+  `WorktreeOutcome` (`Done`, `Refused`, `Unavailable`, `Failed`) with a user-facing `message`:
+  - `inspect(dir)` / `available(dir)`: the folder itself must be the repository root
+    (`rev-parse --show-toplevel` compared by canonical path), with Git available; a sandbox folder nested
+    in a larger repository is refused so a worktree can't touch files outside the sandbox. The current
+    branch comes from `symbolic-ref --short HEAD`, then `branch --show-current`.
+  - `createForChat(chatId, sandboxId, sandboxDir, baseBranch?)`: `git worktree add -b <branch> <path>
+    <base>`, saving the record only when Git succeeds; a detached repository without a branch to branch
+    from is refused.
+  - `refresh(chatId)` / `refreshAll(sandboxId)`: `rev-parse` each branch; the same commit is `CLEAN` (a
+    fresh branch, not merged); otherwise `merge-base --is-ancestor <branch> <base>` marks `MERGED`;
+    otherwise `merge-tree --write-tree <base> <branch>` maps exit 0 → `CLEAN`, 1 → `CONFLICT`, anything
+    else (an older Git) → `UNKNOWN`. Missing Git, branch or base stores `UNAVAILABLE`. The status and
+    `updatedAt` are saved.
+  - `merge(chatId)`: refuses a removed or merged worktree, a missing folder, uncommitted changes in the
+    worktree (`status --porcelain`), missing branches, a sandbox folder not checked out on `baseBranch`,
+    a branch at the base commit (no new commits), or a detected conflict. A branch the base already
+    contains is marked `MERGED`. Otherwise `git merge --no-edit <branch>` in the sandbox folder; a failure
+    runs `git merge --abort` and is returned (conflicts as `Refused`, otherwise `Failed`); success marks
+    the record `MERGED`. The folder and branch stay for an explicit `remove`.
+  - `remove(chatId)`: `git worktree remove --force <path>` (pruning a stale registration if needed) and
+    marks the record `REMOVED`; the branch is deliberately kept. A missing worktree, or one in a missing
+    sandbox folder, still marks the record removed; missing Git returns `UNAVAILABLE`.
+- **Chat folder resolution.** `ChatSession` keeps the sandbox's settings, policy, activity log and browser
+  on `sandboxId`. A new optional `worktreeFolderFor(chatId, sandboxFolder)` resolves the worktree folder on
+  every tool call (`Worktrees.activeFolder`: only an `ACTIVE` row, canonical path inside the sandbox folder,
+  and an existing directory), otherwise the sandbox folder. `ChatViewModel.sessionFor` wires it, so the
+  native tools and Python work in the worktree while the sandbox policy still applies. The sandbox locks
+  (`SandboxLocks`) are keyed by folder, so two chats in different worktrees don't share one.
+- **Starting and steering a task.** `ChatViewModel.newParallelTask(fromChatId)` creates a new chat in the
+  same sandbox (the original chat and its binding are never changed, #136), selects it, then calls
+  `createForChat`; if no worktree can be created the chat still opens and `worktreeMessage` explains why.
+  `refreshWorktree`, `refreshWorktrees`, `mergeWorktree` and `removeWorktree` run through the manager
+  (`merge`/`remove` refuse while that chat is replying) and publish their outcome; `worktreeList`,
+  `worktreesFor` and `worktreeFor` expose records as flows. `ui/ai/WorktreesPanel.kt` (with the pure
+  `WorktreesModel.kt`) is a standalone panel mounted in Code mode's Tasks tab (#91, below): current branch,
+  folder and merge status,
+  Refresh, Start a parallel task, Merge and Remove (each destructive action behind an `AlertDialog`), and
+  the other tasks in the sandbox with running/needs-approval activity. It uses `Sw.*` tokens only.
+- **Limitations and device validation.** Worktrees run the phone's `git` for the local sandbox folder
+  only; external harnesses (OpenCode, Termux, remote hosts) don't create host-side worktrees in this
+  slice, and the host's `git` isn't used. A device without `git` shows worktrees as unavailable. Deleting a
+  chat or sandbox removes its `ai_worktrees` row (and so its Remove action) but leaves the worktree folder
+  and branch on disk; remove them first if you want them deleted ("Delete all AI data" removes the whole
+  sandbox folder). Real
+  `git worktree add`/`merge`/`merge-tree`, old-Git fallbacks and a device without `git` need checking on an
+  Android device; `WorktreesTest` uses a fake `GitRunner`, `WorktreeRulesTest` covers the rules,
+  `WorktreeStoreTest` the Room cascades, `WorktreesPanelModelTest` the panel model and `MigrationTest`
+  checks 28 → 29.
+
+### Changed-files diff viewer (#104)
+
+Code mode's **Changed files** panel (`ui/ai/ChangedFilesPanel.kt`) shows a read-only Git diff for the chat's
+active worktree (when it has one) or its sandbox folder. It is standalone with a pure `ChangedFilesModel.kt` and
+mounts in Code mode's Changes tab (#91, below). Nothing in it stages, discards or edits files, and inspecting a
+diff never touches `ChatSession` or the chat's draft.
+
+- **Data model and parsers (`ai/diff`).** `ChangedFile` (`path`, `oldPath`, `status` from `ChangeStatus`:
+  added/modified/deleted/renamed/copied/type changed/conflict, `staged`/`unstaged`, `untracked`, optional
+  `additions`/`deletions`) and `GitStatus` (branch, detached, oid, upstream, ahead/behind, files). A path changed
+  on both sides appears once per side with that side's status; untracked files are unstaged `ADDED`. The parsers
+  in `GitStatusParser` handle `git status --porcelain=v2 --branch -uall -z` (NUL-separated records and paths, so
+  spaces need no unquoting; a rename/copy source is the following NUL token) and the older
+  `--porcelain -uall -z` fallback. `DiffParser` parses unified diffs, `--no-index` added files, combined conflict
+  diffs (`diff --cc`, `@@@`), renames/copies, mode changes, binary markers and `\ No newline at end of file`,
+  preserving paths with spaces (including git's trailing tab on `---`/`+++`) and C-quoted paths. Malformed input
+  is kept as metadata or ignored, never thrown.
+- **Limits and safe fallbacks.** Diffs are capped at 200 KiB or 5,000 lines per file (`MAX_DIFF_CHARS` /
+  `MAX_DIFF_LINES`); `AppContainer.diffs` gives the diff `ProcessGitRunner` a slightly larger output cap so an
+  oversized diff arrives over the cap and becomes the `Large` fallback rather than being silently cut off
+  mid-hunk. Binary diffs (or `GIT binary patch`) become the `Binary` fallback; neither ever renders raw content.
+- **Side-by-side model.** `sideBySideRows(hunk)` pairs a change block's deletions with its additions row by row
+  (null on the shorter side), puts context lines on both sides and spans meta lines. `unifiedItems`,
+  `sideBySideItems` and `hunkStartIndexes` drive the list and hunk navigation.
+- **`Diffs` (`ai/diff/Diffs.kt`, `AppContainer.diffs`).** Takes the `GitRunner` port, `Worktrees` and the
+  sandbox-folder resolver (`Sandboxes::folderForChat`). For a chat it resolves the active worktree folder first
+  (`Worktrees.activeFolder(chatId, sandboxFolder) ?: sandboxFolder`), requires the folder itself to be the
+  repository root (`rev-parse --show-toplevel`, compared canonically; a folder inside a larger repository is
+  refused so a diff can't reach outside the sandbox), then loads status (porcelain v2, falling back to v1 plus
+  `symbolic-ref`/`branch --show-current`; detached HEAD is reported) and filters `.worktrees/…` entries. Missing
+  Git, a missing folder or a non-repository returns a typed `Unavailable` with a message; a Git failure is
+  `Failed`. Git is always invoked with fixed separate arguments, never a shell.
+- **Per-file diffs.** Staged entries run
+  `git diff --cached --no-ext-diff --no-color --unified=3 --find-renames -- <path>`; unstaged entries run
+  `git diff --no-ext-diff --no-color --unified=3 -- <path>`; untracked files run
+  `git diff --no-index --no-color --unified=3 -- /dev/null <path>` (exit code 1 means they differ, not an error);
+  conflicted files use the plain working-tree diff because `--cached` only prints `* Unmerged path`, showing the
+  combined conflict diff. The whitespace toggle adds `--ignore-all-space` to every kind. Paths must be safe
+  relative repository paths (no absolute, `.`/`..`, control characters or empty segments) and pass a canonical
+  containment check inside the folder, so a symlink can't escape it. For a renamed or copied entry both its old
+  and new paths are passed as pathspecs (the old path is re-validated by the same safe-path and
+  canonical-containment checks) so Git emits rename/copy headers.
+- **Panel (`ChangedFilesPanel.kt`, model `ChangedFilesModel.kt`).** The header shows the scope line (worktree and
+  base branch, or sandbox folder and branch/detached HEAD, plus "Local host (this phone)"), **Refresh**, summary
+  counts by status, an Unstaged/Staged `SwSegmented` selector with counts, **Ignore whitespace** and **Side by
+  side** chips (side-by-side is enabled at 600 dp and wider, with an explanation below it on phones). The list
+  shows a status badge, renamed `old → new` paths, an untracked marker and stats when present. The diff shows
+  line numbers, monospace syntax highlighting reusing `chatCodeTokens`, added/deleted backgrounds and markers
+  from `Sw.*` tokens only, hunk headers with Previous/Next hunk buttons that scroll the list, and a file
+  additions/removals header. Phones scroll the panel as a whole with the list above the diff; wide screens show them side by side. Loading,
+  "No uncommitted changes", not a Git repository / Git unavailable, refresh error, large and binary states have
+  explicit readable text.
+- **Refresh.** The panel reloads on `refreshKey` changes (so #91 can pass an agent task's steps), when it becomes
+  RESUMED again, every 4 s while RESUMED (so terminal or file-editor changes appear without harness events) and
+  on **Refresh**. Each new trigger cancels the previous load, so loads don't overlap; the selected file's diff
+  reloads with the new status. State lives in the composable and stops when it leaves composition.
+- **Limitations and device validation.** Local sandbox/worktree Git only: external harness execution hosts
+  (OpenCode, Termux, paired remote hosts) don't show host-side diffs in this slice. Read-only: no staging or
+  discarding. The file list shows no per-file `--numstat` stats (only the diff header's counts). Needs checking
+  on a device with Git: real porcelain v2 and the v1 fallback, `--no-index` untracked files, combined conflict
+  diffs, worktree scope, large/binary fallbacks, and the panel's layout, TalkBack labels, hunk scrolling and
+  side-by-side breakpoint in Code mode. Pure tests: `DiffParserTest`, `GitStatusParserTest`,
+  `ChangedFilesTest` (fake `GitRunner`) and `ChangedFilesModelTest`.
+
+### Workspace modes (#91)
+
+The chat workspace (`ui/ai/ProjectWorkspace.kt`, revealed beneath the chat by swipe, **Files and browser** or the
+workspace's Restore chat bar) has two modes over the **same chat**:
+
+- **Standard** is Iteration 11's calm workspace: **Files** (the chat's sandbox folder, path navigation, **Activity**
+  and the **File scope** menu for Sandbox files / Library and peers / Downloads) and **Browser** (the existing
+  `BrowserPane`, refusal messages and **Open sandbox browser**).
+- **Code** adds the Iteration 12 panels: **Files** (the same sandbox folder, plus a scope note when the chat has an
+  active worktree, `Worktree: wavepool/<id> · .worktrees/<chatId>`), **Changes** (#104's read-only
+  `ChangedFilesPanel`, scoped to the active worktree else the sandbox folder), **Tasks** (#84's `WorktreesPanel`
+  with Refresh, Start a parallel task, Merge and Remove after confirmation, and the other parallel tasks with
+  their live activity) and **Terminal** (#105's owner-operated `TerminalPanel`, separate from the assistant's tools
+  and approvals). Files and Browser are not offered together with Code's tabs: switching to Code hides any
+  presented sandbox page, and returning to Standard's Browser tab re-presents it.
+
+**State and chat-first behaviour.** `WorkspaceModes.kt` is the pure model: `WorkspaceMode` (`STANDARD`/`CODE`),
+`WorkspaceTab` (`FILES`, `BROWSER`, `CHANGES`, `TASKS`, `TERMINAL`), `tabsFor`, `defaultTab` (Files in both
+modes), `browserAvailable` (Standard only), `tabFor` (keeps a tab that exists in the mode, else that mode's
+default, so Standard/Browser → Code falls back to Files and Code/Terminal → Standard falls back to Files),
+`standardTabFor`, `worktreeScopeLabel` and `worktreeFolder`. The mode and the selected Code tab are
+`rememberSaveable(chat.id)` inside the chat's `SaveableStateProvider("project-${chat.id}")` in `ChatContents`;
+Standard's tab is driven by the existing per-chat `browserTabs` list so the browser's open/hide flow is unchanged.
+Hiding and restoring the workspace, rotating, or switching chats keeps each chat's mode and tab. Switching modes
+never creates or changes a `ChatSession`: history, draft, running task, pending approval and scroll stay on the
+same chat, and the Restore chat bar stays at the bottom. Back goes up a sandbox folder first when a subfolder
+is open, then restores the chat at the root. `ChatPanel` passes
+`container.terminals` to `ChatViewModel`, and `ProjectWorkspace` takes the view model so it can collect
+`vm.chats`, `vm.worktreesFor(sandbox)`, `vm.liveTasks`, `vm.worktreeMessage`, `vm.worktreeFor(chat.id)` and
+`vm.terminals` and call `vm.select`, `newParallelTask`, `refreshWorktree`, `mergeWorktree` and `removeWorktree`.
+Tapping another task in Tasks opens that chat (`vm.select`); drafts stay keyed by chat in the view model.
+
+**Scope and limits.** Changes and worktrees read the local sandbox/worktree Git repository only; external harness
+execution hosts (OpenCode, Termux, paired hosts) don't expose host-side worktrees or diffs in this slice. The
+terminal runs on the built-in host (this phone) only and is owner-operated: it is not checked by `SandboxPolicy`,
+needs no approval and isn't logged in the agent's task card; its starting folder is the active worktree when
+there is one (`worktreeFolder` resolves it inside the sandbox with `WorktreeRules.resolveInside`) and the sandbox
+folder otherwise, and `TerminalAccess` refuses a missing folder gracefully. Its session is keyed per
+(sandbox, chat id) in `Terminals`, so it survives tab and mode switches. The chat header's **⋮** menu has
+**Open terminal**, which reveals the workspace on Code mode's Terminal tab; Code mode passes the chat's or
+sandbox's execution host to `TerminalTarget`, so a remote/Termux target shows `TerminalAccess`' refusal rather
+than running locally. Worktree availability is probed when the Tasks tab opens (`Worktrees.available`), and
+`WorktreesUiState.supported` shows the missing-Git message when needed; an open Tasks tab also refreshes the
+current chat's worktree status. Worktrees still refuse merge/remove while that chat is replying
+(`ChatViewModel.isBusy`). A chat whose sandbox was removed shows the unavailable text in
+Files/Changes/Terminal and the worktree panel's message, and the workspace itself remains read-only-safe.
+`ui/ai/WorkspaceModes.kt` tests cover the pure model in `WorkspaceModesTest`. Device checks still
+needed: the Standard | Code row on a phone at 360 dp with TalkBack (the tab row scrolls horizontally), switching
+modes with a browser page open, a phone keyboard open/closed, the Changes/Tasks/Terminal panels at their real
+sizes (Terminal's outer scroll plus its capped output box), and the Restore chat bar staying reachable.
 
 ## Isolate a part (on-device separation)
 

@@ -40,4 +40,7 @@ with the thread, and context such as the chat draft and pending approval survive
 
 The Iteration 9 workspace uses existing sandbox files, settings, activity and live task controls.
 Dedicated project organization, parallel worktrees, diffs and the terminal are covered by
-[Iteration 12](https://github.com/AndyW98/wavepool/issues/133).
+[Iteration 12](https://github.com/AndyW98/wavepool/issues/133). The Iteration 12 integration (#91) keeps
+this chat-first switch and adds a **Standard | Code** mode inside the workspace: Standard keeps Files and
+Browser, while Code adds Files, Changes, Tasks and Terminal over the same chat, draft and history
+([Workspace modes](architecture.md#workspace-modes-91)).

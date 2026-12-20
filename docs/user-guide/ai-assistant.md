@@ -81,6 +81,8 @@ reply as stopped, as described under [Voice mode](#voice-mode).
 - In the library, **Tools** has the same list, with **Files** checked.
 - Links and files shared to Wave Pool still open in the library, with the chat one Back away.
 - With the app lock on, the chat isn't shown until you unlock; your draft is kept.
+- The **[Terminal](terminal.md)** panel is your own shell on this phone, separate from the assistant's
+  approvals and task log.
 
 </div>
 
@@ -619,6 +621,46 @@ and is read-only: it can't send, nothing in it runs, and nothing falls back to D
 **Continue in a new chat** to start a new chat in the sandbox you chose last for a new chat (else Default), with
 your unsent message if there was one.
 
+### Parallel tasks with Git worktrees
+
+When a sandbox folder is a Git repository and `git` is available on this device, you can run several
+tasks in the same sandbox at once. **Start a parallel task** (in the workspace's **Code** mode, on the
+**Tasks** tab) opens a new chat in the same sandbox — the chat you were in never moves — and gives it its own Git worktree: a hidden
+folder `.worktrees/<chat id>` inside the sandbox folder and a branch named `wavepool/<chat id>`, made
+from the branch the sandbox folder currently has checked out. The new chat's assistant tools and Python
+then work in that worktree folder instead of the sandbox folder itself, so two tasks can edit the same
+repository without overwriting each other. The original chat stays as it was, with its own worktree if
+it had one.
+
+The **Tasks** tab shows the current chat's branch, its folder and its merge status, and lists the other
+parallel tasks in the same sandbox with their branch, folder and whether another chat is running or
+waiting for an approval. Tap another task to open its chat; drafts are kept per chat. Merge status is:
+
+| Status | Meaning |
+| --- | --- |
+| **Clean** | No conflicts found with the base branch. A fresh branch with no new commits also shows Clean; Merge then says there are no new commits. |
+| **Conflict** | Merging the branch into the base branch would conflict; resolve it in the worktree first. |
+| **Merged** | The branch's commits are already in the base branch, or you merged it here. |
+| **Not checked** | An older `git` can't probe conflicts; **Refresh** checks again. |
+| **Unavailable** | Git, the branch, the base branch or the sandbox folder couldn't be read. |
+
+**Refresh** checks the branch against its base branch again. **Merge** asks first, then merges the branch
+into the base branch in the sandbox folder (the sandbox folder must be on that base branch); it refuses
+a worktree with uncommitted changes or a known conflict, and it undoes a merge that fails. **Remove**
+asks first too, then deletes the worktree folder (including uncommitted work in it) and keeps the
+branch. Removing a worktree never deletes the branch automatically.
+
+Worktrees are **not a security boundary**: they are ordinary folders inside the same sandbox folder, so
+the sandbox's settings, approvals, activity log and size limit still apply to every action in them. The
+sandbox file manager hides `.worktrees/`. Worktrees need the sandbox folder itself to be the Git
+repository root; a folder inside a larger repository is refused. On a device without `git`, worktrees
+show as unavailable with a message and the rest of the chat still works. Deleting a chat or sandbox
+removes its worktree row from Wave Pool but leaves the folder and branch on disk; **Remove** is no longer
+available for it then, so remove the worktree first if you want its folder deleted (**Delete all AI data**
+removes the whole sandbox folder). Worktrees are not in library backups. Creating worktrees on OpenCode, Termux or remote hosts
+isn't supported in this version: those hosts use their own workspace folder, the phone's `git` is used, and the
+worktree actions apply to the local sandbox folder.
+
 ### Run a sandbox's chats in OpenCode
 
 Instead of the built-in tools on this phone, a sandbox or a single chat can run in
@@ -773,14 +815,53 @@ can still read it there.
 ### Open files and browser from chat
 
 Swipe down on the chat header or tap **Files and browser** to reveal the workspace.
-**Files** opens the chat’s sandbox folder. **File scope** offers the library and peers or Downloads.
-**Browser** opens the browser for the same sandbox. The workspace remembers the last tab for each
-chat. Swipe up on the chat bar, tap **Restore chat**, or use Android Back to return to the draft.
+A **Standard | Code** switch at the top of the workspace chooses its mode. **Standard** is the calm
+chat-first view; **Code** adds the tabs for changes, parallel tasks and the terminal. Switching modes
+or tabs never leaves your conversation: the same chat, history, unsent draft, running reply and
+pending approval stay on the thread, and **Restore chat** is always at the bottom.
+
+- **Standard** has **Files** and **Browser**. **Files** opens the chat’s sandbox folder. **File scope**
+  offers the library and peers or Downloads. **Browser** opens the browser for the same sandbox.
+- **Code** has **Files**, **Changes**, **Tasks** and **Terminal**. **Files** is the same sandbox folder,
+  with **Activity** and, when the chat has a worktree, a line showing its branch and folder. **Changes**
+  shows the read-only Git diff (see [See changed files](#see-changed-files)). **Tasks** shows the chat's
+  worktree and the other parallel tasks in the sandbox (see
+  [Parallel tasks with Git worktrees](#parallel-tasks-with-git-worktrees)). **Terminal** is your own shell
+  for this chat and sandbox (see [Terminal](terminal.md)).
+
+The workspace remembers the mode and tab for each chat. **Browser** is only offered in Standard, so
+switching to Code hides any page that was showing; returning to Standard's **Browser** tab brings the
+same page back. Swipe up on the chat bar, tap **Restore chat**, or use Android Back to return to the
+draft. Back in a sandbox subfolder goes up one folder first.
 
 A pending permission request opens a sheet over the workspace. **Later** dismisses the sheet and
 leaves the request pending. Use **Review** in the pending bar to open it again. Use
 **Open chat** to see the conversation before deciding. A request always shows the sandbox it
 affects and uses the same permission decision as the in-chat card.
+
+### See changed files
+
+In **Code** mode’s **Changes** tab, the changed-files panel shows a read-only Git diff for the chat's worktree
+(if it has one) or its sandbox folder. It works for edits made by the assistant, the terminal, or another app
+that changes this folder, as long as it is a Git repository on this phone and Git is installed;
+nothing extra needs to be sent by the agent. If the folder isn't a Git repository or Git isn't available, the
+panel says so instead of failing.
+
+- The header names the worktree branch and base branch (or says Sandbox folder), the current branch or detached
+  HEAD, and "Local host (this phone)". **Unstaged** shows working-tree changes (including untracked files); **Staged** shows changes in
+  the index. Use **Ignore whitespace** to hide whitespace-only differences, and **Side by side** on a wide
+  screen to compare old and new columns; on a phone the diff is a single inline column.
+- Each file has a status badge (Added, Modified, Deleted, Renamed, Copied, Type changed or Conflict), with
+  renames shown as `old → new`. Tap a file to see its diff with line numbers, syntax highlighting, added and
+  removed lines, and **Previous hunk** / **Next hunk** buttons to jump between changes.
+- **Refresh** re-reads Git, and the panel also refreshes when you return to it and every few seconds while
+  open, so edits made in the terminal or another app appear without asking the assistant.
+- Binary files and very large diffs show a safe notice instead of the content. Conflicted files show Git's
+  combined conflict diff.
+- The panel is read-only: it never stages, discards or edits files, and opening it doesn't leave your chat or
+  unsent draft. Staging and discarding may come later behind explicit confirmations.
+- It only reads the local sandbox or worktree folder; changes made on an external execution host aren't shown
+  here yet.
 
 ### Approve an environment change
 
@@ -897,5 +978,5 @@ library backups and peer sharing.
 Turn off **AI assistant** to hide the chat and cancel active requests. Connections, saved keys,
 approvals and chats are kept unless you select **Also delete all AI data** in the confirmation.
 While the assistant is on, **Delete all AI data** in Settings removes the saved conversations,
-connections, keys, approvals, custom instructions, sandboxes with their files and activity logs, and plugins. Markdown files you've saved or shared
+connections, keys, approvals, custom instructions, sandboxes with their files (including worktrees) and activity logs, and plugins. Markdown files you've saved or shared
 are managed by their destination apps.
