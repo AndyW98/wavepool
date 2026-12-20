@@ -101,7 +101,7 @@ class AppContainer(context: Context) {
         appContext.getSharedPreferences("sandbox_file_grants", Context.MODE_PRIVATE),
     )
     /** Assistant sandboxes: rows in `ai_sandboxes`, folders under `filesDir/sandboxes/`. */
-    val sandboxes = app.stillwater.ai.sandbox.Sandboxes(
+    val sandboxes: app.stillwater.ai.sandbox.Sandboxes = app.stillwater.ai.sandbox.Sandboxes(
         dao = db.sandboxes(),
         root = File(appContext.filesDir, "sandboxes"),
         legacyWorkspace = appContext.getSharedPreferences("assistant_workspace", Context.MODE_PRIVATE),
@@ -122,7 +122,7 @@ class AppContainer(context: Context) {
      * harnesses, tools and approvals: nothing in `AiAgent` or the action registry can reach it. Turning AI off
      * closes them.
      */
-    val terminals = app.stillwater.ai.terminal.Terminals(
+    val terminals: app.stillwater.ai.terminal.Terminals = app.stillwater.ai.terminal.Terminals(
         backend = app.stillwater.ai.terminal.LocalShellTerminalBackend(
             folderOf = sandboxes::folderForChat,
             scope = appScope,
@@ -139,7 +139,7 @@ class AppContainer(context: Context) {
      * #84: Git worktrees for parallel chat tasks. Worktrees live under `<sandbox>/.worktrees/<chatId>`; git runs
      * on this device, so a device without git reports worktrees as unavailable. Not a security boundary.
      */
-    val worktrees = app.stillwater.ai.worktree.Worktrees(
+    val worktrees: app.stillwater.ai.worktree.Worktrees = app.stillwater.ai.worktree.Worktrees(
         dao = db.worktrees(),
         git = app.stillwater.ai.worktree.ProcessGitRunner(),
         sandboxFolder = { sandboxId -> sandboxes.folderForChat(sandboxId) },
@@ -149,7 +149,7 @@ class AppContainer(context: Context) {
      * Uses the same Git port as worktrees with a slightly larger output cap so an oversized diff becomes a
      * "too large" fallback rather than being cut off mid-hunk. External execution hosts aren't covered in this slice.
      */
-    val diffs = app.stillwater.ai.diff.Diffs(
+    val diffs: app.stillwater.ai.diff.Diffs = app.stillwater.ai.diff.Diffs(
         git = app.stillwater.ai.worktree.ProcessGitRunner(
             maxOutputChars = app.stillwater.ai.diff.DiffParser.MAX_DIFF_CHARS + 32 * 1024,
         ),

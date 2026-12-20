@@ -88,9 +88,13 @@ internal class ProcessBuilderTerminalProcess(private val process: Process) : Ter
 
     override fun awaitExit(millis: Long): Boolean = process.waitFor(millis, TimeUnit.MILLISECONDS)
 
-    override fun destroy() = process.destroy()
+    override fun destroy() {
+        process.destroy()
+    }
 
-    override fun destroyForcibly() = process.destroyForcibly()
+    override fun destroyForcibly() {
+        process.destroyForcibly()
+    }
 }
 
 /**

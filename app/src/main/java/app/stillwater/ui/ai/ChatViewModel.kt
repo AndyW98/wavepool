@@ -287,7 +287,7 @@ internal class ChatViewModel(
             return@launch
         }
         val outcome = client.request { manager.refresh(chatId) }
-        _worktreeMessage.value = outcome.message
+        _worktreeMessage.value = outcome?.message
     }
 
     /** #84: re-checks every active worktree in a sandbox. */
@@ -298,7 +298,7 @@ internal class ChatViewModel(
             return@launch
         }
         val outcome = client.request { manager.refreshAll(sandboxId) }
-        _worktreeMessage.value = outcome.message
+        _worktreeMessage.value = outcome?.message
     }
 
     /** #84: merges the chat's worktree branch into its base branch; the caller (UI) confirms first. */
@@ -313,7 +313,7 @@ internal class ChatViewModel(
             return@launch
         }
         val outcome = client.request { manager.merge(chatId) }
-        _worktreeMessage.value = outcome.message
+        _worktreeMessage.value = outcome?.message
     }
 
     /** #84: removes the chat's worktree folder, keeping its branch; the caller (UI) confirms first. */
@@ -328,7 +328,7 @@ internal class ChatViewModel(
             return@launch
         }
         val outcome = client.request { manager.remove(chatId) }
-        _worktreeMessage.value = outcome.message
+        _worktreeMessage.value = outcome?.message
     }
 
     /** The sandbox last selected for new chats (null = Default), where the browser opens without a chat (#25). */
