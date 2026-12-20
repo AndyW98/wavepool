@@ -124,6 +124,11 @@ class ChatSession(
      * the same session; null keeps them in memory for this session object only.
      */
     private val harnessSessions: HarnessDao? = null,
+    /**
+     * #136: whether a chat's sandbox was removed (see [app.stillwater.ai.sandbox.Sandboxes.isRemoved]). Such a chat is
+     * read-only: no reply starts, so no model request and no tool runs.
+     */
+    private val sandboxRemoved: suspend (String?) -> Boolean = { false },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -302,6 +307,11 @@ class ChatSession(
         var completed = false
         try {
             val chat = dao.getChat(chatId) ?: return
+            if (sandboxRemoved(chat.sandboxId)) {
+                retryTurn = null
+                _error.value = SANDBOX_REMOVED
+                return
+            }
             val target = sandboxTargetFor(chat.sandboxId)?.withThreadOverrides(chat)
             if (target == null) {
                 _error.value = "This chat’s execution host or harness is unavailable."
@@ -727,6 +737,8 @@ class ChatSession(
     }
 
     companion object {
+        /** #136: why a chat whose sandbox was removed doesn't reply. */
+        const val SANDBOX_REMOVED = "This chat’s sandbox was removed. Continue in a new chat."
         internal const val STREAMING = "streaming_checkpoint"
         private const val LEGACY_STREAMING = "streaming"
         internal const val EXECUTING = "executing"

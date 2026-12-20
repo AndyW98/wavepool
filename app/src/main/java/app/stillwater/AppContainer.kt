@@ -60,12 +60,17 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val db: StillwaterDatabase = StillwaterDatabase.create(appContext)
+    val aiSettings = AiSettings(appContext)
+
+    val db: StillwaterDatabase = StillwaterDatabase.create(appContext) {
+        // #136: if migration 27 → 28 has to create Default to bind old chats, it gets what ensureDefault would give it.
+        app.stillwater.ai.sandbox.Sandboxes.seedDefault(
+            pythonEnabled = aiSettings.legacyPythonSandbox, pythonNetwork = aiSettings.legacySandboxNetwork,
+        )
+    }
     val versionDao = db.versions()
 
     val playback = app.stillwater.playback.PlaybackStore(db.playback())
-
-    val aiSettings = AiSettings(appContext)
     val aiKeyStore: AiKeyStore = TinkAiKeyStore(appContext)
 
     val downloadSettings = app.stillwater.downloads.DownloadSettings(appContext)

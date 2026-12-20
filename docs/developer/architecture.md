@@ -203,7 +203,8 @@ The Room database is the source of truth; files follow it.
 
 Local and remote rows live in different tables and are never combined into one list. Schema
 changes use Room auto-migrations, except 8 → 9 (`MIGRATION_8_9`, hand-written because it moves
-columns into the details tables); schemas are exported to `app/schemas/` and checked by
+columns into the details tables) and 27 → 28 (`migration27To28`, binds chats without a sandbox to Default, #136);
+`StillwaterDatabase.migrations()` lists the hand-written ones. Schemas are exported to `app/schemas/` and checked by
 `MigrationTest`. 17 → 18 (`RemoveConcerts` spec) drops the old Stillwater `concerts` and `concert_pieces`
 tables (#4) and turns the removed `CONCERT_PROGRAM` content type into `OTHER`. 18 → 19 (`RemoveMusicLabels` spec)
 drops the `music_labels` and `file_music_labels` tables (#7) and turns the removed `SHEET_MUSIC` content type into
@@ -375,21 +376,36 @@ It is not a view onto the library: library access is one of its settings
   is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its controls,
   **Rename** and (not for Default) **Delete sandbox**, which confirms with the chat count
   (`AiDao.countChatsInSandbox`) and says the chats and folder go too. **New sandbox** creates one.
-- **Switcher** `ui/ai/ChatSandboxBar.kt`: the chat's sandbox name and `sandboxSummary` under the chat
-  header, with a menu to pick another sandbox, create one (**New sandbox…**, which also moves the chat) or
-  open the settings. Switching an existing chat is allowed: `ChatViewModel.setSandbox` writes
-  `AiDao.setChatSandbox` (Default stored as null) and is refused while that chat is preparing or replying;
-  `AiAgent` reads the chat's sandbox each round, so the change applies from the next message. The last
-  sandbox picked is kept in `AiSettings.lastSandboxId` (cleared by "Delete all AI data") and new chats start
-  there if it still exists, otherwise in Default. Branches copy their chat's sandbox.
+- **Session binding (#136)** `ui/ai/ChatSandboxBar.kt`: a chat is bound to the sandbox it was created in for
+  life. Nothing changes `ai_chats.sandboxId` after the insert: there is no DAO query for it and no view-model
+  call (`SandboxesTest` checks both). The bar under the chat header shows the sandbox name and `sandboxSummary`
+  as information, with **Sandbox options**: **New chat in another sandbox…** (`ChatViewModel.newChatIn`, or
+  `createSandbox` for **New sandbox…**) starts a new chat bound there, optionally carrying the old chat's
+  unsent draft (`drafts` saved state) and nothing else (no messages, connection, instructions, files or
+  grants), and **Sandbox settings**. `AiSettings.lastSandboxId` is "the sandbox last chosen for new chats"
+  (Default kept as null; cleared by "Delete all AI data"): `newChat` uses it if it still exists, else Default
+  (`ChatViewModel.sandboxForNewChat`, always an explicit id). It never retargets an existing chat. Branches
+  copy their chat's sandbox. `AiAgent` still reads the chat's sandbox settings every round, so a change to the
+  sandbox's own settings applies mid-reply.
+- **Removed sandbox**: deleting a sandbox cascades to its chats, so a chat row whose sandbox is gone exists
+  only as a dangling reference (e.g. a row read before the delete). Enforcement fails closed
+  (`settingsForChat` → `ALL_OFF`, no folder, no browser, `executionTargetForChat` → null), and
+  `Sandboxes.isRemoved` makes `ChatSession` refuse the turn before any model request (`SANDBOX_REMOVED`). The UI
+  (`sandboxRemoved`) shows **Sandbox removed**, disables the composer, voice, branching and retry, and offers
+  **Continue in a new chat** (`ChatViewModel.continueInNewChat`: the sandbox for new chats, else Default,
+  with the draft). `chatSandbox` never substitutes Default for a removed sandbox.
 - **Folders** live in `filesDir/sandboxes/<folder>/` (app-private, not the library). `folder` is one path
   segment matching `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`; `Sandboxes.folderOf` refuses anything else. New
   sandboxes use their UUID id as the folder name. The database is the source of truth; folders follow it.
-- **Chats** have a nullable `ai_chats.sandboxId`. Null means the Default sandbox, so chats from before
-  v20 need no data migration. The foreign key cascades: deleting a sandbox deletes its chats.
+- **Chats** have `ai_chats.sandboxId`, still nullable in the schema. New chats always store an id (Default's
+  is `default`); migration 27 → 28 (`migration27To28`, hand-written because it changes rows, not the schema)
+  writes `default` into rows that had null and, if such rows exist and Default's row doesn't, inserts Default
+  with the settings `ensureDefault` would have seeded (`StillwaterDatabase.create(context, defaultSandbox)`,
+  passed from `AppContainer`), so the foreign key holds. Readers still treat null as Default. The foreign key
+  cascades: deleting a sandbox deletes its chats.
 - **Default** (id and folder `default`) always exists. `Sandboxes.ensureDefault()` inserts it on first use
-  (fresh install, upgrade, or after "Delete all AI data") rather than in the migration or a Room callback,
-  so there is one code path. The first call also moves the pre-sandbox workspace (a JSON map in the
+  (fresh install, upgrade, or after "Delete all AI data") rather than in a Room callback; the only other
+  insert is migration 27 → 28's, with the same settings, when old chats need the row. The first call also moves the pre-sandbox workspace (a JSON map in the
   `assistant_workspace` preferences) into Default's folder as real files, never overwriting a file
   that exists, and then removes the preference. Default can't be deleted.
 - **File manager** (#17) `ui/sandbox/`: while AI is on, the library sidebar (`FolderList` in

@@ -448,7 +448,7 @@ opens or collapses the assistant pane, which has its own collapse button (→|) 
 While the assistant is on, choose **Tools → Browser** on the chat home or in the library (or
 **Assistant options → Open browser** in any chat) to start a session on your home page, with you in
 control. The browser takes the place of the screen you were on. It opens in the open chat's sandbox
-(from **Tools**, in the sandbox you picked last, named under **Browser** in the menu), and its name
+(from **Tools**, in the sandbox you chose last for a new chat, named under **Browser** in the menu), and its name
 shows in the browser's toolbar: see
 [Each sandbox has its own browser](#each-sandbox-has-its-own-browser). The home page is Google unless you set **Browser home page** in
 **Settings → AI**; leave that field empty to go back to Google. The address bar accepts a URL or
@@ -533,7 +533,8 @@ the **Browser** setting of each sandbox says so until Android System WebView is 
 ## Sandboxes
 
 Every chat belongs to a sandbox: a folder of the assistant's own on this phone, plus settings
-for what the assistant may do in that chat. Open **Sandbox settings** from the chat’s sandbox menu,
+for what the assistant may do in that chat. A chat stays in the sandbox it was started in for as long as it
+exists (see [A chat's sandbox](#a-chats-sandbox)). Open **Sandbox settings** from the chat’s **Sandbox options**,
 or manage all sandboxes in **Settings → AI → Sandboxes** (shown while
 the AI assistant is on). Tap a sandbox to open its settings.
 
@@ -575,7 +576,7 @@ Turn on **On-device model only** for a sandbox whose chats should never leave th
   If the chat was set to a cloud connection, it uses the on-device one instead, and the connection
   menu shows cloud connections as **Not in this sandbox**.
 - If there is no on-device connection, the chat doesn't fall back to the cloud: it says so and can't
-  send until you add one or move the chat to another sandbox.
+  send until you add one, or start a **New chat in another sandbox…**.
 - Speaking to the assistant and reading replies aloud work only with **On this device** speech.
   **OpenAI-compatible audio**, **ElevenLabs (cloud)** and **Android speech services** (which may send audio to their
   provider) are refused with a message saying so.
@@ -587,16 +588,28 @@ next cloud request. It covers the models only: **Network** and **Browser** still
 Python and the assistant's browser may reach the internet. It's off for every existing sandbox,
 including Default.
 
-### Switch a chat's sandbox
+### A chat's sandbox
 
 The top of each chat shows its sandbox, such as **Sandbox: Default**, with a one-line summary of its
 settings underneath (for example *Network ask each time · Library read and write · Code off · Browser asks per site*;
-with **Network** off a sandbox whose **Browser** is on shows *Browser off (no network)*). Tap the
-sandbox name to see every sandbox with its summary and pick another one. The chat moves straight away
-and the new sandbox's settings apply from your next message; the conversation itself stays as it is.
-You can't switch while the assistant is replying. New chats start in the sandbox you picked last
-(Default at first, or again if that sandbox has been deleted). With more than one sandbox, **Chats**
-shows each chat's sandbox under its title.
+with **Network** off a sandbox whose **Browser** is on shows *Browser off (no network)*).
+
+A chat never changes sandbox: it's started in one and stays there, so what it's allowed to do, its folder and its
+browser sign-ins never change under it. To carry on somewhere else, open **Sandbox options** (**⋯** next to the
+sandbox name) and choose **New chat in another sandbox…**, then pick a sandbox (each shows its summary) or
+**New sandbox…**. That starts a new, empty chat there; the chat you were in stays as it is, in its own sandbox. If
+you had typed a message and not sent it, **Bring the unsent message** (on unless you clear it) puts it in the new
+chat's message box. Nothing else comes along: not the conversation, the chat's connection or instructions, nor
+anything approved in the old chat or its sandbox. You can't start one while the assistant is replying.
+
+**New chat** starts in the sandbox you chose last for a new chat (Default at first, or again if that sandbox has
+been deleted). Chats from before this version that had no sandbox are in Default. With more than one sandbox,
+**Chats** shows each chat's sandbox under its title.
+
+A sandbox's chats are deleted with it. If a chat is still open when its sandbox goes, it shows **Sandbox removed**
+and is read-only: it can't send, nothing in it runs, and nothing falls back to Default's settings. Tap
+**Continue in a new chat** to start a new chat in the sandbox you chose last for a new chat (else Default), with
+your unsent message if there was one.
 
 ### Run a sandbox's chats in OpenCode
 
@@ -687,10 +700,10 @@ the workspace folder in it).
 
 ### Create, rename and delete sandboxes
 
-- **Create**: tap **New sandbox…** in the chat's sandbox menu (the chat moves into it), or **New
-  sandbox** at the bottom of **Settings → AI → Sandboxes**. A new sandbox has an empty folder and
-  everything off; open it in Settings to turn on what it needs. **Sandbox settings** in the chat's
-  menu goes there.
+- **Create**: in a chat, open **Sandbox options → New chat in another sandbox… → New sandbox…** (a new chat
+  starts in it; the chat you were in stays where it is), or tap **New sandbox** at the bottom of
+  **Settings → AI → Sandboxes**. A new sandbox has an empty folder and everything off; open it in Settings to turn
+  on what it needs. **Sandbox settings** in the chat's **Sandbox options** goes there.
 - **Rename**: open the sandbox in **Settings → AI → Sandboxes** and tap **Rename**. Default can be
   renamed too.
 - **Delete**: open the sandbox in Settings and tap **Delete sandbox**. Wave Pool asks first and says how
