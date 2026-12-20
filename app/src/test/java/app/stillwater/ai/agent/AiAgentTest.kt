@@ -162,11 +162,94 @@ class AiAgentTest {
         assertEquals(0, runs)
     }
 
-    @Test fun `eight tool rounds are allowed before the ninth call is refused`() = runBlocking {
-        val provider = ScriptedProvider(List(9) { call.copy(id = "call-$it") })
+    private suspend fun runSequential(count: Int): Pair<ScriptedProvider, List<AgentEvent>> {
+        val provider = ScriptedProvider(List(count) { call.copy(id = "call-$it") })
         val events = agent.run(provider, "model", emptyList(), true, allOn, browserSandbox = { box }) { _ -> error("No prompt expected") }.toList()
-        assertEquals(8, runs)
-        assertEquals(AgentEvent.Failed("Stopped after 8 steps"), events.last())
+        return provider to events
+    }
+
+    @Test fun `a task of twenty sequential tool calls runs past eight to the answer`() = runBlocking {
+        val (provider, events) = runSequential(20)
+        assertEquals(20, runs)
+        assertEquals(21, provider.requests.size)
+        assertEquals(20, events.count { it is AgentEvent.ToolRound })
+        assertTrue(events.none { it is AgentEvent.Failed })
+        assertEquals(AgentEvent.Done, events.last())
+    }
+
+    @Test fun `one round short of the limit still reaches the answer`() = runBlocking {
+        val (provider, events) = runSequential(AiAgent.MAX_TOOL_ROUNDS - 1)
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS - 1, runs)
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS, provider.requests.size)
+        assertEquals(AgentEvent.Done, events.last())
+    }
+
+    @Test fun `at the limit the reply pauses before the next request instead of failing`() = runBlocking {
+        val (provider, events) = runSequential(AiAgent.MAX_TOOL_ROUNDS)
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS, runs)
+        // Every round's request was answered and run; the model isn't asked again until the owner continues.
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS, provider.requests.size)
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS, events.count { it is AgentEvent.ToolRound })
+        assertTrue(events.none { it is AgentEvent.Failed || it == AgentEvent.Done })
+        assertEquals(AgentEvent.Paused(AiAgent.MAX_TOOL_ROUNDS), events.last())
+    }
+
+    @Test fun `one round over the limit runs no more than the limit`() = runBlocking {
+        val (provider, events) = runSequential(AiAgent.MAX_TOOL_ROUNDS + 1)
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS, runs)
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS, provider.requests.size)
+        assertEquals(AgentEvent.Paused(AiAgent.MAX_TOOL_ROUNDS), events.last())
+    }
+
+    @Test fun `a round is one response, however many calls it asks for`() = runBlocking {
+        val provider = object : AiProvider {
+            var requests = 0
+            override suspend fun listModels() = listOf("model")
+            override fun chat(request: AiRequest) = flowOf(
+                AiEvent.ToolCalls(listOf(call.copy(id = "a$requests"), call.copy(id = "b$requests"))), AiEvent.Done,
+            ).also { requests++ }
+        }
+        val events = AiAgent(AiActionRegistry(listOf(action)), AiApprovals(db.ai()), maxRounds = 3)
+            .run(provider, "model", emptyList(), true, allOn) { _ -> error("No prompt expected") }.toList()
+        assertEquals(6, runs)
+        assertEquals(AgentEvent.Paused(3), events.last())
+    }
+
+    @Test fun `every call of a long task still asks for approval`() = runBlocking {
+        db.ai().setApproval(AiApprovalEntity(action.id, AiTier.ASK))
+        var prompts = 0
+        val provider = ScriptedProvider(List(AiAgent.MAX_TOOL_ROUNDS + 1) { call.copy(id = "call-$it") })
+        val events = agent.run(provider, "model", emptyList(), true, allOn) { _ -> prompts++; Decision.ALLOW_ONCE }.toList()
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS, prompts)
+        assertEquals(AiAgent.MAX_TOOL_ROUNDS, runs)
+        assertEquals(AgentEvent.Paused(AiAgent.MAX_TOOL_ROUNDS), events.last())
+    }
+
+    @Test fun `cancelling a long task stops it between calls`() = runBlocking {
+        val reached = CompletableDeferred<Unit>()
+        val blocking = object : AiAction by action {
+            override suspend fun run(argumentsJson: String): String {
+                runs++
+                if (runs == 12) {
+                    reached.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+                return "Found an item"
+            }
+        }
+        val provider = ScriptedProvider(List(20) { call.copy(id = "call-$it") })
+        val events = mutableListOf<AgentEvent>()
+        val job = launch {
+            AiAgent(AiActionRegistry(listOf(blocking)), AiApprovals(db.ai()))
+                .run(provider, "model", emptyList(), true, allOn) { _ -> error("No prompt expected") }.toList(events)
+        }
+        reached.await()
+        job.cancel()
+        job.join()
+        assertEquals(12, runs)
+        assertEquals(12, provider.requests.size)
+        assertEquals(11, events.count { it is AgentEvent.ToolRound })
+        assertTrue(events.none { it is AgentEvent.Paused || it is AgentEvent.Failed || it == AgentEvent.Done })
     }
 
     @Test fun `invalid JSON and unknown actions produce an invalid action result`() = runBlocking {

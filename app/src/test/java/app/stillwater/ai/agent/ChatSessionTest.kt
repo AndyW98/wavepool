@@ -183,6 +183,84 @@ class ChatSessionTest {
         assertNull(session.task.value)
     }
 
+    @Test fun `a reply paused at the step limit continues from its saved rounds without running them again`() = runBlocking<Unit> {
+        var runs = 0
+        val action = object : AiAction {
+            override val id = "search_library"
+            override val description = "Search the library"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = true
+            override suspend fun run(argumentsJson: String): String = "Result ${++runs}"
+        }
+        val requests = mutableListOf<AiRequest>()
+        // The task needs six tool calls, one per response; then the model answers.
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = flow {
+                requests += request
+                val done = request.messages.count { it.role == AiRole.TOOL }
+                if (done < 6) emit(AiEvent.ToolCalls(listOf(AiToolCall("call-$done", action.id, "{}"))))
+                else emit(AiEvent.Text("All done"))
+                emit(AiEvent.Done)
+            }
+        }
+        val session = ChatSession(
+            "chat", db.ai(), AiAgent(AiActionRegistry(listOf(action)), AiApprovals(db.ai()), maxRounds = 4),
+            { SandboxSettings.ALL_ON }, AiClient(settings) { provider }, this,
+        )
+        session.send("do the long task")?.join()
+
+        val paused = checkNotNull(session.task.value)
+        assertEquals(TaskPhase.STOPPED, paused.phase)
+        assertTrue(paused.recoverable)
+        assertEquals(4, paused.pausedAfterRounds)
+        assertNull(session.error.value)
+        assertTrue(session.canRetry)
+        assertEquals(4, runs)
+        val saved = db.ai().observeMessages("chat").first()
+        assertEquals(4, saved.count { it.role == AiRole.TOOL })
+        assertTrue(saved.none { it.toolCallJson in ChatSession.STOPPED_MARKERS || it.toolCallJson == ChatSession.STREAMING })
+
+        session.retry()?.join()
+        assertEquals(6, runs)
+        // Continue sent the saved rounds back once, with the user's message, and no new user message.
+        val resumed = requests[4].messages
+        assertEquals(listOf("do the long task"), resumed.filter { it.role == AiRole.USER }.map { it.text })
+        assertEquals((1..4).map { "Result $it" }, resumed.filter { it.role == AiRole.TOOL }.map { it.text })
+        assertEquals(TaskPhase.DONE, session.task.value?.phase)
+        assertFalse(session.canRetry)
+        val finished = db.ai().observeMessages("chat").first()
+        assertEquals((1..6).map { "Result $it" }, finished.filter { it.role == AiRole.TOOL }.map { it.content })
+        assertEquals(1, finished.count { it.role == AiRole.USER })
+        assertEquals("All done", finished.last().content)
+    }
+
+    @Test fun `dismissing a reply paused at the step limit drops its Continue`() = runBlocking<Unit> {
+        val action = object : AiAction {
+            override val id = "search_library"
+            override val description = "Search the library"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = true
+            override suspend fun run(argumentsJson: String) = "Found"
+        }
+        val provider = object : AiProvider {
+            override suspend fun listModels() = emptyList<String>()
+            override fun chat(request: AiRequest) = flow {
+                emit(AiEvent.ToolCalls(listOf(AiToolCall("c${request.messages.size}", action.id, "{}"))))
+                emit(AiEvent.Done)
+            }
+        }
+        val session = ChatSession(
+            "chat", db.ai(), AiAgent(AiActionRegistry(listOf(action)), AiApprovals(db.ai()), maxRounds = 2),
+            { SandboxSettings.ALL_ON }, AiClient(settings) { provider }, this,
+        )
+        session.send("loop")?.join()
+        assertTrue(session.canRetry)
+        session.dismissTask()
+        assertFalse(session.canRetry)
+        assertNull(session.task.value)
+    }
+
     @Test fun `a folder permission expires without making changes and is audited`() = runBlocking {
         val sandboxId = Sandboxes.DEFAULT_ID
         db.sandboxes().insert(SandboxEntity(sandboxId, "Default", sandboxId, 0, 0))

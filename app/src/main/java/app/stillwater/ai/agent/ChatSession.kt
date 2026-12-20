@@ -300,6 +300,7 @@ class ChatSession(
         val system = turn.system
         var draft: AiMessageEntity? = null
         var completed = false
+        var paused = false
         try {
             val chat = dao.getChat(chatId) ?: return
             val target = sandboxTargetFor(chat.sandboxId)?.withThreadOverrides(chat)
@@ -396,6 +397,12 @@ class ChatSession(
                     }
                     is AgentEvent.ContextFitted -> _contextCut.value = event.cut
                     AgentEvent.Done -> completed = true
+                    // #147: every round is recorded and nothing is running, so Continue (retry) can safely send the
+                    // same turn again: the saved tool rounds go back to the model and none of them runs again.
+                    is AgentEvent.Paused -> {
+                        paused = true
+                        retryTurn = turn
+                    }
                     // An action can change state before its tool round is recorded. Never offer a replay of that turn.
                     is AgentEvent.ActionStarted -> {
                         retryTurn = null
@@ -419,7 +426,7 @@ class ChatSession(
             _error.value = "Check the server URL and API key in Settings."
         } finally {
             if (completed) retryTurn = null
-            draft?.let { finishDraft(it, completed) }
+            draft?.let { finishDraft(it, completed || paused) }
         }
     }
 

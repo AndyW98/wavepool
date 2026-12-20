@@ -387,6 +387,13 @@ How much the card shows depends on where you are:
 
 If a reply fails, the card stays and says why, with **Retry**; the cross dismisses it.
 
+A long task can take many steps. So that a model stuck in a loop can't run on unchecked, one reply pauses after
+25 rounds of actions (a round is one turn of the model, which may run several actions at once). The card then
+says **Paused at the step limit**, and **Continue** lets the assistant carry on from where it stopped: it sees
+everything it has done so far, and nothing already done runs again. Each **Continue** allows another 25 rounds.
+Approvals still apply to every action. The cross dismisses the card instead, and you can carry on by sending a
+message.
+
 ![The call strip, the assistant strip and task cards](../assets/screens/phone-live-status.png){ .screen }
 
 When you leave the chat while the assistant works (for **Files**, the browser, a file or **Settings**), a

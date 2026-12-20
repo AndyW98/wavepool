@@ -57,12 +57,19 @@ sealed interface AgentEvent {
     data class ToolRound(val calls: List<AiToolCall>, val results: List<AiMessage>) : AgentEvent
     data object Done : AgentEvent
     data class Failed(val message: String) : AgentEvent
+
+    /**
+     * #147: the reply ran [rounds] tool rounds, the per-reply limit, and stopped before asking the model again. Every
+     * round so far was emitted as a [ToolRound], so the task can go on from the saved transcript; nothing is pending.
+     */
+    data class Paused(val rounds: Int) : AgentEvent
 }
 
 class AiAgent(
     private val registry: AiActionRegistry,
     private val approvals: AiApprovals,
-    private val maxRounds: Int = 8,
+    /** Tool rounds one reply may run before it pauses for the owner's Continue (#147); see [MAX_TOOL_ROUNDS]. */
+    private val maxRounds: Int = MAX_TOOL_ROUNDS,
     /** The host of the page the browser is on in a sandbox (null when that sandbox has no page), for per-site approvals. */
     private val currentHost: (sandboxId: String) -> String? = { null },
     /** Extra filter on the tool list, e.g. hiding screenshots from models that can't see images. */
@@ -112,7 +119,14 @@ class AiAgent(
         val fileGrants = FileGrantTurn(sandboxId, sandboxGrantActivity)
         val messages = history.toMutableList()
         try {
-            repeat(maxRounds + 1) { round ->
+            for (round in 0..maxRounds) {
+                // #147: a round is one model response and every tool call in it (a response can ask for several at
+                // once). After maxRounds of them, pause before the next request instead of failing: the rounds are
+                // saved, no call is left half done, and Continue sends the transcript back to the model.
+                if (round == maxRounds) {
+                    emit(AgentEvent.Paused(maxRounds))
+                    return@flow
+                }
                 beforeStep()
                 messages += takeSteering().map { AiMessage(AiRole.USER, it) }
                 val offered = if (toolsEnabled) {
@@ -164,10 +178,6 @@ class AiAgent(
                 failure?.let { emit(AgentEvent.Failed(it.message)); return@flow }
                 if (calls.isEmpty()) {
                     emit(AgentEvent.Done)
-                    return@flow
-                }
-                if (round == maxRounds) {
-                    emit(AgentEvent.Failed("Stopped after $maxRounds steps"))
                     return@flow
                 }
 
@@ -536,6 +546,14 @@ class AiAgent(
 
         /** #26: why the approval card asks before the browser goes to a site, for a sandbox whose Network is "Ask each time". */
         const val BROWSER_NETWORK_ASK = "this sandbox asks before the browser goes to a new site"
+
+        /**
+         * #147: tool rounds one reply may run before it pauses and the owner chooses whether to Continue. Eight was
+         * too few: a real task (search, read a few files, write, check) often needs a dozen or more. 25 rounds leaves
+         * room for that while a model stuck in a loop still stops within a minute or two of calls, with a human
+         * deciding whether it goes on. It is a safety stop, not a budget: Continue grants another 25.
+         */
+        const val MAX_TOOL_ROUNDS = 25
     }
 }
 
