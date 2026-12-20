@@ -65,13 +65,15 @@ class AccessibilityPhoneScreen(private val allowed: suspend () -> Boolean) : Pho
 
 /**
  * #86: Wave Pool's opt-in accessibility service (`res/xml/phone_control_service.xml`). It asks Android only for window
- * content, with no key-event filtering, gestures or screenshots (#87 adds gestures when it needs them; never
- * `isAccessibilityTool`). It reacts to no events: the active window is read on demand, when `phone_read_screen` runs
+ * content, with no key-event filtering, gestures or screenshots (#87 acts with node actions and global actions only,
+ * so it needs no gestures; never `isAccessibilityTool`). #87's acts go through [AccessibilityPhoneHands], and #88's
+ * confirmations show over the app in front ([PhoneConfirmationOverlayHost]). It reacts to no events: the active window is read on demand, when `phone_read_screen` runs
  * ([snapshot]), and only while AI is on and a sandbox grants phone control. While it is connected and granted it
  * shows a persistent notification ([PhoneControl.notification]) whose Stop is the kill switch.
  */
 class PhoneControlService : AccessibilityService() {
     private var scope: CoroutineScope? = null
+    private var overlay: PhoneConfirmationOverlayHost? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -80,6 +82,9 @@ class PhoneControlService : AccessibilityService() {
         scope?.cancel()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { scope ->
             scope.launch { control.notification.collect(::show) }
+            // #88: a phone act's confirmation, over the app in front.
+            val overlay = PhoneConfirmationOverlayHost(this).also { this.overlay = it }
+            scope.launch { control.pending.collect(overlay::show) }
         }
     }
 
@@ -100,17 +105,19 @@ class PhoneControlService : AccessibilityService() {
     private fun stop() {
         scope?.cancel()
         scope = null
+        overlay?.hide()
+        overlay = null
         PhoneControlConnection.detach(this)
         getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
     }
 
     /** The window in front, copied out of Android's node objects with depth and node caps. */
-    internal fun snapshot(): ScreenRead {
+    internal fun snapshot(handles: MutableMap<ScreenNode, AccessibilityNodeInfo>? = null): ScreenRead {
         if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return ScreenRead.Locked
         val root = rootInActiveWindow ?: return ScreenRead.NoWindow
         val packageName = root.packageName?.toString() ?: return ScreenRead.NoWindow
         val budget = intArrayOf(MAX_NODES)
-        val tree = copy(root, 0, budget)
+        val tree = copy(root, 0, budget, handles)
         return ScreenRead.Window(
             ScreenSnapshot(
                 packageName, label(packageName),
@@ -119,18 +126,20 @@ class PhoneControlService : AccessibilityService() {
         )
     }
 
-    private fun copy(node: AccessibilityNodeInfo, depth: Int, budget: IntArray): ScreenNode {
+    private fun copy(
+        node: AccessibilityNodeInfo, depth: Int, budget: IntArray, handles: MutableMap<ScreenNode, AccessibilityNodeInfo>?,
+    ): ScreenNode {
         budget[0]--
         val rect = Rect().also(node::getBoundsInScreen)
         val children = if (depth >= MAX_DEPTH) emptyList() else buildList {
             for (i in 0 until node.childCount) {
                 if (budget[0] <= 0) break
                 val child = node.getChild(i) ?: continue
-                add(copy(child, depth + 1, budget))
+                add(copy(child, depth + 1, budget, handles))
             }
         }
         val sensitive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && node.isAccessibilityDataSensitive
-        return ScreenNode(
+        val copied = ScreenNode(
             className = node.className?.toString(),
             text = node.text?.toString(),
             contentDescription = node.contentDescription?.toString(),
@@ -154,6 +163,8 @@ class PhoneControlService : AccessibilityService() {
             bounds = ScreenBounds(rect.left, rect.top, rect.right, rect.bottom),
             children = children,
         )
+        handles?.put(copied, node)
+        return copied
     }
 
     /** The app's name; null when Android doesn't let Wave Pool see the package (the outline shows the package name). */

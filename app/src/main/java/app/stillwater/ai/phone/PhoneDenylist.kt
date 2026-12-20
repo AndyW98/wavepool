@@ -45,4 +45,23 @@ object PhoneDenylist {
         PACKAGES[packageName]?.let { return it }
         return PACKAGES.entries.firstOrNull { (key, _) -> key.endsWith('.') && packageName.startsWith(key) }?.value
     }
+
+    /**
+     * #87: apps phone control may read but never act in (policy review §5.11): system Settings, the permission
+     * controller, the package installer, app stores and the system UI (notification shade, quick settings). Exact
+     * names or prefixes ending in `.`.
+     */
+    val READ_ONLY: Set<String> = setOf(
+        "com.android.settings", "com.samsung.android.settings.", "com.google.android.permissioncontroller",
+        "com.android.permissioncontroller", "com.google.android.packageinstaller", "com.android.packageinstaller",
+        "com.android.vending", "com.sec.android.app.samsungapps", "com.amazon.venezia", "org.fdroid.fdroid",
+        "com.android.systemui", "com.android.settings.intelligence", "com.google.android.gms",
+    )
+
+    /** Whether phone control may act (tap, type, scroll, Back) in [packageName]: not denied and not [READ_ONLY]. */
+    fun actRefusal(packageName: String): String? {
+        categoryOf(packageName)?.let { return it.label }
+        val readOnly = packageName in READ_ONLY || READ_ONLY.any { it.endsWith('.') && packageName.startsWith(it) }
+        return if (readOnly) "a system app (Settings, permissions, app installs or the notification shade)" else null
+    }
 }

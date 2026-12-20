@@ -73,7 +73,9 @@ internal fun ApprovalCard(
             Text(approval.sandboxName?.let { "$tool · $it sandbox" } ?: tool, color = Sw.TextDim)
             approval.host?.let { Text("On $it", color = Sw.TextDim) }
             approval.sandboxReason?.let { Text(it.replaceFirstChar(Char::uppercase), color = Sw.TextDim) }
-            val args = remember(approval.argumentsJson) {
+            // #88: a phone act shows what it will do in plain words instead of its raw arguments.
+            approval.phone?.let { PhoneConfirmationDetails(it) }
+            val args = if (approval.phone != null) null else remember(approval.argumentsJson) {
                 runCatching { Json.parseToJsonElement(approval.argumentsJson) as? JsonObject }.getOrNull()
             }
             if (!args.isNullOrEmpty()) {

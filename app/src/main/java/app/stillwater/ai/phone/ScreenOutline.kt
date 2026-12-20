@@ -32,8 +32,11 @@ object ScreenOutline {
     const val PASSWORD_HIDDEN = "(password hidden)"
     const val SENSITIVE_HIDDEN = "(hidden: sensitive field)"
 
-    /** The outline's text and how many nodes it lists ([listed] 0: nothing readable) or left out. */
-    data class Outline(val text: String, val listed: Int, val omitted: Int)
+    /**
+     * The outline's text and how many nodes it lists ([listed] 0: nothing readable) or left out. [nodes] are the listed
+     * nodes in order: `[n]` in the text is `nodes[n - 1]` (#87 acts on them).
+     */
+    data class Outline(val text: String, val listed: Int, val omitted: Int, val nodes: List<ScreenNode> = emptyList())
 
     /** The app as the first line names it: label and package, or the package alone. */
     fun appName(snapshot: ScreenSnapshot): String {
@@ -55,6 +58,7 @@ object ScreenOutline {
             snapshot.windowTitle?.let(::clean)?.takeIf { it.isNotEmpty() }?.let { add("Window: $it") }
         }
         val lines = mutableListOf<String>()
+        val shown = mutableListOf<ScreenNode>()
         var used = head.sumOf { it.length + 1 }
         for ((node, depth) in nodes) {
             if (lines.size >= maxNodes) break
@@ -62,13 +66,14 @@ object ScreenOutline {
             // Leave room for the closing "not shown" line.
             if (used + line.length + 1 > maxChars - FOOTER_ROOM) break
             lines += line
+            shown += node
             used += line.length + 1
         }
         val omitted = nodes.size - lines.size
         val footer = if (omitted > 0) {
             listOf("… $omitted more ${if (omitted == 1) "item" else "items"} not shown (the screen has more than fits).")
         } else emptyList()
-        return Outline((head + lines + footer).joinToString("\n"), lines.size, omitted)
+        return Outline((head + lines + footer).joinToString("\n"), lines.size, omitted, shown)
     }
 
     /** Depth first, with the depth each listed node is shown at (silent containers don't add a level). */

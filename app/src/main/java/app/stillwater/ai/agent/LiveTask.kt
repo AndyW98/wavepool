@@ -92,7 +92,16 @@ data class LiveTask(
          */
         fun labelFor(id: String): String = LABELS[id] ?: id.replace('_', ' ')
 
-        private val LABELS = mapOf("phone_read_screen" to "Read your screen")
+        private val LABELS = mapOf(
+            "phone_read_screen" to "Read your screen",
+            // #87: acting on the phone shows on the task card in plain words.
+            "phone_open_app" to "Open an app on your phone",
+            "phone_open_link" to "Open a link on your phone",
+            "phone_tap" to "Tap on your phone",
+            "phone_type" to "Type on your phone",
+            "phone_scroll" to "Scroll on your phone",
+            "phone_navigate" to "Navigate on your phone",
+        )
 
         /** The first line of a result, short enough for a row. */
         fun preview(result: String, max: Int = 140): String {
