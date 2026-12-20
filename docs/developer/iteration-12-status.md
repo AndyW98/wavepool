@@ -19,7 +19,17 @@ that Iteration 12 covers.
   cascades, the panel model and migration 28 → 29.
 - External harnesses (OpenCode, Termux, remote hosts) don't create host-side worktrees in this slice; a
   device or host without `git` shows worktrees as unavailable.
+- #104 adds the read-only changed-files diff viewer (`ai/diff`: `ChangedFile`/`GitStatus`, `GitStatusParser`
+  for porcelain v2/v1 `-z`, `DiffParser` with unified/combined/rename/binary/large handling and side-by-side
+  pairing, `Diffs` in `AppContainer.diffs`); `ui/ai/ChangedFilesPanel.kt` with the pure `ChangedFilesModel.kt`
+  is standalone for #91. It shows the chat's active worktree else the sandbox folder, filters `.worktrees/`,
+  checks the folder is the repository root, validates paths with canonical containment, and diffs
+  staged/unstaged/untracked/conflict files with a whitespace toggle and 200 KiB/5,000-line fallbacks. It is
+  read-only, refreshes on `refreshKey`, resume and every 4 s while resumed, and doesn't cover external hosts.
+  Unit tests cover the parsers, `Diffs` with a fake `GitRunner`/`WorktreeDao`, the panel model and side-by-side
+  rows.
 
 Device checks still needed: real `git worktree add`/`remove`/`merge`/`merge-tree` on a device with git
-(Termux or a repository in the sandbox folder), an older git without `merge-tree --write-tree`, and the
-panel's layout, TalkBack labels and dialogs once #91 mounts it.
+(Termux or a repository in the sandbox folder), an older git without `merge-tree --write-tree`, real
+`git status --porcelain=v2 -z`/v1 fallback, `--no-index` untracked and combined conflict diffs, large/binary
+fallbacks, and both panels' layout, TalkBack labels, hunk scrolling and dialogs once #91 mounts them.

@@ -823,6 +823,30 @@ leaves the request pending. Use **Review** in the pending bar to open it again. 
 **Open chat** to see the conversation before deciding. A request always shows the sandbox it
 affects and uses the same permission decision as the in-chat card.
 
+### See changed files
+
+In code mode, **Changed files** shows a read-only Git diff for the chat's worktree (if it has one) or its
+sandbox folder. It works for edits made by the assistant, an external agent, a terminal command or a file
+editor, as long as the folder is a Git repository on this phone and Git is installed; nothing extra needs to
+be sent by the agent. If the folder isn't a Git repository or Git isn't available, the panel says so instead
+of failing.
+
+- The header names the worktree or sandbox folder, its branch (or detached HEAD) and that it is this phone's
+  local Git. **Unstaged** shows working-tree changes (including untracked files); **Staged** shows changes in
+  the index. Use **Ignore whitespace** to hide whitespace-only differences, and **Side by side** on a wide
+  screen to compare old and new columns; on a phone the diff is a single inline column.
+- Each file has a status badge (Added, Modified, Deleted, Renamed, Copied, Type changed or Conflict), with
+  renames shown as `old → new`. Tap a file to see its diff with line numbers, syntax highlighting, added and
+  removed lines, and **Previous hunk** / **Next hunk** buttons to jump between changes.
+- **Refresh** re-reads Git, and the panel also refreshes when you return to it and every few seconds while
+  open, so edits made in the terminal or another app appear without asking the assistant.
+- Binary files and very large diffs show a safe notice instead of the content. Conflicted files show Git's
+  combined conflict diff.
+- The panel is read-only: it never stages, discards or edits files, and opening it doesn't leave your chat or
+  unsent draft. Staging and discarding may come later behind explicit confirmations.
+- It only reads the local sandbox or worktree folder; changes made on an external execution host aren't shown
+  here yet.
+
 ### Approve an environment change
 
 The assistant can request one empty folder at an exact path in the active sandbox. The permission
