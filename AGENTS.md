@@ -78,6 +78,9 @@ app/src/main/java/app/stillwater/
                       sandbox or worktree folder), Terminals (one session per sandbox and chat/user), pure
                       TerminalScreenModel; independent of harnesses, tools and approvals; UI panel
                       ui/ai/TerminalPanel.kt in Code mode's Terminal tab
+  ai/phone            phone control (#86): PhoneScreen port + ScreenRead/ScreenNode, ScreenOutline (redacted text outline),
+                      PhoneReadScreenAction (phone_read_screen), PhoneDenylist, PhoneControl (grants, indicator, kill switch),
+                      PhoneControlService (opt-in AccessibilityService, reads on demand); grant per sandbox (PhoneControlGrant)
   ai/connect          one-click cloud connections: CloudProvider presets (key pages, model preference), OpenRouter PKCE sign-in
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)

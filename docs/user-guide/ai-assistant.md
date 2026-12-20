@@ -540,6 +540,51 @@ Browser use requires an Android System WebView version that keeps separate brows
 older one the browser isn't offered in any sandbox (sandboxes would otherwise share sign-ins), and
 the **Browser** setting of each sandbox says so until Android System WebView is updated.
 
+## Phone control
+
+The assistant can read what is on your phone's screen, so you can ask about the app in front ("what does this
+settings page say?", "which of these buttons turns off backups?"). It is off until you turn it on in two places, and
+it only reads: tapping and typing for you aren't available yet.
+
+**What it reads.** When a chat asks, Wave Pool reads the window in front once: the app's name, the text you can see,
+labels of buttons and images, and which controls are buttons, fields, checkboxes or switches (with their position on
+the screen). It reads nothing between requests, and it sends what it read to that chat's model: your AI provider, or
+nothing leaves the phone if the sandbox uses [On-device model only](#on-device-model-only).
+
+**What it never reads.**
+
+- The text of password fields, PIN and one-time-code fields, card numbers and security codes, and anything an app
+  marks as sensitive. The field is shown as `(password hidden)` or `(hidden: sensitive field)` instead.
+- Wave Pool itself (its lock screen included) and the phone's lock screen.
+- Banking, payment and wallet apps, password managers and authenticator apps on Wave Pool's built-in list (for example
+  PayPal, Google Wallet, Bitwarden, 1Password, Google Authenticator). The list is best effort: your bank may not be on it.
+
+Some apps can't be read: games and apps that draw their own screen, and apps or screens that protect themselves from
+accessibility services (many banking apps do). The assistant is then told the screen can't be read and to ask you,
+never to guess.
+
+**Turn it on.**
+
+1. In **Settings → AI → Phone control**, read what it does, then tap **Accessibility settings** and turn on
+   **Wave Pool phone control**. Android explains what an accessibility service can do and asks you to confirm.
+2. On Android 13 and later, Android may say the setting is **restricted**, because Wave Pool is installed from an APK
+   rather than an app store. Tap **App info** on the Phone control card, then **⋮ (More) → Allow restricted
+   settings**, confirm with your PIN or fingerprint, and go back to step 1. On some phones the option appears only after
+   a first blocked try, and the menu wording differs between phone makers.
+3. In the sandbox's settings, set **Phone control** to **Read screen**. Only chats in that sandbox can read the screen.
+
+With **Advanced Protection** turned on (Android 16 and later), Android may allow only verified accessibility tools, so
+it may not let you turn on Wave Pool phone control; the Phone control card says so.
+
+**While it's on**, a notification says **Phone control is on**, and **The assistant is reading your screen** while a
+read is under way; the chat's task card shows the step **Read your screen**. Android may also show its own notice
+about the accessibility service after a while. Each read is listed in the sandbox's **Activity** with the app's name
+only, never what was on the screen.
+
+**Turn it off.** **Stop** in the notification, or **Stop phone control** on the Phone control card, sets **Phone
+control** back to Off in every sandbox and turns Wave Pool's accessibility service off. Turning the AI assistant off
+does the same. You can also set one sandbox back to Off, or turn the service off in Android's Accessibility settings.
+
 ## Sandboxes
 
 Every chat belongs to a sandbox: a folder of the assistant's own on this phone, plus settings
@@ -555,6 +600,7 @@ the AI assistant is on). Tap a sandbox to open its settings.
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
 | **Browser** | Off / On | Whether the assistant can open web pages in its own browser. It also needs **Network**. Each sandbox's browser has its own sign-ins for the session, and its **Site exceptions** are listed underneath. |
 | **On-device model only** | Off / On | Whether chats in the sandbox use only the model on this phone, so nothing in them is sent to a cloud model. See [On-device model only](#on-device-model-only). |
+| **Phone control** | Off / Read screen / Read and act | Whether chats in the sandbox can read the app on your screen. **Read and act** is for tapping and typing, which isn't available yet; for now it only reads. Always starts Off, even in Default. See [Phone control](#phone-control). |
 
 New sandboxes start with everything off (including **On-device model only**). The **Default** sandbox, which holds your existing chats, starts
 with what the assistant could already do: **Your library** set to read and write, **Browser** on,
