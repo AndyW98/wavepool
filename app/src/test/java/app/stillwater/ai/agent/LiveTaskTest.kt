@@ -29,6 +29,21 @@ class LiveTaskTest {
         assertFalse(done.active)
     }
 
+    @Test fun `pausing at the step limit ends the reply as stopped and continuable, not failed`() {
+        val running = start.on(AgentEvent.ActionStarted("search_library"))
+            .on(AgentEvent.ActionResult("search_library", "Found"))
+            .on(AgentEvent.ToolRound(emptyList(), emptyList()))
+        val paused = running.on(AgentEvent.Paused(25))
+        assertEquals(TaskPhase.STOPPED, paused.phase)
+        assertFalse(paused.active)
+        assertTrue(paused.recoverable)
+        assertEquals(25, paused.pausedAfterRounds)
+        assertNull(paused.error)
+        assertEquals(listOf(StepState.DONE), paused.steps.map { it.state })
+        // The session's completion hook leaves an ended task as it is.
+        assertSame(paused, paused.ended(null))
+    }
+
     @Test fun `blank text and context reports change nothing`() {
         assertSame(start, start.on(AgentEvent.Text(" ")))
         assertSame(start, start.on(AgentEvent.Context(images = 0, tools = 3)))

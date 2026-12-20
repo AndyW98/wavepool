@@ -322,7 +322,15 @@ and pure text helpers (`taskSummary`, `callSummary`, `formatElapsed`) covered by
 `AiAgent` offers actions from the registry that the chat's sandbox allows (see **Policy check** under
 Sandboxes) according to their approval tiers. An action defaults to
 Allow when read-only and Ask otherwise. The agent checks the tier before executing, returns
-results to the model, and limits each user turn to eight tool rounds. The first action searches
+results to the model, and allows each reply `AiAgent.MAX_TOOL_ROUNDS` (25) tool rounds (#147). A round is one model
+response and every tool call in it, so a response that asks for several calls at once is still one round. After the
+last allowed round the agent emits `AgentEvent.Paused` before asking the model again, instead of failing: every
+round is already recorded, nothing is half run. `LiveTask` ends as `STOPPED` with `recoverable` and
+`pausedAfterRounds`; `ChatSession` keeps the turn as its retry turn and deletes the empty draft, so the task card's
+**Continue** (`ChatSession.retry`) sends the same turn again with the saved tool rounds from history and no new user
+message. Nothing is re-executed, each Continue grants another 25 rounds, and only the owner can press it; dismissing
+the card drops it. A paused reply isn't offered again after the app restarts (sending a new message carries on).
+The first action searches
 the local library index. Chat context uses source metadata, with an optional JPEG from the
 reader's open `PdfPages` document. The stored image attachment is represented by its page number.
 

@@ -18,7 +18,10 @@ data class LiveTask(
     val error: String? = null,
     val pauseRequested: Boolean = false,
     val paused: Boolean = false,
+    /** Can be continued with the owner's **Continue**: an interrupted reply, or one paused at the step limit. */
     val recoverable: Boolean = false,
+    /** #147: the reply paused after this many tool rounds (the per-reply limit); null when it didn't. */
+    val pausedAfterRounds: Int? = null,
 ) {
     /** Still replying: thinking, writing, running an action or waiting for an approval. */
     val active: Boolean get() = phase in ACTIVE
@@ -47,6 +50,11 @@ data class LiveTask(
         is AgentEvent.ToolRound -> copy(phase = TaskPhase.THINKING, approval = null)
         is AgentEvent.Failed -> failed(event.message)
         AgentEvent.Done -> copy(phase = TaskPhase.DONE, approval = null)
+        // Not a failure: the reply stopped between rounds, so it ends as stopped and can be continued.
+        is AgentEvent.Paused -> copy(
+            phase = TaskPhase.STOPPED, approval = null, steps = endRunning(), recoverable = true,
+            pausedAfterRounds = event.rounds,
+        )
         is AgentEvent.Context, is AgentEvent.ContextFitted -> this
     }
 

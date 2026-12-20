@@ -35,6 +35,14 @@ class LiveStatusTest {
         assertFalse(TaskDensity.VOICE.showsResults)
     }
 
+    @Test fun `a reply paused at the step limit says so and why`() {
+        val paused = LiveTask("chat", 0).on(AgentEvent.Paused(25))
+        assertEquals("Paused at the step limit", taskSummary(paused, 5_000))
+        assertTrue(paused.showsCard())
+        assertTrue(stepLimitNote(25).startsWith("Paused after 25 rounds of actions"))
+        assertEquals("Stopped", taskSummary(LiveTask("chat", 0).stopped(), 0))
+    }
+
     @Test fun `summary names what runs, the steps and the time`() {
         val task = LiveTask("chat", 0)
         assertEquals("Thinking · 0:05", taskSummary(task, 5_000))
