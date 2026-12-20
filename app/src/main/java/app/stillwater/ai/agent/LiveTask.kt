@@ -86,8 +86,13 @@ data class LiveTask(
     companion object {
         private val ACTIVE = setOf(TaskPhase.THINKING, TaskPhase.WRITING, TaskPhase.RUNNING, TaskPhase.WAITING_FOR_APPROVAL)
 
-        /** A tool id as people read it: `search_library` → "search library". */
-        fun labelFor(id: String): String = id.replace('_', ' ')
+        /**
+         * A tool id as people read it: `search_library` → "search library". #86: a screen read says so plainly, so the
+         * task card shows "Reading your screen" while it runs.
+         */
+        fun labelFor(id: String): String = LABELS[id] ?: id.replace('_', ' ')
+
+        private val LABELS = mapOf("phone_read_screen" to "Read your screen")
 
         /** The first line of a result, short enough for a row. */
         fun preview(result: String, max: Int = 140): String {

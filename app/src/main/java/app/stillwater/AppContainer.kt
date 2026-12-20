@@ -485,8 +485,22 @@ class AppContainer(context: Context) {
         localLibrary, storage, sandboxLocks,
         openUri = { uri -> appContext.contentResolver.openInputStream(Uri.parse(uri)) },
     )
+    /**
+     * #86: phone control: the accessibility service's state, the observation indicator and the kill switch. Turning AI
+     * off is the kill switch too: every grant goes Off and the service turns itself off.
+     */
+    val phoneControl = app.stillwater.ai.phone.PhoneControl(
+        sandboxes, aiSettings.enabled, app.stillwater.ai.phone.PhoneControlConnection.connected,
+        disableService = app.stillwater.ai.phone.PhoneControlConnection::disable,
+    ).also { control -> aiSettings.onDisabled { appScope.launch(Dispatchers.IO) { control.stop() } } }
+    private val phoneReadScreen = app.stillwater.ai.phone.PhoneReadScreenAction(
+        app.stillwater.ai.phone.AccessibilityPhoneScreen(phoneControl::allowed),
+        aiEnabled = { aiSettings.enabled.value },
+        observing = { read -> phoneControl.observing(read) },
+        ownPackage = appContext.packageName,
+    )
     val aiActions = app.stillwater.ai.agent.assistantActionRegistry(
-        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace, sandboxCopy,
+        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace, sandboxCopy, listOf(phoneReadScreen),
     )
     /**
      * #74: execution hosts and harness adapters. Holds the built-in Android host and the native Wave Pool harness

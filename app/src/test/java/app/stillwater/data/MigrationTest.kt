@@ -481,5 +481,5 @@ class MigrationTest {
 
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 29 }
+        const val LATEST = 30 }
 }

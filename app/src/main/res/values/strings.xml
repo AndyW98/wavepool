@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">Wave Pool</string>
     <string name="share_label">Add to Wave Pool</string>
+    <string name="phone_control_service_label">Wave Pool phone control</string>
+    <string name="phone_control_service_description">Lets Wave Pool\'s assistant read the text and controls of the app on your screen when you ask it to, in sandboxes where you allowed phone control. Password fields are never read, and nothing is read while the phone is locked. Wave Pool shows a notification while phone control is on; its Stop button turns it off.</string>
 </resources>
