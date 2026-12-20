@@ -72,6 +72,7 @@ nav:
       - Iteration 12 status: developer/iteration-12-status.md
       - Android harness packaging: developer/android-harness-packaging.md
       - Harness adapters and execution hosts: developer/harnesses.md
+      - Phone control policy review: developer/phone-control-policy.md
       - Building: developer/building.md
       - Testing: developer/testing.md
       - Peer protocol: developer/peer-protocol.md
