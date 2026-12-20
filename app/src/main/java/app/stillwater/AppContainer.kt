@@ -494,13 +494,23 @@ class AppContainer(context: Context) {
         disableService = app.stillwater.ai.phone.PhoneControlConnection::disable,
     ).also { control -> aiSettings.onDisabled { appScope.launch(Dispatchers.IO) { control.stop() } } }
     private val phoneReadScreen = app.stillwater.ai.phone.PhoneReadScreenAction(
-        app.stillwater.ai.phone.AccessibilityPhoneScreen(phoneControl::allowed),
+        // #87: each read is remembered (fingerprints only) so an act can tell whether the screen changed since.
+        app.stillwater.ai.phone.RememberingPhoneScreen(
+            app.stillwater.ai.phone.AccessibilityPhoneScreen(phoneControl::allowed), phoneControl.memory,
+        ),
         aiEnabled = { aiSettings.enabled.value },
         observing = { read -> phoneControl.observing(read) },
         ownPackage = appContext.packageName,
     )
+    /** #87: the act tools (open, tap, type, scroll, navigate); each asks the owner, sensitive ones every time (#88). */
+    private val phoneActTools = app.stillwater.ai.phone.phoneActTools(
+        app.stillwater.ai.phone.PhoneActContext(
+            app.stillwater.ai.phone.AccessibilityPhoneHands(phoneControl::allowed), phoneControl,
+            aiEnabled = { aiSettings.enabled.value }, ownPackage = appContext.packageName,
+        ),
+    )
     val aiActions = app.stillwater.ai.agent.assistantActionRegistry(
-        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace, sandboxCopy, listOf(phoneReadScreen),
+        localLibrary, aiOpenFiles, assistantPlugins, browserActions, aiWorkspace, sandboxCopy, listOf(phoneReadScreen) + phoneActTools,
     )
     /**
      * #74: execution hosts and harness adapters. Holds the built-in Android host and the native Wave Pool harness

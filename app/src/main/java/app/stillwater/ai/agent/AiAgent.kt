@@ -16,6 +16,8 @@ import app.stillwater.ai.browser.PageModel
 import app.stillwater.ai.browser.StaleElementException
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.data.AiTier
+import app.stillwater.ai.phone.PhoneActAction
+import app.stillwater.ai.phone.PhonePrepared
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.ContextCut
 import app.stillwater.ai.provider.AiMessage
@@ -367,6 +369,7 @@ class AiAgent(
         // The sandbox comes first; the action's own approval tier applies on top of it.
         val verdict = verdict(action, sandbox())
         if (verdict is SandboxVerdict.Denied) return Ran(SandboxPolicy.refusal(verdict), ActivityOutcome.REFUSED)
+        if (action is PhoneActAction) return attemptPhone(action, arguments, verdict, sandbox, folder, decide, activity)
         val environmentScope = if (action is SandboxEnvironmentAction) {
             action.approvalScope(arguments) ?: return Ran(INVALID, ActivityOutcome.FAILED)
         } else null
@@ -424,6 +427,60 @@ class AiAgent(
         // A plugin's outcome is its last step's ("step_id: result").
         val last = if (action is AiActionSequence) result.lines().lastOrNull().orEmpty().substringAfter(": ") else result
         return Ran(result, outcomeOf(last))
+    }
+
+    /**
+     * #87/#88: a phone act. The tool reads the screen and classifies the act ([PhoneActAction.prepare]); then the owner is
+     * asked unless the act is plain navigation with nothing sensitive and its approval is Allow. A sensitive act (any
+     * [app.stillwater.ai.phone.SensitiveCategory]) and every tap, type or open asks each time, never with "Always allow",
+     * whatever the sandbox or the tool's approval says (Never still refuses). The question shows on the chat's card and,
+     * over the app in front, on Wave Pool's overlay; Stop answers it "no". After a yes the sandbox is checked again and
+     * the tool re-reads the screen and refuses if it changed ([PhoneActAction.perform]).
+     */
+    private suspend fun FlowCollector<AgentEvent>.attemptPhone(
+        action: PhoneActAction,
+        arguments: String,
+        verdict: SandboxVerdict,
+        sandbox: suspend () -> SandboxSettings,
+        folder: suspend () -> File?,
+        decide: suspend (PendingApproval) -> Decision,
+        activity: suspend (SandboxActivity) -> Unit,
+    ): Ran {
+        val tier = approvals.tierFor(action, arguments)
+        if (tier == AiTier.NEVER) return Ran(DENIED, ActivityOutcome.DENIED)
+        val sandboxAsk = (verdict as? SandboxVerdict.NeedsAsk)?.reason
+        val call = SandboxCall(folder, sandbox, activity) { _, _ -> false }
+        val plan = when (val prepared = withContext(call) { action.prepare(arguments) }) {
+            is PhonePrepared.Refused -> return Ran(prepared.text, actionOutcome(prepared.text))
+            is PhonePrepared.Ready -> prepared.plan
+        }
+        val standing = action.navigation && !plan.confirmation.sensitive && sandboxAsk == null
+        val ask = !standing || tier != AiTier.ALLOW
+        if (ask) {
+            val answer = action.openConfirmation(plan)
+            val decision = try {
+                val approval = PendingApproval(
+                    action, arguments, sandboxReason = sandboxAsk, canAlwaysAllow = standing,
+                    phone = plan.confirmation, external = answer,
+                )
+                emit(AgentEvent.NeedsApproval(approval))
+                decide(approval)
+            } finally {
+                action.closeConfirmation(answer)
+            }
+            when (decision) {
+                Decision.DENY -> return Ran(DENIED, ActivityOutcome.DENIED)
+                Decision.ALLOW_ONCE -> Unit
+                Decision.ALWAYS_ALLOW -> if (standing) approvals.alwaysAllow(action.id)
+            }
+            (verdict(action, sandbox()) as? SandboxVerdict.Denied)?.let { return Ran(SandboxPolicy.refusal(it), ActivityOutcome.REFUSED) }
+        }
+        currentCoroutineContext().ensureActive()
+        if (registry[action.id] == null) return Ran(DENIED, ActivityOutcome.DENIED)
+        emit(AgentEvent.ActionStarted(action.id))
+        val result = withContext(call) { action.perform(plan, confirmed = ask) }
+        emit(AgentEvent.ActionResult(action.id, result))
+        return Ran(result, outcomeOf(result))
     }
 
     /** Runs one browser call and records it in the sandbox's activity log, like [runAction]. */

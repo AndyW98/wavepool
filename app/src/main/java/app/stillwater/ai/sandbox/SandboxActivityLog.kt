@@ -58,7 +58,8 @@ class SandboxActivityLog(
         val entry = when (activity) {
             is SandboxActivity.ToolCall -> entry(
                 sandboxId, ActivityActor.ASSISTANT, ActivityKind.TOOL, chatId, activity.toolId,
-                summarizeArguments(activity.arguments), activity.outcome,
+                if (activity.toolId.removePrefix("permission_") in PHONE_ACT_TOOLS) phoneArguments(activity.arguments) else summarizeArguments(activity.arguments),
+                activity.outcome,
                 summarizeResult(activity.toolId, activity.outcome, activity.result),
             )
             is SandboxActivity.NetworkRequest -> entry(
@@ -110,6 +111,13 @@ class SandboxActivityLog(
         /** #86: the phone-control read tool (`PhoneReadScreenAction.ID`) and its outline's first words. */
         private const val PHONE_READ_SCREEN = "phone_read_screen"
         private const val SCREEN_HEADER = "Screen of "
+        /**
+         * #87: the phone act tools (`PHONE_ACT_TOOL_IDS`). Their log keeps the tool, the item number, direction or
+         * button, the app's package (in the result's first line), the category and the outcome; never typed text, a
+         * link's address or screen text.
+         */
+        private val PHONE_ACT_TOOLS = setOf("phone_open_app", "phone_open_link", "phone_tap", "phone_type", "phone_scroll", "phone_navigate")
+        private val PHONE_KEPT_ARGUMENTS = setOf("target", "direction", "action", "app")
         const val OWNER_DELETE = "delete"
         const val OWNER_COPY_TO_LIBRARY = "copy_to_library"
         const val OWNER_COPY_TO_SANDBOX = "copy_to_sandbox"
@@ -194,6 +202,23 @@ class SandboxActivityLog(
             return clip(redact("$host$port$path"), PATH_CHARS)
         }
 
+        /**
+         * #87: a phone act's arguments: the item number, direction, button and app are kept; typed text becomes its
+         * length and a link only its kind (web, tel, mailto, …).
+         */
+        fun phoneArguments(json: String): String {
+            val args = runCatching { Json.parseToJsonElement(json) }.getOrNull() as? JsonObject ?: return "(unreadable arguments)"
+            return args.entries.mapNotNull { (key, value) ->
+                val content = (value as? JsonPrimitive)?.content
+                when {
+                    key == "text" -> "text: (${"%,d".format(content?.length ?: 0)} chars)"
+                    key == "link" -> "link: ${content?.substringBefore(':', "")?.lowercase()?.take(10)?.ifEmpty { "?" } ?: "?"} link"
+                    key in PHONE_KEPT_ARGUMENTS -> "$key: ${clip(redact(content ?: value.toString()), VALUE_CHARS)}"
+                    else -> null
+                }
+            }.joinToString(", ")
+        }
+
         /** A short result line: content tools' results become their length; others keep a redacted first line. */
         fun summarizeResult(toolId: String, outcome: ActivityOutcome, result: String): String {
             // #86: a screen read keeps only which app it read (the outline's first line), never the screen's text.
@@ -203,6 +228,8 @@ class SandboxActivityLog(
                     if (first.startsWith(SCREEN_HEADER)) line(first.replaceFirst(SCREEN_HEADER, "Read the screen of ")) else "Read the screen"
                 } else line(first)
             }
+            // #87: a phone act's first line names the act, app and category only; the rest may quote the screen.
+            if (toolId in PHONE_ACT_TOOLS) return line(result.lineSequence().firstOrNull().orEmpty())
             val contentLike = toolId in contentResults || toolId.startsWith("browser_") || result.trim().lines().size > 1 ||
                 result.length > RESULT_CHARS
             if (outcome == ActivityOutcome.DONE && contentLike) {

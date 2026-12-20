@@ -68,12 +68,15 @@ internal fun ApprovalCard(
     ) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Permission required", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            Text(approval.action.description, style = MaterialTheme.typography.bodyMedium)
+            // #88: a phone act is described by its confirmation below, not by the tool's text for the model.
+            if (approval.phone == null) Text(approval.action.description, style = MaterialTheme.typography.bodyMedium)
             val tool = LiveTask.labelFor(approval.action.id)
             Text(approval.sandboxName?.let { "$tool · $it sandbox" } ?: tool, color = Sw.TextDim)
             approval.host?.let { Text("On $it", color = Sw.TextDim) }
             approval.sandboxReason?.let { Text(it.replaceFirstChar(Char::uppercase), color = Sw.TextDim) }
-            val args = remember(approval.argumentsJson) {
+            // #88: a phone act shows what it will do in plain words instead of its raw arguments.
+            approval.phone?.let { PhoneConfirmationDetails(it) }
+            val args = if (approval.phone != null) null else remember(approval.argumentsJson) {
                 runCatching { Json.parseToJsonElement(approval.argumentsJson) as? JsonObject }.getOrNull()
             }
             if (!args.isNullOrEmpty()) {

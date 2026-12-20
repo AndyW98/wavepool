@@ -44,9 +44,24 @@ class PhoneControlPolicyTest {
         assertEquals(SandboxVerdict.Allowed, SandboxPolicy.check(SandboxSettings.ALL_OFF.copy(phoneControl = PhoneControlGrant.READ), action) { null })
     }
 
+    @Test fun `every act tool needs Read and act, under every grant`() {
+        val tools = phoneActTools(PhoneActContext(FakeHands(), FakeSession(), { true }, "app.wavepool"))
+        assertEquals(PHONE_ACT_TOOL_IDS, tools.map { it.id }.toSet())
+        for (tool in tools) {
+            assertEquals(tool.id, setOf(SandboxCapability.PHONE_ACT), SandboxPolicy.capabilitiesOf(tool))
+            for (grant in PhoneControlGrant.entries) {
+                val verdict = SandboxPolicy.check(settings(grant), tool) { null }
+                if (grant == PhoneControlGrant.READ_AND_ACT) assertEquals("${tool.id} $grant", SandboxVerdict.Allowed, verdict)
+                else assertTrue("${tool.id} $grant", verdict is SandboxVerdict.Denied)
+            }
+            // ALL_ON never includes phone control.
+            assertTrue(SandboxPolicy.check(SandboxSettings.ALL_ON, tool) { null } is SandboxVerdict.Denied)
+        }
+    }
+
     @Test fun `an unknown phone tool fails closed whatever the grant`() {
         val unknown = object : app.stillwater.ai.actions.AiAction {
-            override val id = "phone_tap"
+            override val id = "phone_swipe"
             override val description = ""
             override val parametersJsonSchema = "{}"
             override val readOnly = false

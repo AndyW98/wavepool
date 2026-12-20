@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
@@ -309,6 +311,39 @@ class ShellRenderTest {
             c.aiSettings.setEnabled(true)
             it.open(Screen.Settings(SettingsPage.Ai))
             compose.onNodeWithText("Accessibility settings").performScrollTo()
+        }
+    }
+
+    // #88: a phone act's confirmation: the chat's approval card and the overlay shown over the app in front.
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneControlConfirmation() {
+        val confirmation = app.stillwater.ai.phone.PhoneConfirmation(
+            "WhatsApp (com.whatsapp)", "Tap", "Send",
+            categories = setOf(app.stillwater.ai.phone.SensitiveCategory.MESSAGES),
+        )
+        val tap = app.stillwater.ai.phone.phoneActTools(
+            app.stillwater.ai.phone.PhoneActContext(
+                app.stillwater.ai.phone.AccessibilityPhoneHands { false }, c.phoneControl, { true }, "app.wavepool",
+            ),
+        ).first { it.id == "phone_tap" }
+        val approval = app.stillwater.ai.agent.PendingApproval(
+            tap, """{"target":4}""", canAlwaysAllow = false, sandboxName = "Default", phone = confirmation,
+        )
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                androidx.compose.foundation.layout.Column(
+                    androidx.compose.ui.Modifier.background(Sw.Content).padding(12.dp),
+                ) {
+                    app.stillwater.ui.ai.ApprovalCard(approval) {}
+                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(24.dp))
+                    app.stillwater.ui.ai.PhoneConfirmationOverlay(confirmation.copy(action = "Type into", target = "Message", typedText = "See you at 6", categories = emptySet())) {}
+                }
+            }
+        }
+        compose.waitForIdle()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-control-confirmation.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
 

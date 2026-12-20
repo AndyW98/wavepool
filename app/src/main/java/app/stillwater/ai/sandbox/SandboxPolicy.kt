@@ -43,8 +43,9 @@ enum class SandboxCapability {
     PHONE_READ,
 
     /**
-     * #87/#88: act on the phone (tap, type, scroll, launch): Phone control Read and act only. No tool needs it yet;
-     * #87's action tools map to it in [SandboxPolicy.BUILT_IN], so under Read they are refused.
+     * #87/#88: act on the phone (`phone_open_app`, `phone_open_link`, `phone_tap`, `phone_type`, `phone_scroll`,
+     * `phone_navigate`): Phone control Read and act only, so under Read or Off they are refused and not offered. Each
+     * act also asks the owner (see `PhoneActAction`); sensitive ones always do.
      */
     PHONE_ACT,
 
@@ -100,6 +101,13 @@ object SandboxPolicy {
         "copy_library_file_to_sandbox" to setOf(SandboxCapability.LIBRARY_READ, SandboxCapability.CODE),
         // #86: reads the active window's text and controls (never password fields) when the sandbox grants it.
         "phone_read_screen" to setOf(SandboxCapability.PHONE_READ),
+        // #87: act on the phone, only under Read and act.
+        "phone_open_app" to setOf(SandboxCapability.PHONE_ACT),
+        "phone_open_link" to setOf(SandboxCapability.PHONE_ACT),
+        "phone_tap" to setOf(SandboxCapability.PHONE_ACT),
+        "phone_type" to setOf(SandboxCapability.PHONE_ACT),
+        "phone_scroll" to setOf(SandboxCapability.PHONE_ACT),
+        "phone_navigate" to setOf(SandboxCapability.PHONE_ACT),
         "create_plugin" to setOf(SandboxCapability.NONE),
         "request_sandbox_folder" to setOf(SandboxCapability.NONE),
         SandboxFileReadAction.ID to setOf(SandboxCapability.NONE),

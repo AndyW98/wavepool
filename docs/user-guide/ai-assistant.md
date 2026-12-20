@@ -543,8 +543,8 @@ the **Browser** setting of each sandbox says so until Android System WebView is 
 ## Phone control
 
 The assistant can read what is on your phone's screen, so you can ask about the app in front ("what does this
-settings page say?", "which of these buttons turns off backups?"). It is off until you turn it on in two places, and
-it only reads: tapping and typing for you aren't available yet.
+settings page say?", "which of these buttons turns off backups?"), and, if you allow it, open apps and tap, type and
+scroll for you, asking you first. It is off until you turn it on in two places.
 
 **What it reads.** When a chat asks, Wave Pool reads the window in front once: the app's name, the text you can see,
 labels of buttons and images, and which controls are buttons, fields, checkboxes or switches (with their position on
@@ -573,7 +573,8 @@ never to guess.
    rather than an app store. Tap **App info** on the Phone control card, then **⋮ (More) → Allow restricted
    settings**, confirm with your PIN or fingerprint, and go back to step 1. On some phones the option appears only after
    a first blocked try, and the menu wording differs between phone makers.
-3. In the sandbox's settings, set **Phone control** to **Read screen**. Only chats in that sandbox can read the screen.
+3. In the sandbox's settings, set **Phone control** to **Read screen**, or **Read and act** to let it act too (see
+   [Acting on your phone](#acting-on-your-phone)). Only chats in that sandbox can read the screen.
 
 With **Advanced Protection** turned on (Android 16 and later), Android may allow only verified accessibility tools, so
 it may not let you turn on Wave Pool phone control; the Phone control card says so.
@@ -582,6 +583,49 @@ it may not let you turn on Wave Pool phone control; the Phone control card says 
 read is under way; the chat's task card shows the step **Read your screen**. Android may also show its own notice
 about the accessibility service after a while. Each read is listed in the sandbox's **Activity** with the app's name
 only, never what was on the screen.
+
+### Acting on your phone
+
+With **Phone control** set to **Read and act**, the assistant can also:
+
+- **open an app** by its name, or **open a link**: a web page, a `tel:` number (the dialer opens with it filled in;
+  it never places the call), a `mailto:` or `sms:` link (a draft; nothing is sent) or an app store page;
+- **tap** a button or item, **type** into a text field (it replaces the field's text), **scroll** a list, and press
+  **Back**, **Home** or **Recents**.
+
+It acts only on the real screen in front of you, one step at a time, and reads the screen again after every step. It
+doesn't use a hidden or virtual screen, doesn't act while the phone is locked, and never taps by screen position: only
+on buttons and fields the app exposes to accessibility services. If the app, the window or the item changed since it
+last read the screen, or the app doesn't accept the action, nothing is done and it reads again or tells you.
+
+**What always asks.** Every tap, every bit of typing and every app or link it opens asks you first, with **Allow once**
+or **Deny**: never **Always allow**. The question shows the app, what will be tapped or typed (and the text), and, in
+amber, anything sensitive Wave Pool spotted:
+
+![The confirmation on the chat's card and over the app in front](../assets/screens/phone-control-confirmation.png){ .screen }
+
+- sending a message or email; making a call; buying or paying; deleting something;
+- changing an account, password or security setting; installing or uninstalling an app; changing a system setting;
+- granting a permission; sharing something outside the phone; posting, submitting or accepting something;
+- and anything Wave Pool can't tell, such as a button with no label.
+
+Spotting these is a best guess from the app, the button's label and the words on the screen (English only), so read
+each question: a button labelled "Continue" can still pay. Text on the screen can add a warning but never remove one.
+The question appears on the chat's card and, while you're in another app, over that app as a Wave Pool card; answer
+either. Unanswered, it expires as **Deny**. **Stop** in the notification answers **Deny** at once.
+
+Scrolling and **Back**, **Home** and **Recents** ask too, but you can choose **Always allow** for them, unless the
+screen has a password field or the app is one that sends messages, pays, installs or changes settings: then they ask
+every time.
+
+**What it never does.** Act in Wave Pool itself, in the apps it never reads (banking and payment apps, password
+managers, authenticators), or in Settings, permission screens, the app installer, app stores and the notification
+shade (it may read those, but only you change them; Home and Recents still work there). Type into password, PIN or
+other secret fields. Grant itself anything.
+
+While it acts, the notification says **The assistant is using your phone** and the chat's task card shows the step
+(for example **Tap on your phone**). The sandbox's **Activity** lists each step with the app, the kind of step and
+whether you confirmed it, never the text typed, a link's address or what was on the screen.
 
 **Turn it off.** **Stop** in the notification, or **Stop phone control** on the Phone control card, sets **Phone
 control** back to Off in every sandbox and turns Wave Pool's accessibility service off. Turning the AI assistant off
@@ -602,7 +646,7 @@ the AI assistant is on). Tap a sandbox to open its settings.
 | **Run code** | Off / Ask each time / On | Whether the assistant can run Python on the sandbox's files. |
 | **Browser** | Off / On | Whether the assistant can open web pages in its own browser. It also needs **Network**. Each sandbox's browser has its own sign-ins for the session, and its **Site exceptions** are listed underneath. |
 | **On-device model only** | Off / On | Whether chats in the sandbox use only the model on this phone, so nothing in them is sent to a cloud model. See [On-device model only](#on-device-model-only). |
-| **Phone control** | Off / Read screen / Read and act | Whether chats in the sandbox can read the app on your screen. **Read and act** is for tapping and typing, which isn't available yet; for now it only reads. Always starts Off, even in Default. See [Phone control](#phone-control). |
+| **Phone control** | Off / Read screen / Read and act | Whether chats in the sandbox can read the app on your screen. **Read and act** also lets them open apps and tap, type and scroll, asking you each time (see [Acting on your phone](#acting-on-your-phone)). Always starts Off, even in Default. See [Phone control](#phone-control). |
 
 New sandboxes start with everything off (including **On-device model only**). The **Default** sandbox, which holds your existing chats, starts
 with what the assistant could already do: **Your library** set to read and write, **Browser** on,

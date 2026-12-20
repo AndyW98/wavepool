@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  #86 phone control: reading only. Window content, nothing else: no key-event filtering, no gestures (#87 adds
-  canPerformGestures when it needs it), no screenshots, and never isAccessibilityTool (see
+  #86 phone control reads; #87 acts with node and global actions only. Window content, nothing else: no key-event filtering, no gestures (#87 doesn't use dispatchGesture, so no canPerformGestures), no screenshots, and never isAccessibilityTool (see
   docs/developer/phone-control-policy.md). The service reacts to no events; it reads the active window on demand.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"

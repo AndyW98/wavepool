@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -66,6 +67,13 @@ data class PendingApproval(
     val requestId: String = UUID.randomUUID().toString(),
     val allowLabel: String = "Allow once",
     val requestedSandboxId: String? = null,
+    /** #88: a phone act's confirmation (app, act, target, categories), shown on the card instead of the raw arguments. */
+    val phone: app.stillwater.ai.phone.PhoneConfirmation? = null,
+    /**
+     * #88: another place that can answer this request: Wave Pool's overlay over the app in front, or phone control's
+     * Stop (which answers false). True allows once.
+     */
+    val external: kotlinx.coroutines.Deferred<Boolean>? = null,
 )
 
 internal enum class ApprovalOutcome(val label: String) {
@@ -716,7 +724,14 @@ class ChatSession(
         _pendingApproval.value = prompt
         var outcome = ApprovalOutcome.EXPIRED
         return try {
-            val selected = withTimeoutOrNull(approvalTimeoutMs) { reply.await() }
+            val selected = withTimeoutOrNull(approvalTimeoutMs) {
+                val external = approval.external
+                if (external == null) reply.await()
+                else select {
+                    reply.onAwait { it }
+                    external.onAwait { if (it) Decision.ALLOW_ONCE else Decision.DENY }
+                }
+            }
             val latest = dao.getChat(chatId)
             val latestTarget = latest?.let { sandboxTargetFor(it.sandboxId)?.withThreadOverrides(it) }
             val effective = if (latest?.sandboxId == original.sandboxId && latestTarget == originalTarget) selected
