@@ -689,10 +689,50 @@ Reading the phone's screen through an opt-in `AccessibilityService`. Policy back
   connection, restricted-settings steps and **App info** on Android 13+ while the service is off, and an Advanced
   Protection note when `AdvancedProtectionManager.isAdvancedProtectionEnabled()` (API 36,
   `QUERY_ADVANCED_PROTECTION_MODE`) says so.
-- **Seam for #87.** Add an action port beside `PhoneScreen` (not on it), gesture capability in the service XML, tools
-  mapped to `PHONE_ACT`, and target nodes by re-reading and matching the `[n]`/view id/bounds of a fresh outline.
-  Extend `PhoneDenylist` with the read-but-don't-act set.
-- **Needs a device.** The real service against other apps, the restricted-settings flow, the notification, Advanced
+- **Acting (#87).** Six tools, all `PHONE_ACT` (Read and act only): `phone_open_app`, `phone_open_link`, `phone_tap`,
+  `phone_type`, `phone_scroll`, `phone_navigate` (`PhoneActActions.kt`). They implement `PhoneActAction`, which
+  `AiAgent.attemptPhone` runs in two steps around the approval: `prepare` (fresh read, checks, classification, a
+  `PhonePlan` with a `PhoneConfirmation`) and `perform` (re-read, re-check, act). `run` alone never acts.
+  Port: `PhoneHands` beside `PhoneScreen` (read, `perform(node, NodeOp)`, `global`, `launch(PhoneIntent)`, `apps`);
+  `AccessibilityPhoneHands` keeps an identity map from the latest read's `ScreenNode`s to their
+  `AccessibilityNodeInfo`s and uses node actions only (`ACTION_CLICK`, walking up to 6 parents in the same package to a
+  clickable one; `ACTION_SET_TEXT`; `ACTION_SCROLL_FORWARD/BACKWARD`) and `performGlobalAction` (Back/Home/Recents).
+  No `dispatchGesture`, so the service XML still has no `canPerformGestures`. Opening uses only intents Wave Pool builds
+  (`PhoneIntent`: launcher entry, `ACTION_VIEW` http(s) with `CATEGORY_BROWSABLE`, `ACTION_DIAL`, `ACTION_SENDTO`
+  mailto/sms, store `ACTION_VIEW`), started from the service (`<queries>` lists launcher activities).
+- **Interference (#87).** `RememberingPhoneScreen` wraps the read tool's screen and stores `PhoneScreenMemory`: package,
+  window-title hash and one SHA-256 fingerprint per listed node (`ScreenOutline.Outline.nodes`, description without
+  bounds, so a node that only moved still matches; the view id is part of the description). `prepare` refuses when
+  there was no read, the package or window changed, or `[n]` no longer fingerprints the same; `perform` re-reads (after
+  a short settle if Wave Pool's overlay was still in front) and refuses if the package, window or target changed, or if
+  re-classification finds a category the owner wasn't asked about. Every act clears the memory, so each act needs a
+  fresh read. A `false` from Android is reported as blocked and the model is told to stop; nothing falls back to
+  gestures, coordinates or screenshots. Protected (`isAccessibilityDataSensitive`) targets are refused; typing into
+  redacted fields is refused.
+- **Confirmations (#88).** `PhoneSensitivity` implements the taxonomy of the policy review (§4) as `SensitiveCategory`
+  plus `UNSURE`. Intents are classified from the intent (reliable); screen acts from the package, the target's label
+  (own text, else its children's) and view id, and screen-wide phrases, money amounts and secret fields. Every signal
+  only adds to the set. Approval rule in `AiAgent.attemptPhone`: Never refuses; tap, type and open ask every time with
+  `canAlwaysAllow = false` whatever the tool's tier (a saved Allow is ignored, Always allow is never saved); scroll and
+  navigate (`navigation = true`) follow the tool's tier, including Always allow, only when nothing sensitive is found,
+  otherwise they ask with no Always allow. Rationale: what a tap does depends on the screen, which the classifier reads
+  only heuristically; scrolling and Back/Home/Recents don't change data on their own. The sandbox is checked again after
+  the answer, and `perform` checks `stopCount`.
+- **Where the owner answers.** The chat's `ApprovalCard` shows `PendingApproval.phone` (`PhoneConfirmationDetails`)
+  instead of raw arguments. `PhoneControl.openConfirmation` also publishes it as `PhoneControl.pending`;
+  `PhoneConfirmationOverlayHost` shows it over the app in front as a `TYPE_ACCESSIBILITY_OVERLAY` Compose window (not
+  while Wave Pool is in front; buttons filter obscured touches). `PendingApproval.external` carries that answer, and
+  `ChatSession.ask` selects between it and the card. `PhoneControl.stop()` answers it false, bumps `stopCount` and
+  clears the memory.
+- **Act denylist.** `PhoneDenylist.actRefusal`: the read denylist plus `READ_ONLY` (Settings, permission controller,
+  package installers, app stores, system UI, Play services). Back counts as acting in the app; Home and Recents are
+  allowed anywhere except the lock screen.
+- **Indicator and log.** `PhoneControl.acting` drives the notification ("The assistant is using your phone");
+  `LiveTask.labelFor` names each act tool. `SandboxActivityLog.phoneArguments` keeps only target, direction, action and
+  app (typed text as its length, a link as its scheme); the result's first line, all the log keeps, names the act, the
+  app, the first category and whether the owner confirmed.
+- **Needs a device.** Acting on real apps (node actions, the overlay, intent launches and background-activity rules),
+  the real service against other apps, the restricted-settings flow, the notification, Advanced
   Protection, `FLAG_SECURE` and `accessibilityDataSensitive` behaviour can't be tested in Robolectric.
 
 ### User terminal (#105)
