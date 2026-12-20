@@ -107,6 +107,9 @@ class SandboxActivityLog(
         const val PYTHON = "python"
         /** #27: a file the browser downloaded into the sandbox. */
         const val BROWSER_DOWNLOAD = "browser_download"
+        /** #86: the phone-control read tool (`PhoneReadScreenAction.ID`) and its outline's first words. */
+        private const val PHONE_READ_SCREEN = "phone_read_screen"
+        private const val SCREEN_HEADER = "Screen of "
         const val OWNER_DELETE = "delete"
         const val OWNER_COPY_TO_LIBRARY = "copy_to_library"
         const val OWNER_COPY_TO_SANDBOX = "copy_to_sandbox"
@@ -193,6 +196,13 @@ class SandboxActivityLog(
 
         /** A short result line: content tools' results become their length; others keep a redacted first line. */
         fun summarizeResult(toolId: String, outcome: ActivityOutcome, result: String): String {
+            // #86: a screen read keeps only which app it read (the outline's first line), never the screen's text.
+            if (toolId == PHONE_READ_SCREEN) {
+                val first = result.lineSequence().firstOrNull().orEmpty().trim()
+                return if (outcome == ActivityOutcome.DONE) {
+                    if (first.startsWith(SCREEN_HEADER)) line(first.replaceFirst(SCREEN_HEADER, "Read the screen of ")) else "Read the screen"
+                } else line(first)
+            }
             val contentLike = toolId in contentResults || toolId.startsWith("browser_") || result.trim().lines().size > 1 ||
                 result.length > RESULT_CHARS
             if (outcome == ActivityOutcome.DONE && contentLike) {

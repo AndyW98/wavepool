@@ -1,5 +1,6 @@
 package app.stillwater.ai.agent
 
+import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.LibraryWriteActions
 import app.stillwater.ai.actions.OpenLibraryFileAction
@@ -26,7 +27,9 @@ internal fun assistantActionRegistry(
     workspace: AiWorkspace,
     /** Copies between the chat's sandbox and the library (#19). */
     copy: SandboxLibraryCopy,
+    /** #86: `phone_read_screen`; offered only in sandboxes that grant phone control. */
+    phone: List<AiAction> = emptyList(),
 ) = AiActionRegistry(
     listOf(SearchLibraryAction(library), openFiles, QueueDownloadAction(library)) +
-        LibraryWriteActions(library).actions + SandboxCopyActions(library, copy).actions + plugins.proposalAction + browser.actions,
+        LibraryWriteActions(library).actions + SandboxCopyActions(library, copy).actions + plugins.proposalAction + browser.actions + phone,
 ) { workspace.actions + plugins.enabledActions() }

@@ -302,6 +302,16 @@ class ShellRenderTest {
         }
     }
 
+    // #86: Settings → AI → Phone control while Android's Accessibility switch is still off (restricted-settings help).
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneSettingsPhoneControl() {
+        render("phone-settings-phone-control", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Accessibility settings") {
+            c.aiSettings.setEnabled(true)
+            it.open(Screen.Settings(SettingsPage.Ai))
+            compose.onNodeWithText("Accessibility settings").performScrollTo()
+        }
+    }
+
     private suspend fun saveHost() = c.db.harness().saveHost(
         app.stillwater.ai.harness.ExecutionHostEntity(
             "host-1", "REMOTE", "Homelab", "https://homelab.local:4096/", "/home/owner/wavepool",

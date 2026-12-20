@@ -50,6 +50,18 @@ interface SandboxDao {
     @Query("UPDATE ai_sandboxes SET onDeviceOnly = :onDeviceOnly, updatedAt = :at WHERE id = :id")
     suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean, at: Long)
 
+    /** #86/#88: the sandbox's phone-control grant. */
+    @Query("UPDATE ai_sandboxes SET phoneControl = :grant, updatedAt = :at WHERE id = :id")
+    suspend fun setPhoneControl(id: String, grant: PhoneControlGrant, at: Long)
+
+    /** #86: the notification's Stop: every sandbox's phone-control grant back to Off. Returns how many changed. */
+    @Query("UPDATE ai_sandboxes SET phoneControl = 'OFF', updatedAt = :at WHERE phoneControl != 'OFF'")
+    suspend fun revokeAllPhoneControl(at: Long): Int
+
+    /** #86: whether any sandbox grants phone control (the accessibility service does nothing otherwise). */
+    @Query("SELECT EXISTS(SELECT 1 FROM ai_sandboxes WHERE phoneControl != 'OFF')")
+    fun observeAnyPhoneControl(): Flow<Boolean>
+
     /** #128: where this sandbox's chats run; null for both is the built-in target. */
     @Query("UPDATE ai_sandboxes SET executionHostId = :hostId, harnessId = :harnessId, updatedAt = :at WHERE id = :id")
     suspend fun setExecutionTarget(id: String, hostId: String?, harnessId: String?, at: Long)

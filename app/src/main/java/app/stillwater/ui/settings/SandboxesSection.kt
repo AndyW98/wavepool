@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.sandbox.ActivityOutcome
 import app.stillwater.ai.sandbox.OnDeviceOnly
+import app.stillwater.ai.sandbox.PhoneControlGrant
 import app.stillwater.ai.sandbox.SandboxActivityLog
 import app.stillwater.ai.sandbox.SandboxFileGrants
 import app.stillwater.ai.sandbox.SandboxEntity
@@ -107,6 +108,7 @@ internal fun SandboxesSection(
                     onCode = { scope.launch { c.sandboxes.setCodeExecution(sandbox.id, it) } },
                     onBrowser = { scope.launch { c.sandboxes.setBrowser(sandbox.id, it) } },
                     onOnDeviceOnly = { scope.launch { c.sandboxes.setOnDeviceOnly(sandbox.id, it) } },
+                    onPhoneControl = { scope.launch { c.sandboxes.setPhoneControl(sandbox.id, it) } },
                     onRename = { renaming = sandbox.id },
                     onActivity = onOpenActivity?.let { openActivity -> { openActivity(sandbox.id) } },
                     onDelete = { deleting = sandbox.id }.takeIf { sandboxId == null && sandbox.id != Sandboxes.DEFAULT_ID },
@@ -237,6 +239,7 @@ private fun SandboxControls(
     onCode: (SandboxSwitch) -> Unit,
     onBrowser: (Boolean) -> Unit,
     onOnDeviceOnly: (Boolean) -> Unit,
+    onPhoneControl: (PhoneControlGrant) -> Unit,
     onRename: () -> Unit,
     onActivity: (() -> Unit)?,
     /** Null for Default, which can't be deleted. */
@@ -274,6 +277,10 @@ private fun SandboxControls(
             subtitle = "Chats here use only the model on this phone, and speech only \"On this device\". " +
                 "Nothing is sent to a cloud model; without an on-device model, chats here can't reply.",
             onChange = onOnDeviceOnly,
+        )
+        SandboxChoice(
+            "Phone control", PHONE_CONTROL_EXPLANATION,
+            PhoneControlGrant.entries, sandbox.phoneControl, ::phoneControlLabel, onPhoneControl,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onActivity != null) TextButton(onClick = onActivity) { Text("Activity") }
@@ -355,6 +362,18 @@ internal fun switchLabel(value: SandboxSwitch) = when (value) {
     SandboxSwitch.ON -> "On"
 }
 
+/** #86/#88: what a sandbox's phone-control grant allows, in plain words. */
+internal const val PHONE_CONTROL_EXPLANATION =
+    "Whether chats here can read the app on your screen (its text and buttons, never password fields) and send it to " +
+        "this sandbox's model. Read and act will also let them tap and type once that arrives; for now it only reads. " +
+        "Needs phone control turned on in Android (see Phone control above)."
+
+internal fun phoneControlLabel(value: PhoneControlGrant) = when (value) {
+    PhoneControlGrant.OFF -> "Off"
+    PhoneControlGrant.READ -> "Read screen"
+    PhoneControlGrant.READ_AND_ACT -> "Read and act"
+}
+
 internal fun libraryLabel(value: SandboxLibraryAccess) = when (value) {
     SandboxLibraryAccess.NONE -> "No access"
     SandboxLibraryAccess.READ_ONLY -> "Read only"
@@ -382,4 +401,9 @@ internal fun sandboxSummary(sandbox: SandboxEntity): String = listOfNotNull(
     "Code ${switchLabel(sandbox.codeExecution).lowercase()}",
     browserSummary(sandbox),
     ON_DEVICE_ONLY.takeIf { sandbox.onDeviceOnly },
+    when (sandbox.phoneControl) {
+        PhoneControlGrant.OFF -> null
+        PhoneControlGrant.READ -> "Phone: read screen"
+        PhoneControlGrant.READ_AND_ACT -> "Phone: read and act"
+    },
 ).joinToString(" · ")

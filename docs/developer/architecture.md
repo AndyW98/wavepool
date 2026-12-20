@@ -652,6 +652,49 @@ It is not a view onto the library: library access is one of its settings
   Sandboxes are not in library backups (the exporter walks library rows) and the app sets
   `allowBackup="false"`, like the rest of the AI data.
 
+### Phone control (`ai/phone`, #86)
+
+Reading the phone's screen through an opt-in `AccessibilityService`. Policy background and the rules this follows:
+[phone-control-policy.md](phone-control-policy.md).
+
+- **Grant.** `SandboxEntity.phoneControl` / `SandboxSettings.phoneControl`: `PhoneControlGrant` OFF (default) / READ /
+  READ_AND_ACT (database 30, an auto-migration with default `OFF`). `SandboxSettings.ALL_ON` keeps it OFF: phone
+  control is never implied. `SandboxCapability.PHONE_READ` (Read screen or Read and act) and `PHONE_ACT` (Read and act
+  only) in `SandboxPolicy`; `phone_read_screen` maps to `PHONE_READ`, and #87's action tools map to `PHONE_ACT`, so they
+  are refused under Read. Unknown tools still fail closed.
+- **Port.** `PhoneScreen.read(): ScreenRead` (`Window(ScreenSnapshot)`, `NotConnected`, `NotAllowed`, `NoWindow`,
+  `Locked`). `ScreenSnapshot`/`ScreenNode` are plain copies of the node tree, so everything above the port is
+  JVM-tested with fakes. `AccessibilityPhoneScreen` reads through `PhoneControlConnection.service`.
+- **Service.** `PhoneControlService` (`res/xml/phone_control_service.xml`): `canRetrieveWindowContent` only; no
+  key-event filtering, gestures, screenshots or `isAccessibilityTool`. It handles no events: `snapshot()` reads
+  `rootInActiveWindow` on demand (refusing while the keyguard is locked), capped at 40 levels and 1,500 nodes, and
+  only when `PhoneControl.allowed()` (AI on and some sandbox grants it). While connected and granted it posts an
+  ongoing notification (`PhoneControl.notification`, "reading" while a read runs) whose **Stop** goes to
+  `PhoneControlStopReceiver`.
+- **Tool.** `PhoneReadScreenAction` (`phone_read_screen`, read-only, default tier Allow): checks the master switch and
+  the chat's sandbox again through `SandboxCall`, reads inside `PhoneControl.observing` (the indicator), and refuses
+  Wave Pool's own package, the lock screen and `PhoneDenylist` packages (finance, password managers, authenticators;
+  exact names or `prefix.`). An empty outline is reported as unreadable, never guessed at.
+- **Outline.** `ScreenOutline.build`: first line `Screen of <label> (<package>)`, then a data-not-instructions note,
+  then one line per listed node, `[n] role "text" hint … flags #viewId @l,t,r,b`. Silent containers are skipped,
+  invisible subtrees dropped, at most 300 nodes / 8,000 characters, cut at a node boundary with a count. Redaction
+  (`redaction`): `isPassword`, password input types, `isAccessibilityDataSensitive` and editable fields whose id or
+  hint names a password, PIN, OTP, card number or security code (word-based).
+- **Logging.** `SandboxActivityLog.summarizeResult` keeps only "Read the screen of <app>" for a successful read; the
+  refusal messages hold no screen text. `LiveTask.labelFor` shows the step as "Read your screen".
+- **Kill switch.** `PhoneControl.stop()`: `Sandboxes.revokeAllPhoneControl()` plus `disableSelf()`; from the
+  notification, from **Stop phone control** in Settings → AI → Phone control (`ui/settings/PhoneControlSection.kt`)
+  and when AI is turned off (`AiSettings.onDisabled`).
+- **Onboarding.** `phoneControlCard(...)` (pure): status from `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` and the
+  connection, restricted-settings steps and **App info** on Android 13+ while the service is off, and an Advanced
+  Protection note when `AdvancedProtectionManager.isAdvancedProtectionEnabled()` (API 36,
+  `QUERY_ADVANCED_PROTECTION_MODE`) says so.
+- **Seam for #87.** Add an action port beside `PhoneScreen` (not on it), gesture capability in the service XML, tools
+  mapped to `PHONE_ACT`, and target nodes by re-reading and matching the `[n]`/view id/bounds of a fresh outline.
+  Extend `PhoneDenylist` with the read-but-don't-act set.
+- **Needs a device.** The real service against other apps, the restricted-settings flow, the notification, Advanced
+  Protection, `FLAG_SECURE` and `accessibilityDataSensitive` behaviour can't be tested in Robolectric.
+
 ### User terminal (#105)
 
 The owner's own shell, reached from the terminal panel (`ui/ai/TerminalPanel.kt`), is separate from the assistant's
@@ -1288,7 +1331,7 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
   one. The browser replaces the centre content where it can host (`browserHost`: chat home, library, player,
   reader, note); `BrowserPane`'s **Hide browser** (`onHide`) and Back hide it and keep the session. Player,
   reader and note have no Tools button: their companion chat's **Open browser** and the assistant's reveal
-  show the browser there. To add a tool (phone control, #64), add a `ShellTool` case, its rule in
+  show the browser there. To add a tool (phone control, #64; its settings live in Settings → AI → Phone control for now), add a `ShellTool` case, its rule in
   `shellTools` and its action in `StillwaterRoot`'s `openTool`.
 - **The library's sparkle (#90).** With AI on, the library's chat button docks the companion chat on
   Expanded widths (side by side with the files); on Compact and Medium, where it would be a sheet over the

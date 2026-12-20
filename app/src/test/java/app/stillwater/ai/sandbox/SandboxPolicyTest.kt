@@ -10,6 +10,8 @@ import app.stillwater.ai.sandbox.SandboxCapability.LIBRARY_READ
 import app.stillwater.ai.sandbox.SandboxCapability.LIBRARY_WRITE
 import app.stillwater.ai.sandbox.SandboxCapability.NETWORK
 import app.stillwater.ai.sandbox.SandboxCapability.NONE
+import app.stillwater.ai.sandbox.SandboxCapability.PHONE_ACT
+import app.stillwater.ai.sandbox.SandboxCapability.PHONE_READ
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -121,15 +123,21 @@ class SandboxPolicyTest {
     }
 
     @Test fun `each setting governs only its own capability`() {
-        // With one setting off and the rest on, only that setting's tools are denied.
+        // With one setting off and the rest on, only that setting's tools are denied. Phone control (#86) is never part
+        // of ALL_ON, so "the rest on" grants it explicitly.
+        val on = SandboxSettings.ALL_ON.copy(phoneControl = PhoneControlGrant.READ_AND_ACT)
+        val phone = setOf(PHONE_READ, PHONE_ACT)
         val cases = mapOf(
-            SandboxSettings.ALL_ON.copy(libraryAccess = SandboxLibraryAccess.NONE) to setOf(LIBRARY_READ, LIBRARY_WRITE),
-            SandboxSettings.ALL_ON.copy(libraryAccess = SandboxLibraryAccess.READ_ONLY) to setOf(LIBRARY_WRITE),
-            SandboxSettings.ALL_ON.copy(codeExecution = SandboxSwitch.OFF) to setOf(CODE),
-            SandboxSettings.ALL_ON.copy(network = SandboxSwitch.OFF) to setOf(NETWORK),
-            SandboxSettings.ALL_ON.copy(browser = false) to setOf(BROWSER),
-            SandboxSettings.ALL_ON to emptySet(),
-            SandboxSettings.ALL_OFF to setOf(LIBRARY_READ, LIBRARY_WRITE, CODE, NETWORK, BROWSER),
+            on.copy(libraryAccess = SandboxLibraryAccess.NONE) to setOf(LIBRARY_READ, LIBRARY_WRITE),
+            on.copy(libraryAccess = SandboxLibraryAccess.READ_ONLY) to setOf(LIBRARY_WRITE),
+            on.copy(codeExecution = SandboxSwitch.OFF) to setOf(CODE),
+            on.copy(network = SandboxSwitch.OFF) to setOf(NETWORK),
+            on.copy(browser = false) to setOf(BROWSER),
+            on.copy(phoneControl = PhoneControlGrant.READ) to setOf(PHONE_ACT),
+            on.copy(phoneControl = PhoneControlGrant.OFF) to phone,
+            on to emptySet(),
+            SandboxSettings.ALL_ON to phone,
+            SandboxSettings.ALL_OFF to setOf(LIBRARY_READ, LIBRARY_WRITE, CODE, NETWORK, BROWSER) + phone,
         )
         for ((settings, expected) in cases) {
             val deniedCapabilities = SandboxCapability.entries.filter { SandboxPolicy.check(settings, it) is SandboxVerdict.Denied }.toSet()
@@ -154,6 +162,7 @@ class SandboxPolicyTest {
                 "run_python" to setOf(CODE),
                 "copy_sandbox_file_to_library" to setOf(LIBRARY_WRITE, CODE),
                 "copy_library_file_to_sandbox" to setOf(LIBRARY_READ, CODE),
+                "phone_read_screen" to setOf(PHONE_READ),
                 "create_plugin" to setOf(NONE),
                 "request_sandbox_folder" to setOf(NONE),
                 "request_sandbox_file_read" to setOf(NONE),

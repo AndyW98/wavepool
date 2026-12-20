@@ -154,6 +154,18 @@ class Sandboxes(
     /** #24: whether chats in the sandbox may use only the on-device model. */
     suspend fun setOnDeviceOnly(id: String, onDeviceOnly: Boolean) = dao.setOnDeviceOnly(id, onDeviceOnly, clock())
 
+    /** #86/#88: whether the sandbox's assistant may read (and later act on) the phone's screen. */
+    suspend fun setPhoneControl(id: String, grant: PhoneControlGrant) {
+        if (id == DEFAULT_ID) ensureDefault()
+        dao.setPhoneControl(id, grant, clock())
+    }
+
+    /** #86: turns phone control off in every sandbox (the notification's Stop); returns how many sandboxes changed. */
+    suspend fun revokeAllPhoneControl(): Int = dao.revokeAllPhoneControl(clock())
+
+    /** #86: whether any sandbox grants phone control. */
+    fun observeAnyPhoneControl(): Flow<Boolean> = dao.observeAnyPhoneControl()
+
     /** #128: where the sandbox's chats run; [ExecutionTarget.BUILT_IN] (or null) is stored as null, the default. */
     suspend fun setExecutionTarget(id: String, target: ExecutionTarget?) {
         val stored = target?.takeIf { it != ExecutionTarget.BUILT_IN }

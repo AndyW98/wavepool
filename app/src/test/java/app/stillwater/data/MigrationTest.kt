@@ -479,7 +479,26 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v29 sandboxes keep their settings and start with phone control off`() {
+        helper.createDatabase(DB, 29).apply {
+            execSQL("""INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt, network, libraryAccess, codeExecution, browser, onDeviceOnly)
+                VALUES ('s1', 'Work', 's1', 0, 0, 'ON', 'READ_WRITE', 'ASK', 1, 1)""")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, 30, true, *StillwaterDatabase.migrations()).use { db ->
+            db.query("SELECT network, libraryAccess, codeExecution, browser, onDeviceOnly, phoneControl FROM ai_sandboxes").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("ON", c.getString(0))
+                assertEquals("READ_WRITE", c.getString(1))
+                assertEquals("ASK", c.getString(2))
+                assertEquals(1, c.getInt(3))
+                assertEquals(1, c.getInt(4))
+                assertEquals("OFF", c.getString(5))
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 29 }
+        const val LATEST = 30 }
 }
