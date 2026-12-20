@@ -209,6 +209,15 @@ fun StillwaterRoot(
     BackHandler(enabled = canGoBack) { vm.back() }
 
     val wide = widthClass != WindowWidthSizeClass.Compact
+    // #149: one sidebar at every width. It's a drawer on phones and a rail at the screen's edge with room; the chat's
+    // sandbox selection lives in the chat's view model and the drawer's open state here, so both survive rotation,
+    // folding and the other screens.
+    val sidebar = sidebarMode(widthClass)
+    var chatSidebarOpen by rememberSaveable { mutableStateOf(false) }
+    val chatVm = if (aiEnabled) app.stillwater.ui.ai.rememberChatViewModel() else null
+    val rail: @Composable (RailHooks) -> Unit = { hooks -> AppRail(vm, chatVm, hooks) }
+    // Picking a sandbox away from the chat shows its chats: in the phone's drawer, opened on return.
+    val toSandboxChats = { if (sidebar == SidebarMode.DRAWER) chatSidebarOpen = true }
     var fullscreenRequested by remember { mutableStateOf(false) }
     val pip = app.stillwater.ui.player.LocalPip.current
     // Only the player asks for full screen; a stale flag must never strip the insets from another screen.
@@ -362,13 +371,13 @@ fun StillwaterRoot(
 
     // Surface sets the default content colour; without it, text outside other surfaces is black.
     Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) {
-        val dockWidth = (maxWidth - 76.dp).coerceAtLeast(0.dp) * .35f
+        val dockWidth = (maxWidth - AppRailWidth).coerceAtLeast(0.dp) * .35f
         val modalChat = chatFocused && showChat || phoneSheet
         val mediaLayout = Modifier.fillMaxSize().then(if (modalChat) Modifier.semantics { hideFromAccessibility() } else Modifier)
         Column(if (fullscreen) mediaLayout else mediaLayout.safeDrawingPadding()) {
             if (showStrip) AssistantStrip(call, stripTask, onOpen = openAssistant, onEndCall = voiceCalls::end)
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                if (wide && !fullscreen) SourceRail(vm)
+                if (sidebar == SidebarMode.PERMANENT && !fullscreen) rail(RailHooks())
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
                         .then(if (dockChat && !chatFocused) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
@@ -385,6 +394,8 @@ fun StillwaterRoot(
                                         Screen.Chat -> if (!locked) homeState.SaveableStateProvider("chat") {
                                             HomeChat(
                                                 vm, wide = wide, browserSupported = browserSupported, onOpenBrowser = openBrowser,
+                                                rail = { rail(RailHooks(afterChat = { chatSidebarOpen = false })) },
+                                                sidebarOpen = chatSidebarOpen, onSidebarOpenChange = { chatSidebarOpen = it },
                                                 toolsMenu = toolsMenu,
                                                 projectNavigation = projectNavigation,
                                                 workspaceBrowser = chatWorkspaceBrowser,
@@ -401,7 +412,13 @@ fun StillwaterRoot(
                                                 onChat = openLibraryChat, toolsMenu = toolsMenu,
                                             )
                                         } else {
-                                            CompactLibrary(vm, onChat = openLibraryChat, toolsMenu = toolsMenu)
+                                            CompactLibrary(vm, onChat = openLibraryChat, toolsMenu = toolsMenu) { closeDrawer ->
+                                                rail(RailHooks(
+                                                    afterChat = { chatSidebarOpen = false },
+                                                    afterSandbox = toSandboxChats,
+                                                    afterLeave = closeDrawer,
+                                                ))
+                                            }
                                         }
                                         is Screen.Player -> androidx.compose.runtime.key(s.videoId) {
                                             PlayerScreen(
@@ -559,9 +576,9 @@ fun StillwaterRoot(
 
 /**
  * The chat home (#89): the assistant full screen, without a file in context. Its header has the Tools menu (#90: Files,
- * Browser) and, on phones, the Sandboxes button that opens the sandbox sidebar (#137), whose rail has Settings; on
- * wider screens the sidebar is docked and the app's rail has Settings and Downloads. Shares the companion chat's view
- * model, so the open chat and its draft follow between them.
+ * Browser) and, on phones, the Sandboxes button that opens the app's one sidebar (#137, #149): the rail (devices,
+ * sandboxes, Downloads, Settings) beside the selected sandbox's chats. On wider screens the rail is at the screen's
+ * edge and only the chats dock here. Shares the companion chat's view model, so the open chat and its draft follow.
  */
 @Composable
 private fun HomeChat(
@@ -569,6 +586,9 @@ private fun HomeChat(
     wide: Boolean,
     browserSupported: Boolean,
     onOpenBrowser: (String?) -> Unit,
+    rail: @Composable () -> Unit,
+    sidebarOpen: Boolean,
+    onSidebarOpenChange: (Boolean) -> Unit,
     toolsMenu: @Composable () -> Unit,
     projectNavigation: ProjectNavigation,
     workspaceBrowser: ChatWorkspaceBrowser,
@@ -584,9 +604,10 @@ private fun HomeChat(
         workspaceBrowser = workspaceBrowser,
         workspaceRestoreRequest = workspaceRestoreRequest,
         onWorkspaceVisible = onWorkspaceVisible,
-        // #137: the sandbox sidebar, docked when there's room; on phones Settings sits at the foot of its rail.
+        // #137, #149: the chats dock beside the shell's rail when there's room; on phones the drawer holds rail and chats.
         sidebar = if (wide) app.stillwater.ui.ai.SidebarPlacement.DOCKED else app.stillwater.ui.ai.SidebarPlacement.OVERLAY,
-        onOpenAppSettings = if (wide) null else { { vm.open(Screen.Settings()) } },
+        rail = if (wide) null else rail,
+        sidebarOpen = sidebarOpen, onSidebarOpenChange = onSidebarOpenChange,
         actions = { toolsMenu() },
     )
 }
@@ -606,63 +627,6 @@ private fun DownloadPrompt(vm: AppViewModel) {
     )
 }
 
-// ---------------------------------------------------------------- rail (wide)
-
-@Composable
-private fun SourceRail(vm: AppViewModel) {
-    val sources by vm.sources.collectAsStateWithLifecycle()
-    val selected by vm.selected.collectAsStateWithLifecycle()
-    val screen by vm.screen.collectAsStateWithLifecycle()
-    Column(
-        Modifier.width(76.dp).fillMaxHeight().background(Sw.Rail).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val aiEnabled by vm.aiEnabled.collectAsStateWithLifecycle()
-        if (aiEnabled) {
-            RailButton(Icons.Rounded.AutoAwesome, "Chat", active = screen == Screen.Chat) {
-                if (screen != Screen.Chat) vm.goHome()
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-        LazyColumn(
-            Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(sources, key = { it.id.toString() }) { entry ->
-                RailItem(entry, selected = entry.id == selected && screen !is Screen.Settings && screen != Screen.Chat) {
-                    vm.selectSource(entry.id)
-                }
-                if (entry.id == SourceId.ThisDevice) {
-                    HorizontalDivider(Modifier.width(32.dp).padding(top = 10.dp), color = Sw.Hairline, thickness = 2.dp)
-                }
-            }
-        }
-        val queued by vm.queueCount.collectAsStateWithLifecycle()
-        BadgedBox(badge = { if (queued > 0) Badge(containerColor = Sw.Accent, contentColor = Sw.OnAccent) { Text("$queued") } }) {
-            RailButton(Icons.Rounded.Download, "Downloads", active = screen == Screen.Downloads) {
-                if (screen != Screen.Downloads) vm.open(Screen.Downloads)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        RailButton(Icons.Rounded.Settings, "Settings", active = screen is Screen.Settings) {
-            if (screen !is Screen.Settings) vm.open(Screen.Settings())
-        }
-    }
-}
-
-@Composable
-private fun RailItem(entry: SourceEntry, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.width(76.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.width(4.dp).height(if (selected) 36.dp else 0.dp)
-                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(Sw.Text),
-        )
-        Spacer(Modifier.width(10.dp))
-        SourceButton(entry, selected, size = 50.dp, onClick = onClick)
-    }
-}
-
 /**
  * What TalkBack says for a source avatar (#94): its name, then whether it's showing and, for a peer, whether it's
  * reachable. The avatar itself only shows initials or an icon.
@@ -671,32 +635,6 @@ internal fun sourceStateDescription(entry: SourceEntry, selected: Boolean): Stri
     if (selected) "Showing" else null,
     entry.online?.let { if (it) "Online" else "Offline" },
 ).joinToString(", ")
-
-/** A source avatar you can tap, named for TalkBack (the rail and the phone's drawer). */
-@Composable
-private fun SourceButton(entry: SourceEntry, selected: Boolean, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
-    Box(
-        Modifier.clip(CircleShape)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = entry.name
-                stateDescription = sourceStateDescription(entry, selected)
-                this.selected = selected
-            },
-    ) { Box(Modifier.clearAndSetSemantics { }) { SourceAvatar(entry, selected, size = size) } }
-}
-
-@Composable
-private fun RailButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(50.dp).clip(RoundedCornerShape(if (active) 16.dp else 25.dp))
-            .background(if (active) Sw.Accent else Sw.Card)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-            // #94: TalkBack hears which rail destination is showing, not only its colour.
-            .semantics { selected = active },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (active) Sw.OnAccent else Sw.TextDim) }
-}
 
 // ---------------------------------------------------------------- wide library
 
@@ -1218,12 +1156,21 @@ private fun FolderChips(
 
 // ---------------------------------------------------------------- compact (phone portrait)
 
+/**
+ * The phone's library. Its ☰ opens the app's one sidebar (#149) in the same drawer as the chat's: the rail (Chat,
+ * this device and peers, sandboxes, Downloads, Settings) beside the selected device's folders.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?, toolsMenu: @Composable () -> Unit) {
+private fun CompactLibrary(
+    vm: AppViewModel,
+    onChat: (() -> Unit)?,
+    toolsMenu: @Composable () -> Unit,
+    rail: @Composable (closeDrawer: () -> Unit) -> Unit,
+) {
     val tags by vm.tags.collectAsStateWithLifecycle()
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
+    var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    val closeDrawer = { drawerOpen = false }
     val sources by vm.sources.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
@@ -1234,51 +1181,16 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?, toolsMenu: @
     var searching by rememberSaveable { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
     val sandboxes by vm.sandboxes.collectAsStateWithLifecycle()
+    BackHandler(enabled = drawerOpen, onBack = closeDrawer)
 
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = Sw.Sidebar, drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)) {
-                Row(Modifier.fillMaxHeight()) {
-                    // Mini rail inside the drawer: same mental model as the wide layout.
-                    Column(
-                        Modifier.width(72.dp).fillMaxHeight().background(Sw.Rail).padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        sources.forEach { e ->
-                            SourceButton(e, e.id == selected, size = 46.dp) { vm.selectSource(e.id) }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        RailButton(Icons.Rounded.Settings, "Settings", active = false) {
-                            scope.launch { drawer.close() }
-                            vm.open(Screen.Settings())
-                        }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        SidebarHeader(entry)
-                        HorizontalDivider(color = Sw.Rail)
-                        FolderList(
-                            folders, filter, readOnly,
-                            onSelect = { vm.selectFolder(it); scope.launch { drawer.close() } },
-                            onNew = { dialog = FolderDialog.Create },
-                            onRename = { id, name -> dialog = FolderDialog.Rename(id, name) },
-                            onDelete = { id, name -> dialog = FolderDialog.Delete(id, name) },
-                            tags = tags,
-                            onRenameTag = { id, name -> dialog = FolderDialog.RenameTag(id, name) },
-                            onDeleteTag = { id, name -> dialog = FolderDialog.DeleteTag(id, name) },
-                            sandboxes = sandboxes,
-                            onOpenSandbox = { scope.launch { drawer.close() }; vm.open(Screen.Sandbox(it)) },
-                        )
-                    }
-                }
-            }
-        },
-    ) {
-        Column(Modifier.fillMaxSize().background(Sw.Content)) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().background(Sw.Content)
+                .then(if (drawerOpen) Modifier.semantics { hideFromAccessibility() } else Modifier),
+        ) {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Rounded.Menu, "Sources and folders") }
+                    IconButton(onClick = { drawerOpen = true }) { Icon(Icons.Rounded.Menu, SOURCES_AND_FOLDERS) }
                 },
                 title = {
                     if (searching) {
@@ -1317,9 +1229,34 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?, toolsMenu: @
                 LibraryPane(vm, entry, readOnly, showFolderChips = true, onNewFolder = { dialog = FolderDialog.Create }, showHeader = false)
             }
         }
+        app.stillwater.ui.ai.SidebarDrawer(
+            drawerOpen, onClose = closeDrawer, title = SOURCES_AND_FOLDERS, closeLabel = "Close sources and folders",
+        ) { drawerModifier ->
+            Row(drawerModifier.background(Sw.Sidebar)) {
+                rail(closeDrawer)
+                Column(Modifier.weight(1f)) {
+                    SidebarHeader(entry)
+                    HorizontalDivider(color = Sw.Rail)
+                    FolderList(
+                        folders, filter, readOnly,
+                        onSelect = { vm.selectFolder(it); closeDrawer() },
+                        onNew = { dialog = FolderDialog.Create },
+                        onRename = { id, name -> dialog = FolderDialog.Rename(id, name) },
+                        onDelete = { id, name -> dialog = FolderDialog.Delete(id, name) },
+                        tags = tags,
+                        onRenameTag = { id, name -> dialog = FolderDialog.RenameTag(id, name) },
+                        onDeleteTag = { id, name -> dialog = FolderDialog.DeleteTag(id, name) },
+                        sandboxes = sandboxes,
+                        onOpenSandbox = { closeDrawer(); vm.open(Screen.Sandbox(it)) },
+                    )
+                }
+            }
+        }
     }
     FolderDialogs(dialog, onDismiss = { dialog = null }, vm = vm)
 }
+
+internal const val SOURCES_AND_FOLDERS = "Sources and folders"
 
 // ---------------------------------------------------------------- folder dialogs
 
