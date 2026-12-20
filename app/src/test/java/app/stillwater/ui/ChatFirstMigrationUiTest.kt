@@ -8,8 +8,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -124,7 +122,7 @@ class ChatFirstMigrationUiTest {
 
     // ------------------------------------------------------------------ phone
 
-    @Test fun `project toggle shows the active sandbox and keeps the same chat draft`() {
+    @Test fun `the workspace shows the active sandbox and keeps the same chat draft`() {
         seed(aiOn = true)
         runBlocking {
             val folder = c.sandboxes.defaultFolder().resolve("details").apply { mkdirs() }
@@ -132,29 +130,44 @@ class ChatFirstMigrationUiTest {
         }
         val vm = show(WindowWidthSizeClass.Compact)
         awaitText("Trip planning")
-        val project = compose.onNodeWithContentDescription("Project mode")
-        project.assertIsOff()
         compose.onNodeWithText("Message").performTextInput("Continue the trip plan")
 
-        click("Project mode")
-        project.assertIsOn()
+        clickText("Files and browser")
         awaitText("Sandbox files")
         clickText("details")
         awaitText("itinerary.md")
         compose.onNodeWithText("Continue the trip plan").assertDoesNotExist()
         assertEquals(Screen.Chat, vm.screen.value)
 
-        click("Project mode")
-        project.assertIsOff()
+        clickText("Restore chat")
         awaitText("Continue the trip plan")
-        click("Project mode")
+        clickText("Files and browser")
         awaitText("itinerary.md")
         systemBack()
         awaitText("Sandbox files")
-        project.assertIsOn()
         systemBack()
-        project.assertIsOff()
         awaitText("Continue the trip plan")
+        awaitText("Trip planning")
+    }
+
+    @Test fun `workspace switches directly between files and its sandbox browser`() {
+        seed(aiOn = true)
+        val fixture = BrowserFixture()
+        show(WindowWidthSizeClass.Compact, fixture)
+        awaitText("Trip planning")
+        clickText("Files and browser")
+        awaitText("Sandbox files")
+        clickText("Browser")
+        awaitDescription("Hide browser")
+        clickText("Files")
+        awaitText("Sandbox files")
+        clickText("Browser")
+        awaitDescription("Hide browser")
+        compose.runOnIdle {
+            assertEquals(1, fixture.created.size)
+            assertFalse(fixture.page.destroyed)
+        }
+        clickText("Restore chat")
         awaitText("Trip planning")
     }
 

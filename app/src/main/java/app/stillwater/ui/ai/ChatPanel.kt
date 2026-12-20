@@ -102,6 +102,9 @@ internal fun ChatPanel(
     onOpenBrowser: (sandboxId: String?) -> Unit,
     onOpenSettings: () -> Unit = {},
     projectNavigation: ProjectNavigation? = null,
+    workspaceBrowser: ChatWorkspaceBrowser? = null,
+    workspaceRestoreRequest: Int = 0,
+    onWorkspaceVisible: (Boolean) -> Unit = {},
     /**
      * #137: the chat home's sandbox sidebar, over the chat on phones (hidden until opened) or docked beside it; null
      * for the companion chat beside a file, which keeps its **Chats** list.
@@ -179,6 +182,9 @@ internal fun ChatPanel(
                     openBrowser, docked && !focused, focused, onFocus, onOpenSettings, projectNavigation,
                     onOpenSidebar = if (overlay) { { sidebarOpen = true } } else null,
                     showChats = sidebar == null,
+                    workspaceBrowser = workspaceBrowser,
+                    workspaceRestoreRequest = workspaceRestoreRequest,
+                    onWorkspaceVisible = onWorkspaceVisible,
                     actions = actions,
                 )
             }
@@ -214,6 +220,9 @@ private fun ChatContents(
     onOpenSidebar: (() -> Unit)?,
     /** The global **Chats** list: only where there's no sandbox sidebar (the companion chat beside a file). */
     showChats: Boolean,
+    workspaceBrowser: ChatWorkspaceBrowser?,
+    workspaceRestoreRequest: Int,
+    onWorkspaceVisible: (Boolean) -> Unit,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
@@ -235,12 +244,76 @@ private fun ChatContents(
         it.id == chat?.connectionId && OnDeviceOnly.allows(onDeviceOnly, it)
     } ?: inheritedConnection
     val chatState = rememberSaveableStateHolder()
-    var projectMode by rememberSaveable { mutableStateOf(false) }
-    val showProject = projectNavigation != null && projectMode && chat != null && selected != null
-    BackHandler(enabled = showProject) { projectMode = false }
+    var openWorkspaces by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var browserTabs by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val chatId = chat?.id
+    val canOpenWorkspace = projectNavigation != null && workspaceBrowser != null && chatId != null
+    val showProject = canOpenWorkspace && chatId in openWorkspaces
+    val browserTab = chatId in browserTabs
+    val activeBrowserSandbox = workspaceBrowser?.session?.sandbox?.collectAsStateWithLifecycle()?.value
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val markWorkspaceOpen = {
+        if (chatId != null && chatId !in openWorkspaces) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+            openWorkspaces = openWorkspaces + chatId
+        }
+    }
+    val restoreChat = {
+        if (chatId != null) openWorkspaces = openWorkspaces - chatId
+        workspaceBrowser?.onHide?.invoke()
+        Unit
+    }
+    val selectWorkspaceTab: (Boolean) -> Unit = { browser ->
+        if (chatId != null) {
+            if (browser) {
+                if (chatId !in browserTabs) browserTabs = browserTabs + chatId
+                if (currentSandbox != null && activeBrowserSandbox?.id != currentSandbox.id) {
+                    onOpenBrowser?.invoke(currentSandbox.id)
+                }
+            } else {
+                browserTabs = browserTabs - chatId
+                workspaceBrowser?.onHide?.invoke()
+            }
+        }
+    }
+    val revealWorkspace = {
+        markWorkspaceOpen()
+        if (browserTab && currentSandbox != null && activeBrowserSandbox?.id != currentSandbox.id) {
+            onOpenBrowser?.invoke(currentSandbox.id)
+        }
+    }
+    val imeOpen = WindowInsets.ime.getBottom(
+        androidx.compose.ui.platform.LocalDensity.current,
+    ) > 0
+    LaunchedEffect(workspaceBrowser?.requested, activeBrowserSandbox?.id, chatId, imeOpen) {
+        if (canOpenWorkspace && workspaceBrowser?.requested == true && !imeOpen &&
+            currentSandbox != null && activeBrowserSandbox?.id == currentSandbox.id
+        ) {
+            markWorkspaceOpen()
+            if (chatId != null && chatId !in browserTabs) browserTabs = browserTabs + chatId
+        }
+    }
+    var handledRestoreRequest by rememberSaveable { mutableStateOf(workspaceRestoreRequest) }
+    LaunchedEffect(workspaceRestoreRequest) {
+        if (handledRestoreRequest != workspaceRestoreRequest) {
+            handledRestoreRequest = workspaceRestoreRequest
+            restoreChat()
+        }
+    }
+    val visibleCallback by androidx.compose.runtime.rememberUpdatedState(onWorkspaceVisible)
+    DisposableEffect(showProject) {
+        visibleCallback(showProject)
+        onDispose { if (showProject) visibleCallback(false) }
+    }
+    BackHandler(enabled = showProject, onBack = restoreChat)
 
     Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.workspaceSwipe(reveal = true, enabled = canOpenWorkspace && !showProject, onSwipe = revealWorkspace),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (onOpenSidebar != null) {
                 ChatIconTooltip(SANDBOXES) {
                     IconButton(onClick = onOpenSidebar, modifier = Modifier.offset(x = (-12).dp)) {
@@ -285,12 +358,8 @@ private fun ChatContents(
             }
             actions()
         }
-        if (projectNavigation != null) {
-            ProjectModeToggle(
-                checked = showProject,
-                enabled = chat != null && selected != null,
-                onChange = { projectMode = it },
-            )
+        if (canOpenWorkspace && !showProject) {
+            TextButton(onClick = revealWorkspace) { Text("Files and browser") }
         }
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
@@ -298,9 +367,10 @@ private fun ChatContents(
             if (showProject) {
                 chatState.SaveableStateProvider(projectStateKey) {
                     ProjectWorkspace(
-                        chat, selected, chatSandbox(chat, sandboxes),
-                        connection, projectNavigation, Modifier.weight(1f),
-                        onOpenChat = { id -> vm.select(id); projectMode = false },
+                        chat, selected, currentSandbox,
+                        checkNotNull(projectNavigation), checkNotNull(workspaceBrowser),
+                        browserTab, selectWorkspaceTab, onStartBrowser = { selectWorkspaceTab(true) },
+                        onRestoreChat = restoreChat, modifier = Modifier.weight(1f),
                     )
                 }
             } else chatState.SaveableStateProvider(chat.id) {
@@ -311,6 +381,8 @@ private fun ChatContents(
                 ) {
                     chatState.removeState(chat.id)
                     chatState.removeState(projectStateKey)
+                    openWorkspaces = openWorkspaces - chat.id
+                    browserTabs = browserTabs - chat.id
                 }
             }
         } else {
