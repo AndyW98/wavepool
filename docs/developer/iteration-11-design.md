@@ -9,7 +9,7 @@ Minimal Pro tokens ([#142](https://github.com/AndyW98/wavepool/issues/142)), the
 [#145](https://github.com/AndyW98/wavepool/issues/145), and the baselines for
 [#139](https://github.com/AndyW98/wavepool/issues/139) and [#143](https://github.com/AndyW98/wavepool/issues/143).
 Nothing here is built yet. Andy reviews it before the broad UI work starts; the open choices are listed under
-[Decisions for Andy](#decisions-for-andy-at-the-checkpoint). [#127](https://github.com/AndyW98/wavepool/issues/127)
+[Decisions](#decisions-andy-2026-12-20). [#127](https://github.com/AndyW98/wavepool/issues/127)
 is the earlier research ([Iteration 9 proposals](iteration-9-design.md)).
 
 [Open the annotated wireframes](../design/iteration-11-wireframes.html) (one self-contained HTML file: phone at 412 dp,
@@ -394,26 +394,32 @@ no loading flash on chat switch (keep the last frame until the new chat's first 
 workspace tab survive rotation, fold and process death; optional subtle haptics on drag thresholds and Send (off
 with the system's touch feedback off).
 
-## Decisions for Andy at the checkpoint
+## Decisions (Andy, 2026-12-20)
 
-1. **Exact layout.** One 48 dp header (sidebar, title and subline, context, Files and browser, options) with Settings
-   on the rail and the model select in Chat details. Or keep the model select in the header?
-2. **Back.** Back on the chat opens the sidebar; Back on the sidebar leaves the app. Or should Back on the sidebar
-   close it (and leaving the app take two Backs)?
-3. **File and browser switching.** Swipe down on the header (plus the Files and browser button) reveals the
-   workspace; a Files | Browser control switches; the last tab is remembered per chat. Does Files open the chat's
-   sandbox folder (proposed) or the library? Where do Downloads and the sandbox activity log live?
-4. **Project and sandbox relationship.** In this iteration a sandbox *is* the project: the sidebar's channels are
-   sandboxes and their chats are the project view. Several sandboxes per project waits for Iteration 12. Agree?
-5. **Session binding.** Chats can't change sandbox; "use another sandbox" starts a new chat. Migrate legacy null
-   rows to an explicit Default (proposed) or keep null as Default? Deleted-sandbox chats become read-only.
-6. **#145 pattern.** Approval sheet over the workspace plus a persistent pending bar (recommended); auto-reveal chat
-   not the default. Is a 400 ms input guard acceptable?
-7. **Palette.** The proposed dark and light values, the darker light accent `#0A7173`, and whether Minimal Pro
-   replaces Still Water as the default (keeping the other palettes as choices).
-8. **Composer icon order.** Attach | Dictate, Read aloud, Voice mode, Send (proposed), or voice mode first?
-9. **#140 surfaces.** Confirm that the "permissions" and "Thinking" popups are the approval card and the live task
-   card.
+Andy accepted the recommendation on every point at the checkpoint:
+
+1. **Layout.** One 48 dp header (sidebar, title and subline, context, Files and browser, options). Settings moves
+   to the sidebar rail; the model select moves into **Chat details**.
+2. **Back.** Back on the chat opens the sidebar; Back on the sidebar leaves the app.
+3. **Files and browser.** Swipe down on the header (or the **Files and browser** button) reveals the workspace; a
+   Files | Browser control switches, remembered per chat. Files opens the chat's sandbox folder, with a scope switch
+   for the library and peers. **Downloads** is in Files' scope menu. The sandbox **activity log** stays with the
+   sandbox: its settings (long-press or the sidebar's settings button) and the **Activity** button in its Files view.
+4. **Project and sandbox.** In this iteration a sandbox is the project: the sidebar's channels are sandboxes and
+   their chats are the project view. Several sandboxes per project waits for Iteration 12.
+5. **Session binding.** Chats never change sandbox; **New chat in another sandbox…** starts a new chat. Legacy rows
+   with no sandbox are migrated to an explicit Default (database 27 → 28). Chats whose sandbox was deleted show as
+   **Sandbox removed**, read-only, with **Continue in a new chat**.
+6. **Approvals while the workspace is visible (#145).** The approval sheet over the workspace plus the persistent
+   pending bar; no automatic reveal of the chat. Allow and Deny ignore taps for the first 400 ms after the sheet
+   appears.
+7. **Palette.** The proposed dark and light values, with the darker light accent `#0A7173`. Minimal Pro becomes the
+   default palette; the other palettes stay as choices.
+8. **Composer.** Attach | Dictate, Read aloud, Voice mode, Send.
+9. **#140 surfaces.** The "permissions" and "Thinking" popups are the approval card and the live task card.
+
+Implementation order follows #144: tokens (#142) and session binding (#136) first, then the sidebar (#137), the
+workspace beneath chat (#138) with #145, then the chat header, composer and sheet padding (#135, #141, #140).
 
 ## What still needs a device
 
