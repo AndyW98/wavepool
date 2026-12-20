@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.4.0](https://github.com/AndyW98/wavepool/compare/v1.3.0...v1.4.0) (2026-12-20)
+
+### Features
+
+* **ai:** bind each chat to its sandbox for life ([dd18f20](https://github.com/AndyW98/wavepool/commit/dd18f2075d3be2fe44c54c350568e8ee1c78596e)), closes [#136](https://github.com/AndyW98/wavepool/issues/136)
+* **ai:** merge sandbox sidebar into Iteration 11 ([8509f0a](https://github.com/AndyW98/wavepool/commit/8509f0aa3912db4e7573bbe3ee167e2e6f9f949d))
+* **ai:** open sandboxes from a sidebar (WIP) ([a2756e2](https://github.com/AndyW98/wavepool/commit/a2756e250025fd8a395f07afa56e40fda007454d))
+* **ai:** reveal the workspace and review its approvals over chat ([90fc96e](https://github.com/AndyW98/wavepool/commit/90fc96efcf978eb08e7dfad94c1d2197befaf308))
+* **android:** ship the Iteration 11 Minimal Pro chat workspace ([77de1ee](https://github.com/AndyW98/wavepool/commit/77de1ee428d7db18ef44f3628d48a59f58b83494))
+* **ui:** add Minimal Pro palettes and make Minimal Pro the default ([3191c2d](https://github.com/AndyW98/wavepool/commit/3191c2d5a6ad52531cee6c78b567036cb3ac0015)), closes [#0A7173](https://github.com/AndyW98/wavepool/issues/0A7173)
+* **ui:** compact chat chrome and add voice controls to the composer ([d4556dc](https://github.com/AndyW98/wavepool/commit/d4556dcce0e2295dd72a5811a9eee1272502bff1))
+* **ui:** merge Minimal Pro colours into Iteration 11 ([dffce40](https://github.com/AndyW98/wavepool/commit/dffce40dfbbcdc0bda55818b684e67c3143ccc50))
+
+### Bug fixes
+
+* **ai:** keep the assistant replying when you leave the app ([6551e3c](https://github.com/AndyW98/wavepool/commit/6551e3c06ede5d72fbaf6f15fc304e39f56d9295)), closes [#146](https://github.com/AndyW98/wavepool/issues/146)
+* **ai:** pause long tasks for Continue instead of failing after eight steps ([128b4fc](https://github.com/AndyW98/wavepool/commit/128b4fc180f5d8c125c645fb3eee5fef73fea10b)), closes [#147](https://github.com/AndyW98/wavepool/issues/147)
+
 ## [1.3.0](https://github.com/AndyW98/wavepool/compare/v1.2.0...v1.3.0) (2026-12-20)
 
 ### Features
