@@ -64,6 +64,12 @@ With the assistant on, Wave Pool opens to the chat. It reopens the conversation 
 with any message you hadn't sent yet, also after Android closed the app in the background. Android
 Back from the chat leaves the app.
 
+While the assistant is replying, running an action or waiting for your approval, you can switch to another app or
+lock the screen: it keeps going. A notification (**The assistant is working on a chat**) shows while it works and
+says when a chat needs your approval; tap it to come back. It goes away as soon as nothing is running. Android can
+still close Wave Pool in extreme cases (very low memory, or a battery saver that stops apps); the chat then shows the
+reply as stopped, as described under [Voice mode](#voice-mode).
+
 <div class="grid-2" markdown>
 <div markdown>
 
@@ -254,8 +260,8 @@ sent as your next message as soon as the reply has finished.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
   usual and the microphone stays off until you decide. Nothing you say can approve an action.
 - **End voice mode** stops the call and its current task. Locking Wave Pool or turning AI off also ends the call.
-- When Wave Pool goes to the background, it closes voice input and playback. A reply already sent may
-  finish while Android keeps the process alive. Open the chat to see its progress or answer an approval.
+- When Wave Pool goes to the background, it closes voice input and playback. A reply already sent keeps going
+  (see [The chat is home](#the-chat-is-home)). Open the chat to see its progress or answer an approval.
   If Android closes the process during a reply, the chat shows the partial response as stopped. Wave Pool
   leaves completed actions in place. **Continue** appears for a saved text checkpoint outside an action.
   It uses the saved tool results. If Wave Pool closed during an action, check what changed before starting again.

@@ -319,6 +319,17 @@ reaches `ChatViewModel`, which selects that chat. The UI (`ui/ai/LiveStatus.kt`)
 `TaskDensity` per mode (`taskDensity`: voice call → `VOICE`, full-screen chat → `FULL`, companion → `COMPACT`)
 and pure text helpers (`taskSummary`, `callSummary`, `formatElapsed`) covered by `LiveStatusTest`.
 
+**Working in the background (#146).** Sessions run in `AppContainer.chatSessionScope` (app scope), so closing or
+switching Wave Pool's screens never cancels them, but without a foreground service Android froze or stopped the
+backgrounded process and a streaming reply stalled and failed. `AssistantKeepAlive` (started in
+`StillwaterApp.startBackgroundWork`) folds `assistantStatus.tasks` into a `Work(working, waiting)` count and holds
+`AssistantWorkService` (foreground, `specialUse`, notification channel `assistant_work`) while any task is active,
+releasing it as soon as none is. The service holds a partial wake lock (10-minute timeout, renewed on each change)
+only while a chat is working, not while all are waiting for an approval or paused. Android 12+ only lets a
+foreground service start from the app in front; replies start there, and a refused start is logged. Not done yet:
+recovering a reply after Android kills the process anyway, and checking the browser tool (a hidden WebView) in the
+background. Both, and the service itself under battery management, need a device.
+
 `AiAgent` offers actions from the registry that the chat's sandbox allows (see **Policy check** under
 Sandboxes) according to their approval tiers. An action defaults to
 Allow when read-only and Ask otherwise. The agent checks the tier before executing, returns

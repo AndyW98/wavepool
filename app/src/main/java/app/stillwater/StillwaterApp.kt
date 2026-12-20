@@ -23,6 +23,10 @@ open class StillwaterApp : Application() {
         // Copies of peers' PDFs left by a reader that never closed (the process was killed).
         container.appScope.launch(Dispatchers.IO) { runCatching { container.peerViewCache.sweep() } }
         container.peerManager.start()
+        // #146: a foreground service while the assistant replies, so leaving the app doesn't stop it.
+        app.stillwater.ai.agent.AssistantKeepAlive(
+            container.assistantStatus, app.stillwater.ai.agent.AssistantWorkService.Port(this),
+        ).start(container.appScope)
         // LAN serving + discovery follow the app's foreground lifecycle.
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)
         container.appScope.launch { container.localLibrary.resumeUnfinished() }

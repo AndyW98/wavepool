@@ -136,6 +136,16 @@
                 android:value="Serves the user's own video library to their other devices on the home network" />
         </service>
 
+        <!-- #146: runs only while the assistant is replying or waiting for an approval, so leaving the app doesn't stop it. -->
+        <service
+            android:name=".ai.agent.AssistantWorkService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the user's AI assistant reply or tool run going while they switch apps; stops when it finishes" />
+        </service>
+
         <!-- Keeps a take recording with the screen off (Settings > Library &amp; playback > Recording). Started only from the Record button. -->
         <service
             android:name=".recording.RecordingService"
