@@ -49,8 +49,11 @@ object Sw {
     val BorderStrong: Color @Composable @ReadOnlyComposable get() = LocalSwPalette.current.borderStrong
 }
 
-/** The stronger outline, kept visible against the card (3:1 is the WCAG target for control boundaries). */
-val SwPalette.borderStrong: Color get() = lerp(hairline, textMuted, 0.55f)
+/**
+ * The stronger outline (3:1 is the WCAG target for control boundaries). Palettes may set it explicitly; the
+ * rest use a step between the hairline and muted text. `PaletteContrastTest` gates every palette.
+ */
+val SwPalette.borderStrong: Color get() = borderStrongOverride ?: lerp(hairline, textMuted, 0.55f)
 
 private fun schemeFor(p: SwPalette): ColorScheme {
     val base = if (p.isDark) darkColorScheme() else lightColorScheme()

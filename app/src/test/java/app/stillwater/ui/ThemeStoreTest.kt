@@ -15,12 +15,17 @@ import org.robolectric.annotation.Config
 class ThemeStoreTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    @Test fun `defaults to Still Water and persists a selection`() {
+    @Test fun `defaults to Minimal Pro and persists a selection`() {
         val store = ThemeStore(ctx)
-        assertEquals(Palettes.StillWater, store.palette.value)
+        assertEquals(Palettes.MinimalPro, store.palette.value)
         store.select("plum")
         assertEquals(Palettes.Plum, store.palette.value)
         assertEquals(Palettes.Plum, ThemeStore(ctx).palette.value) // survives restart
+    }
+
+    @Test fun `an owner who chose Still Water keeps it`() {
+        ctx.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE).edit().putString("palette", "still_water").commit()
+        assertEquals(Palettes.StillWater, ThemeStore(ctx).palette.value)
     }
 
     @Test fun `unknown ids fall back to the default`() {
@@ -29,9 +34,9 @@ class ThemeStoreTest {
         assertEquals(Palettes.default, store.palette.value)
     }
 
-    @Test fun `palette ids are unique and only Daylight is light`() {
+    @Test fun `palette ids are unique and only Daylight and Minimal Pro Light are light`() {
         assertEquals(Palettes.all.size, Palettes.all.map { it.id }.toSet().size)
-        assertEquals(listOf("daylight"), Palettes.all.filter { !it.isDark }.map { it.id })
+        assertEquals(listOf("minimal_pro_light", "daylight"), Palettes.all.filter { !it.isDark }.map { it.id })
         assertTrue(Palettes.default.isDark)
     }
 }

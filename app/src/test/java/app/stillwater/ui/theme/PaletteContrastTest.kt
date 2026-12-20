@@ -72,8 +72,29 @@ class PaletteContrastTest {
         }
     }
 
-    @Test fun `teal Still Water stays the default`() {
-        assertEquals(Palettes.StillWater, Palettes.default)
-        assertEquals(Color(0xFF52D6C6), Palettes.default.accent)
+    @Test fun `the strong border reaches 3 to 1 on every surface a control sits on`() {
+        val bad = failures(
+            Contrast.AA_LARGE,
+            { mapOf("borderStrong" to it.borderStrong) },
+        ) { mapOf("content" to it.content, "card" to it.card, "cardHigh" to it.cardHigh, "elevated" to it.elevated) }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test fun `the accent is usable as an icon or focus ring on every surface`() {
+        val bad = failures(Contrast.AA_LARGE, { mapOf("accent" to it.accent) }) { it.surfaces() + ("elevated" to it.elevated) }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test fun `a palette without an explicit strong border derives it from hairline and muted text`() {
+        val p = Palettes.StillWater.copy(borderStrongOverride = null)
+        assertTrue(Contrast.ratio(p.borderStrong, p.card) > Contrast.ratio(p.hairline, p.card))
+        assertEquals(Color(0xFF6E7E88), Palettes.MinimalPro.borderStrong)
+        assertEquals(Color(0xFF7A8790), Palettes.MinimalProLight.borderStrong)
+    }
+
+    @Test fun `Minimal Pro is the default and keeps the spec's teal`() {
+        assertEquals(Palettes.MinimalPro, Palettes.default)
+        assertEquals(Color(0xFF29B3B5), Palettes.default.accent)
+        assertEquals(Color(0xFF0A7173), Palettes.MinimalProLight.accent)
     }
 }
