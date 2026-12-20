@@ -551,6 +551,10 @@ class AppContainer(context: Context) {
             app.stillwater.ai.harness.termux.AndroidTermuxBridge(appContext), executionHosts, http,
         )
     }
+    /** #154: Add host → Termux on this phone, the automatic steps after the one-time bootstrap. */
+    val termuxOnboarding: app.stillwater.ai.harness.termux.TermuxOnboarding by lazy {
+        app.stillwater.ai.harness.termux.TermuxOnboarding(termux, appScope)
+    }
     val aiAgent = AiAgent(
         aiActions, aiApprovals,
         currentHost = { sandboxId -> browserSession.activeFor(sandboxId)?.currentHost() },
