@@ -18,15 +18,26 @@ data class SandboxSettings(
      * a cloud or HTTP provider (see [OnDeviceOnly]). Independent of [network], which is about code. Off by default.
      */
     val onDeviceOnly: Boolean = false,
+    /** #86/#88: whether the assistant may read (and later act on) the phone's screen. Off by default. */
+    val phoneControl: PhoneControlGrant = PhoneControlGrant.OFF,
 ) {
     companion object {
         /** What every new sandbox starts with: everything off. */
         val ALL_OFF = SandboxSettings()
 
-        /** Everything on; nothing in the sandbox asks; any model may be used. */
+        /**
+         * Everything on; nothing in the sandbox asks; any model may be used. Phone control stays [PhoneControlGrant.OFF]:
+         * it is never implied by "everything", only granted on its own.
+         */
         val ALL_ON = SandboxSettings(SandboxSwitch.ON, SandboxLibraryAccess.READ_WRITE, SandboxSwitch.ON, browser = true)
     }
 }
+
+/**
+ * #86/#88: how much of the phone a sandbox's assistant may use through Wave Pool's accessibility service. New
+ * sandboxes start [OFF]; [READ] allows reading the screen only; [READ_AND_ACT] also allows the action tools (#87).
+ */
+enum class PhoneControlGrant { OFF, READ, READ_AND_ACT }
 
 /** How much of the owner's library a sandbox may touch; new sandboxes start with [NONE]. */
 enum class SandboxLibraryAccess { NONE, READ_ONLY, READ_WRITE }
@@ -50,6 +61,8 @@ data class SandboxEntity(
     @ColumnInfo(defaultValue = "0") val browser: Boolean = false,
     /** See [SandboxSettings.onDeviceOnly]. */
     @ColumnInfo(defaultValue = "0") val onDeviceOnly: Boolean = false,
+    /** See [SandboxSettings.phoneControl] (database 30). */
+    @ColumnInfo(defaultValue = "OFF") val phoneControl: PhoneControlGrant = PhoneControlGrant.OFF,
     /** Null uses the built-in execution host or harness. */
     val executionHostId: String? = null,
     val harnessId: String? = null,
@@ -59,10 +72,11 @@ data class SandboxEntity(
 
 /** This sandbox's capability settings. */
 val SandboxEntity.settings: SandboxSettings
-    get() = SandboxSettings(network, libraryAccess, codeExecution, browser, onDeviceOnly)
+    get() = SandboxSettings(network, libraryAccess, codeExecution, browser, onDeviceOnly, phoneControl)
 
 /** A copy of this sandbox with [settings] applied. */
 fun SandboxEntity.withSettings(settings: SandboxSettings): SandboxEntity = copy(
     network = settings.network, libraryAccess = settings.libraryAccess,
     codeExecution = settings.codeExecution, browser = settings.browser, onDeviceOnly = settings.onDeviceOnly,
+    phoneControl = settings.phoneControl,
 )

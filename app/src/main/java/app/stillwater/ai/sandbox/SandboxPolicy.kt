@@ -37,6 +37,18 @@ enum class SandboxCapability {
     NETWORK,
 
     /**
+     * #86: read the phone's screen through Wave Pool's accessibility service (`phone_read_screen`): Phone control
+     * Read screen or Read and act. The tool also checks the AI master switch and the sandbox again when it runs.
+     */
+    PHONE_READ,
+
+    /**
+     * #87/#88: act on the phone (tap, type, scroll, launch): Phone control Read and act only. No tool needs it yet;
+     * #87's action tools map to it in [SandboxPolicy.BUILT_IN], so under Read they are refused.
+     */
+    PHONE_ACT,
+
+    /**
      * Requires no standing sandbox capability. Environment requests still require a scoped approval.
      * Plugin creation saves a disabled plugin for the owner to review, and each enabled step is checked here.
      */
@@ -86,6 +98,8 @@ object SandboxPolicy {
         "copy_sandbox_file_to_library" to setOf(SandboxCapability.LIBRARY_WRITE, SandboxCapability.CODE),
         // #19: reads the library and writes the sandbox's files.
         "copy_library_file_to_sandbox" to setOf(SandboxCapability.LIBRARY_READ, SandboxCapability.CODE),
+        // #86: reads the active window's text and controls (never password fields) when the sandbox grants it.
+        "phone_read_screen" to setOf(SandboxCapability.PHONE_READ),
         "create_plugin" to setOf(SandboxCapability.NONE),
         "request_sandbox_folder" to setOf(SandboxCapability.NONE),
         SandboxFileReadAction.ID to setOf(SandboxCapability.NONE),
@@ -130,8 +144,17 @@ object SandboxPolicy {
         SandboxCapability.BROWSER ->
             if (settings.browser) SandboxVerdict.Allowed else SandboxVerdict.Denied("the browser is off in this sandbox")
         SandboxCapability.NETWORK -> switch(settings.network, "network access is off in this sandbox", "this sandbox asks before using the network")
+        SandboxCapability.PHONE_READ ->
+            if (settings.phoneControl == PhoneControlGrant.OFF) SandboxVerdict.Denied(PHONE_OFF) else SandboxVerdict.Allowed
+        SandboxCapability.PHONE_ACT -> when (settings.phoneControl) {
+            PhoneControlGrant.READ_AND_ACT -> SandboxVerdict.Allowed
+            PhoneControlGrant.READ -> SandboxVerdict.Denied("this sandbox can only read the phone's screen")
+            PhoneControlGrant.OFF -> SandboxVerdict.Denied(PHONE_OFF)
+        }
         SandboxCapability.NONE -> SandboxVerdict.Allowed
     }
+
+    private const val PHONE_OFF = "phone control is off in this sandbox"
 
     /** What every browser tool needs (#26): the browser switch on and the network not Off. */
     val BROWSER_NEEDS: Set<SandboxCapability> = setOf(SandboxCapability.BROWSER, SandboxCapability.NETWORK)
