@@ -624,17 +624,17 @@ your unsent message if there was one.
 ### Parallel tasks with Git worktrees
 
 When a sandbox folder is a Git repository and `git` is available on this device, you can run several
-tasks in the same sandbox at once. **Start a parallel task** (from the worktrees panel) opens a new chat
-in the same sandbox — the chat you were in never moves — and gives it its own Git worktree: a hidden
+tasks in the same sandbox at once. **Start a parallel task** (in the workspace's **Code** mode, on the
+**Tasks** tab) opens a new chat in the same sandbox — the chat you were in never moves — and gives it its own Git worktree: a hidden
 folder `.worktrees/<chat id>` inside the sandbox folder and a branch named `wavepool/<chat id>`, made
 from the branch the sandbox folder currently has checked out. The new chat's assistant tools and Python
 then work in that worktree folder instead of the sandbox folder itself, so two tasks can edit the same
 repository without overwriting each other. The original chat stays as it was, with its own worktree if
 it had one.
 
-The panel shows the current chat's branch, its folder and its merge status, and lists the other
+The **Tasks** tab shows the current chat's branch, its folder and its merge status, and lists the other
 parallel tasks in the same sandbox with their branch, folder and whether another chat is running or
-waiting for an approval. Merge status is:
+waiting for an approval. Tap another task to open its chat; drafts are kept per chat. Merge status is:
 
 | Status | Meaning |
 | --- | --- |
@@ -814,9 +814,24 @@ can still read it there.
 ### Open files and browser from chat
 
 Swipe down on the chat header or tap **Files and browser** to reveal the workspace.
-**Files** opens the chat’s sandbox folder. **File scope** offers the library and peers or Downloads.
-**Browser** opens the browser for the same sandbox. The workspace remembers the last tab for each
-chat. Swipe up on the chat bar, tap **Restore chat**, or use Android Back to return to the draft.
+A **Standard | Code** switch at the top of the workspace chooses its mode. **Standard** is the calm
+chat-first view; **Code** adds the tabs for changes, parallel tasks and the terminal. Switching modes
+or tabs never leaves your conversation: the same chat, history, unsent draft, running reply and
+pending approval stay on the thread, and **Restore chat** is always at the bottom.
+
+- **Standard** has **Files** and **Browser**. **Files** opens the chat’s sandbox folder. **File scope**
+  offers the library and peers or Downloads. **Browser** opens the browser for the same sandbox.
+- **Code** has **Files**, **Changes**, **Tasks** and **Terminal**. **Files** is the same sandbox folder,
+  with **Activity** and, when the chat has a worktree, a line showing its branch and folder. **Changes**
+  shows the read-only Git diff (see [See changed files](#see-changed-files)). **Tasks** shows the chat's
+  worktree and the other parallel tasks in the sandbox (see
+  [Parallel tasks with Git worktrees](#parallel-tasks-with-git-worktrees)). **Terminal** is your own shell
+  for this chat and sandbox (see [Terminal](terminal.md)).
+
+The workspace remembers the mode and tab for each chat. **Browser** is only offered in Standard, so
+switching to Code hides any page that was showing; returning to Standard's **Browser** tab brings the
+same page back. Swipe up on the chat bar, tap **Restore chat**, or use Android Back to return to the
+draft. Back in a sandbox subfolder goes up one folder first.
 
 A pending permission request opens a sheet over the workspace. **Later** dismisses the sheet and
 leaves the request pending. Use **Review** in the pending bar to open it again. Use
@@ -825,11 +840,11 @@ affects and uses the same permission decision as the in-chat card.
 
 ### See changed files
 
-In code mode, **Changed files** shows a read-only Git diff for the chat's worktree (if it has one) or its
-sandbox folder. It works for edits made by the assistant, an external agent, a terminal command or a file
-editor, as long as the folder is a Git repository on this phone and Git is installed; nothing extra needs to
-be sent by the agent. If the folder isn't a Git repository or Git isn't available, the panel says so instead
-of failing.
+In **Code** mode’s **Changes** tab, the changed-files panel shows a read-only Git diff for the chat's worktree
+(if it has one) or its sandbox folder. It works for edits made by the assistant, an external agent, a terminal
+command or a file editor, as long as the folder is a Git repository on this phone and Git is installed;
+nothing extra needs to be sent by the agent. If the folder isn't a Git repository or Git isn't available, the
+panel says so instead of failing.
 
 - The header names the worktree or sandbox folder, its branch (or detached HEAD) and that it is this phone's
   local Git. **Unstaged** shows working-tree changes (including untracked files); **Staged** shows changes in

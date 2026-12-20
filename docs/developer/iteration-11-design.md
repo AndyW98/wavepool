@@ -225,6 +225,9 @@ makes that collapse the global pattern and adds the gesture.
 - **Switch:** a Files | Browser segmented control at the top of the workspace, one tap, remembered per chat. Files
   opens the chat's sandbox folder, with a scope switch for the library and peers. Browser opens in the chat's
   sandbox profile, as today.
+- **Code mode (#91):** Iteration 12 adds a Standard | Code switch beside the workspace tabs. Standard is this
+  Files | Browser workspace; Code adds Files, Changes, Tasks and Terminal on the same chat, draft and history
+  ([Workspace modes](architecture.md#workspace-modes-91)).
 - **Keyboard:** starting the drag hides the keyboard and keeps the draft; the workspace never opens under an open
   keyboard. Restoring the chat doesn't reopen the keyboard.
 - **Gesture conflicts:** the drag starts only on the header, handle or chat bar, never on the message list or web

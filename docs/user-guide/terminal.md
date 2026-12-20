@@ -5,12 +5,13 @@ aren't sent to the assistant, don't need an approval, and aren't added to the as
 activity log. The assistant's tools and external agent harnesses keep their own approvals and logs, unchanged.
 
 !!! note "Where to find it"
-    The terminal panel is part of the chat workspace. Open it from the workspace's **Terminal** tab where your
-    build offers it; if you don't see it yet, it hasn't reached your release.
+    The terminal is in the chat workspace: reveal the workspace (swipe down on the chat header or tap
+    **Files and browser**), switch it to **Code**, and choose the **Terminal** tab.
 
 ## Start a terminal
 
-1. Open the chat workspace for the chat or sandbox you want and choose **Terminal**.
+1. Open the chat's workspace, switch to **Code** and choose **Terminal**. The shell starts in the chat's active
+   worktree folder when it has one, otherwise the sandbox folder.
 2. Read the header: it shows the host (**This phone**), the sandbox and the folder the shell starts in, and the
    notice *"This terminal is yours: commands run outside the agent's approvals and aren't in the agent's task log."*
 3. Tap **Start terminal**. Type a command and press Enter (or tap **Run**). The arrow buttons recall earlier

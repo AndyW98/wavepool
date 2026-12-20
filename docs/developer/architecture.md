@@ -682,13 +682,13 @@ see it. A manual terminal therefore works while no harness exists, and harness e
   `SandboxPolicy`, need no approval, and are not written to the sandbox activity log or the agent's task card.
 - **Panel model and UI.** `TerminalScreenModel` is pure: folds capped `TerminalOutput` snapshots into a transcript,
   adds local `$ command` echoes on submit (the pipe shell doesn't echo input), keeps capped input history with
-  Up/Down and a draft, clear, copy text and status labels. `TerminalPanel` is standalone (not yet mounted: #91 will
-  place it in Code mode or the header Tools menu) and takes `Terminals`, the `TerminalTarget`, sandbox name and an
-  optional chat id; it shows the notice and host/cwd/permissions before a **Start terminal** button, then a
+  Up/Down and a draft, clear, copy text and status labels. `TerminalPanel` is mounted in Code mode's Terminal tab
+  (#91, below) and takes `Terminals`, the `TerminalTarget`, sandbox name and an optional chat id; it shows the
+  notice and host/cwd/permissions before a **Start terminal** button, then a
   monospace selectable output area and an input row with Run, history and copy/clear/stop buttons.
 - **Limitations.** No PTY: no prompt, colours, cursor keys or Ctrl-C; `resize` is accepted and reported as a no-op
   note. Remote and Termux host terminals are not implemented in this slice. The changed-files diff viewer (#104,
-  below) shows the shell's edits in the sandbox/worktree folder; #91 mounts both panels in code mode.
+  below) shows the shell's edits in the sandbox/worktree folder; #91 mounts both panels in Code mode.
   Needs checking on a real device: starting `/system/bin/sh` from the app process, interactive stdin over the pipe,
   output and exit observation, capping under noisy commands, killing a shell with a child process, and deleting a
   sandbox folder while its shell session is closing.
@@ -755,7 +755,8 @@ manager and the assistant's sandbox file tools.
   `refreshWorktree`, `refreshWorktrees`, `mergeWorktree` and `removeWorktree` run through the manager
   (`merge`/`remove` refuse while that chat is replying) and publish their outcome; `worktreeList`,
   `worktreesFor` and `worktreeFor` expose records as flows. `ui/ai/WorktreesPanel.kt` (with the pure
-  `WorktreesModel.kt`) is a standalone panel for #91 to mount: current branch, folder and merge status,
+  `WorktreesModel.kt`) is a standalone panel mounted in Code mode's Tasks tab (#91, below): current branch,
+  folder and merge status,
   Refresh, Start a parallel task, Merge and Remove (each destructive action behind an `AlertDialog`), and
   the other tasks in the sandbox with running/needs-approval activity. It uses `Sw.*` tokens only.
 - **Limitations and device validation.** Worktrees run the device's `git` for the local sandbox folder
@@ -770,9 +771,9 @@ manager and the assistant's sandbox file tools.
 ### Changed-files diff viewer (#104)
 
 Code mode's **Changed files** panel (`ui/ai/ChangedFilesPanel.kt`) shows a read-only Git diff for the chat's
-active worktree (when it has one) or its sandbox folder. It is standalone with a pure `ChangedFilesModel.kt`;
-#91 mounts it in the code workspace. Nothing in it stages, discards or edits files, and inspecting a diff never
-touches `ChatSession` or the chat's draft.
+active worktree (when it has one) or its sandbox folder. It is standalone with a pure `ChangedFilesModel.kt` and
+mounts in Code mode's Changes tab (#91, below). Nothing in it stages, discards or edits files, and inspecting a
+diff never touches `ChatSession` or the chat's draft.
 
 - **Data model and parsers (`ai/diff`).** `ChangedFile` (`path`, `oldPath`, `status` from `ChangeStatus`:
   added/modified/deleted/renamed/copied/type changed/conflict, `staged`/`unstaged`, `untracked`, optional
@@ -828,6 +829,55 @@ touches `ChatSession` or the chat's draft.
   diffs, worktree scope, large/binary fallbacks, and the panel's layout, TalkBack labels, hunk scrolling and
   side-by-side breakpoint once #91 mounts it. Pure tests: `DiffParserTest`, `GitStatusParserTest`,
   `ChangedFilesTest` (fake `GitRunner`) and `ChangedFilesModelTest`.
+
+### Workspace modes (#91)
+
+The chat workspace (`ui/ai/ProjectWorkspace.kt`, revealed beneath the chat by swipe, **Files and browser** or the
+workspace's Restore chat bar) has two modes over the **same chat**:
+
+- **Standard** is Iteration 11's calm workspace: **Files** (the chat's sandbox folder, path navigation, **Activity**
+  and the **File scope** menu for Sandbox files / Library and peers / Downloads) and **Browser** (the existing
+  `BrowserPane`, refusal messages and **Open sandbox browser**).
+- **Code** adds the Iteration 12 panels: **Files** (the same sandbox folder, plus a scope note when the chat has an
+  active worktree, `Worktree: wavepool/<id> · .worktrees/<chatId>`), **Changes** (#104's read-only
+  `ChangedFilesPanel`, scoped to the active worktree else the sandbox folder), **Tasks** (#84's `WorktreesPanel`
+  with Refresh, Start a parallel task, Merge and Remove after confirmation, and the other parallel tasks with
+  their live activity) and **Terminal** (#105's owner-operated `TerminalPanel`, separate from the assistant's tools
+  and approvals). Files and Browser are not offered together with Code's tabs: switching to Code hides any
+  presented sandbox page, and returning to Standard's Browser tab re-presents it.
+
+**State and chat-first behaviour.** `WorkspaceModes.kt` is the pure model: `WorkspaceMode` (`STANDARD`/`CODE`),
+`WorkspaceTab` (`FILES`, `BROWSER`, `CHANGES`, `TASKS`, `TERMINAL`), `tabsFor`, `defaultTab` (Files in both
+modes), `browserAvailable` (Standard only), `tabFor` (keeps a tab that exists in the mode, else that mode's
+default, so Standard/Browser → Code falls back to Files and Code/Terminal → Standard falls back to Files),
+`standardTabFor`, `worktreeScopeLabel` and `worktreeFolder`. The mode and the selected Code tab are
+`rememberSaveable(chat.id)` inside the chat's `SaveableStateProvider("project-${chat.id}")` in `ChatContents`;
+Standard's tab is driven by the existing per-chat `browserTabs` list so the browser's open/hide flow is unchanged.
+Hiding and restoring the workspace, rotating, or switching chats keeps each chat's mode and tab. Switching modes
+never creates or changes a `ChatSession`: history, draft, running task, pending approval and scroll stay on the
+same chat, and the Restore chat bar stays at the bottom. Back still goes up a sandbox folder first, then restores
+the chat at the root; in Code mode with a non-empty path it also goes up a folder. `ChatPanel` passes
+`container.terminals` to `ChatViewModel`, and `ProjectWorkspace` takes the view model so it can collect
+`vm.chats`, `vm.worktreesFor(sandbox)`, `vm.liveTasks`, `vm.worktreeMessage`, `vm.worktreeFor(chat.id)` and
+`vm.terminals` and call `vm.select`, `newParallelTask`, `refreshWorktree`, `mergeWorktree` and `removeWorktree`.
+Tapping another task in Tasks opens that chat (`vm.select`); drafts stay keyed by chat in the view model.
+
+**Scope and limits.** Changes and worktrees read the local sandbox/worktree Git repository only; external harness
+execution hosts (OpenCode, Termux, paired hosts) don't expose host-side worktrees or diffs in this slice. The
+terminal runs on the built-in host (this phone) only and is owner-operated: it is not checked by `SandboxPolicy`,
+needs no approval and isn't logged in the agent's task card; its starting folder is the active worktree when
+there is one (`worktreeFolder` resolves it inside the sandbox with `WorktreeRules.resolveInside`) and the sandbox
+folder otherwise, and `TerminalAccess` refuses a missing folder gracefully. Its session is keyed per
+(sandbox, chat id) in `Terminals`, so it survives tab and mode switches. Worktree availability isn't probed in
+Compose: the Tasks panel stays enabled and any missing Git/unsupported repository is reported by the action's
+message (`worktreeMessage`); `supported = true` is passed to `WorktreesUiState`. Worktrees still refuse
+merge/remove while that chat is replying (`ChatViewModel.isBusy`). A chat whose sandbox was removed shows the
+unavailable text in Files/Changes/Terminal and the worktree panel's message, and the workspace itself remains
+read-only-safe. There is no separate header **Open terminal** entry point yet: the Code mode Terminal tab is the
+entry point; `ui/ai/WorkspaceModes.kt` tests cover the pure model in `WorkspaceModesTest`. Device checks still
+needed: the Standard | Code row on a phone at 360 dp with TalkBack (the tab row scrolls horizontally), switching
+modes with a browser page open, a phone keyboard open/closed, the Changes/Tasks/Terminal panels at their real
+sizes (Terminal's outer scroll plus its capped output box), and the Restore chat bar staying reachable.
 
 ## Isolate a part (on-device separation)
 
