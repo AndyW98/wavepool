@@ -1636,3 +1636,12 @@ fixed repository URLs. It bounds the response sizes and removes partial download
 or cancellation. Before the APK reaches the installer's dedicated FileProvider directory, Android's
 package parser must report the expected package name, version and signing certificates. Store-installed apps and devices
 with installation restrictions use their own update path. Android owns the final install and consent.
+
+### Creating a sandbox with its settings (#157)
+
+`Sandboxes.create(name, NewSandboxConfig)` writes the sandbox's settings, `Runs on` target and default model in the
+same insert as the row, so a new sandbox is never visible half-configured. `NewSandboxDialog` (`ui/ai`) is the only
+create UI (sidebar **+**, a chat's **New sandbox…**, Settings → AI → Sandboxes). Its **Options** show
+`SandboxSettingFields` (`ui/settings/SandboxesSection.kt`), the same composable the sandbox settings dialog uses, so
+the two can't drift: add a setting there once. The create form keeps its choices in a `NewSandboxConfig` saved across
+rotation; the edit form writes each change straight to the saved sandbox.
