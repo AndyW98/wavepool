@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.0](https://github.com/AndyW98/wavepool/compare/v1.4.0...v1.5.0) (2026-12-20)
+
+### Features
+
+* **workspace:** add Iteration 12 project workspace and parallel coding ([754da99](https://github.com/AndyW98/wavepool/commit/754da99747a6e87666b940979824595661e83904)), closes [#133](https://github.com/AndyW98/wavepool/issues/133) [#105](https://github.com/AndyW98/wavepool/issues/105) [#84](https://github.com/AndyW98/wavepool/issues/84) [#104](https://github.com/AndyW98/wavepool/issues/104) [#91](https://github.com/AndyW98/wavepool/issues/91)
+
 ## [1.4.0](https://github.com/AndyW98/wavepool/compare/v1.3.0...v1.4.0) (2026-12-20)
 
 ### Features
