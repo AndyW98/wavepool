@@ -195,7 +195,10 @@ class ChangedFilesTest {
         val stagedOutcome = diffs.loadDiff(scope, staged)
         assertTrue(stagedOutcome is FileDiffOutcome.Loaded)
         assertEquals(
-            listOf("diff", "--cached", "--no-ext-diff", "--no-color", "--unified=3", "--find-renames", "--", "src/Main.kt"),
+            listOf(
+                "diff", "--cached", "--no-ext-diff", "--no-color", "--unified=3", "--find-renames",
+                "--", "src/Old.kt", "src/Main.kt",
+            ),
             git.calls.last().args,
         )
         assertEquals(sandbox.canonicalFile, git.calls.last().dir.canonicalFile)
@@ -215,7 +218,10 @@ class ChangedFilesTest {
 
         diffs.loadDiff(scope, staged, ignoreWhitespace = true)
         assertEquals(
-            listOf("diff", "--cached", "--no-ext-diff", "--no-color", "--unified=3", "--find-renames", "--ignore-all-space", "--", "src/Main.kt"),
+            listOf(
+                "diff", "--cached", "--no-ext-diff", "--no-color", "--unified=3", "--find-renames",
+                "--ignore-all-space", "--", "src/Old.kt", "src/Main.kt",
+            ),
             git.calls.last().args,
         )
     }
@@ -258,7 +264,7 @@ class ChangedFilesTest {
             "index 111,222..000",
             "--- a/c.txt",
             "+++ b/c.txt",
-            "@@@ -1 -1 +1 @@",
+            "@@@ -1 -1 +1 @@@",
             "++<<<<<<< HEAD",
             "+ ours",
             "++=======",

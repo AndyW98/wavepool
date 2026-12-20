@@ -62,7 +62,7 @@ class WorkspaceModesTest {
         assertEquals("Tasks", WorkspaceTab.TASKS.label)
         assertEquals("Terminal", WorkspaceTab.TERMINAL.label)
         assertEquals(listOf("Standard", "Code"), WorkspaceMode.entries.map { it.label })
-        assertTrue(WorkspaceMode.CODE.description.contains("Terminal"))
+        assertTrue(WorkspaceMode.CODE.description.contains("terminal"))
     }
 
     @Test fun `a tab stays when the new mode offers it and otherwise falls back to that mode's default`() {

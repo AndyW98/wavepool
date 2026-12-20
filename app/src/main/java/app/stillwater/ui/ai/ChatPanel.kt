@@ -252,6 +252,9 @@ private fun ChatContents(
     val chatState = rememberSaveableStateHolder()
     var openWorkspaces by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var browserTabs by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // #105/#91: header chat options can open the workspace directly on Code mode's Terminal tab.
+    var terminalRequestChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var terminalRequestNonce by rememberSaveable { mutableStateOf(0) }
     val chatId = chat?.id
     val canOpenWorkspace = projectNavigation != null && workspaceBrowser != null && chatId != null
     val showProject = canOpenWorkspace && chatId in openWorkspaces
@@ -377,7 +380,12 @@ private fun ChatContents(
                         chat, selected, currentSandbox, vm,
                         checkNotNull(projectNavigation), checkNotNull(workspaceBrowser),
                         browserTab, selectWorkspaceTab, onStartBrowser = { selectWorkspaceTab(true) },
-                        onRestoreChat = restoreChat, modifier = Modifier.weight(1f),
+                        onRestoreChat = restoreChat,
+                        openTerminalRequest = if (terminalRequestChatId == chat.id) terminalRequestNonce else 0,
+                        onOpenTerminalRequestHandled = {
+                            if (terminalRequestChatId == chat.id) terminalRequestChatId = null
+                        },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             } else chatState.SaveableStateProvider(chat.id) {
@@ -386,6 +394,13 @@ private fun ChatContents(
                     Modifier.weight(1f), onOpenSettings,
                     fullScreen = focused, compactHeader = compactHeader,
                     onOpenSidebar = onOpenSidebar, onRevealWorkspace = revealWorkspace.takeIf { canOpenWorkspace },
+                    onOpenTerminal = if (canOpenWorkspace && chatId != null) {
+                        {
+                            markWorkspaceOpen()
+                            terminalRequestChatId = chatId
+                            terminalRequestNonce++
+                        }
+                    } else null,
                 ) {
                     chatState.removeState(chat.id)
                     chatState.removeState(projectStateKey)
@@ -428,6 +443,8 @@ private fun ChatConversation(
     compactHeader: Boolean,
     onOpenSidebar: (() -> Unit)?,
     onRevealWorkspace: (() -> Unit)?,
+    /** #105/#91: opens the workspace on Code mode's Terminal tab; null when the workspace isn't available. */
+    onOpenTerminal: (() -> Unit)? = null,
     onChatDeleted: () -> Unit,
 ) {
     val messages by session.messages.collectAsStateWithLifecycle(emptyList())
@@ -618,6 +635,13 @@ private fun ChatConversation(
                     })
                     SwMenuItem("Files in context", onClick = { menu = false; collection = true })
                     SwMenuItem("Chat instructions", onClick = { menu = false; instructions = true })
+                    if (onOpenTerminal != null) {
+                        SwMenuItem(
+                            "Open terminal",
+                            supporting = "Your own shell on this phone",
+                            onClick = { menu = false; onOpenTerminal() },
+                        )
+                    }
                     SwMenuItem("Export", onClick = { menu = false; export = true })
                     SwMenuItem("Delete chat", onClick = { menu = false; delete = true })
                 }

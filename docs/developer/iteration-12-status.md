@@ -17,8 +17,8 @@ that Iteration 12 covers.
 - `ui/ai/WorktreesPanel.kt` is standalone with a pure `WorktreesModel.kt`; #91 mounts it in Code mode's
   **Tasks** tab. Unit tests cover the rules, the manager with a fake `GitRunner`, the Room
   cascades, the panel model and migration 28 → 29.
-- External harnesses (OpenCode, Termux, remote hosts) don't create host-side worktrees in this slice; a
-  device or host without `git` shows worktrees as unavailable.
+- External harnesses (OpenCode, Termux, remote hosts) don't create host-side worktrees in this slice; the
+  phone's `git` is used (not the host's), and a device without `git` shows worktrees as unavailable.
 - #104 adds the read-only changed-files diff viewer (`ai/diff`: `ChangedFile`/`GitStatus`, `GitStatusParser`
   for porcelain v2/v1 `-z`, `DiffParser` with unified/combined/rename/binary/large handling and side-by-side
   pairing, `Diffs` in `AppContainer.diffs`); `ui/ai/ChangedFilesPanel.kt` with the pure `ChangedFilesModel.kt`
@@ -41,10 +41,11 @@ that Iteration 12 covers.
   or splits history, and the draft, running task and approval stay on the same chat. The browser is only
   presented in Standard's Browser tab; Code's Files keeps a worktree scope note and Activity link; Changes
   mounts `ChangedFilesPanel`, Tasks mounts `WorktreesPanel` (`worktreesUiState` from `vm.chats`,
-  `vm.worktreesFor(sandbox)`, `vm.liveTasks` and `vm.worktreeMessage`), and Terminal mounts `TerminalPanel` on
-  the built-in host with the active worktree folder. `WorkspaceModesTest` covers the pure model; the
-  integration tests were not run locally in this worktree (the build host is a Raspberry Pi), so CI and device
-  validation are still needed.
+  `vm.worktreesFor(sandbox)`, `vm.liveTasks` and `vm.worktreeMessage`, probing Git availability and refreshing
+  the current worktree when the tab opens), and Terminal mounts `TerminalPanel` on the built-in host with the
+  active worktree folder. The chat header's **⋮** menu also has **Open terminal**, which reveals the workspace
+  on Code mode's Terminal tab. `WorkspaceModesTest` covers the pure model; the integration tests were not run
+  locally in this worktree (the build host is a Raspberry Pi), so CI and device validation are still needed.
 
 Device checks still needed: real `git worktree add`/`remove`/`merge`/`merge-tree` on a device with git
 (Termux or a repository in the sandbox folder), an older git without `merge-tree --write-tree`, real

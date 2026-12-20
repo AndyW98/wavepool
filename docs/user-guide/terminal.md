@@ -5,8 +5,9 @@ aren't sent to the assistant, don't need an approval, and aren't added to the as
 activity log. The assistant's tools and external agent harnesses keep their own approvals and logs, unchanged.
 
 !!! note "Where to find it"
-    The terminal is in the chat workspace: reveal the workspace (swipe down on the chat header or tap
-    **Files and browser**), switch it to **Code**, and choose the **Terminal** tab.
+    In the chat header's **⋮** menu, choose **Open terminal** to jump straight to **Code** mode's
+    **Terminal** tab. You can also reveal the workspace (swipe down on the chat header or tap
+    **Files and browser**), switch it to **Code**, and choose **Terminal**.
 
 ## Start a terminal
 
@@ -37,7 +38,8 @@ dropped, the screen says so.
 
 - **No prompt, colours or Ctrl-C.** The terminal has no PTY yet, so the shell is line-based and resizing has no
   effect (the panel notes this). Use **Stop session** to end a shell.
-- **This phone only.** A remote host or Termux host doesn't have a terminal in Wave Pool yet; choosing one shows
-  why instead of quietly running a local shell.
+- **This phone only.** A remote host or Termux host doesn't have a terminal in Wave Pool yet. The terminal follows
+  the chat's execution target: if the chat or its sandbox is set to a remote or Termux host, the panel says so
+  instead of quietly running a local shell.
 
 See [AI assistant](ai-assistant.md) for the assistant's own tools and approvals, which are separate from this shell.

@@ -638,11 +638,11 @@ waiting for an approval. Tap another task to open its chat; drafts are kept per 
 
 | Status | Meaning |
 | --- | --- |
-| **Clean** | The branch has changes that merge into the base branch without conflicts. |
+| **Clean** | No conflicts found with the base branch. A fresh branch with no new commits also shows Clean; Merge then says there are no new commits. |
 | **Conflict** | Merging the branch into the base branch would conflict; resolve it in the worktree first. |
 | **Merged** | The branch's commits are already in the base branch, or you merged it here. |
 | **Not checked** | An older `git` can't probe conflicts; **Refresh** checks again. |
-| **Unavailable** | Git, the branch or the base branch couldn't be read. |
+| **Unavailable** | Git, the branch, the base branch or the sandbox folder couldn't be read. |
 
 **Refresh** checks the branch against its base branch again. **Merge** asks first, then merges the branch
 into the base branch in the sandbox folder (the sandbox folder must be on that base branch); it refuses
@@ -656,9 +656,11 @@ sandbox file manager hides `.worktrees/`. Worktrees need the sandbox folder itse
 repository root; a folder inside a larger repository is refused. On a device without `git`, worktrees
 show as unavailable with a message and the rest of the chat still works. Deleting a chat or sandbox
 removes its worktree row from Wave Pool, but leaves the folder and branch on disk until you use
-**Remove** (or **Delete all AI data**, which removes the whole sandbox folder); worktrees are not in
-library backups. Creating worktrees on OpenCode, Termux or remote hosts isn't supported in this version:
-those hosts use their own workspace folder and the worktree actions apply to the local sandbox folder.
+**Remove**: deleting a chat or sandbox removes its worktree row, so **Remove** is no longer available for it;
+remove the worktree first if you want its folder and branch deleted (**Delete all AI data** removes the whole
+sandbox folder). Worktrees are not in library backups. Creating worktrees on OpenCode, Termux or remote hosts
+isn't supported in this version: those hosts use their own workspace folder, the phone's `git` is used, and the
+worktree actions apply to the local sandbox folder.
 
 ### Run a sandbox's chats in OpenCode
 
@@ -841,13 +843,13 @@ affects and uses the same permission decision as the in-chat card.
 ### See changed files
 
 In **Code** mode’s **Changes** tab, the changed-files panel shows a read-only Git diff for the chat's worktree
-(if it has one) or its sandbox folder. It works for edits made by the assistant, an external agent, a terminal
-command or a file editor, as long as the folder is a Git repository on this phone and Git is installed;
+(if it has one) or its sandbox folder. It works for edits made by the assistant, the terminal, or another app
+that changes this folder on this phone, as long as the folder is a Git repository on this phone and Git is installed;
 nothing extra needs to be sent by the agent. If the folder isn't a Git repository or Git isn't available, the
 panel says so instead of failing.
 
-- The header names the worktree or sandbox folder, its branch (or detached HEAD) and that it is this phone's
-  local Git. **Unstaged** shows working-tree changes (including untracked files); **Staged** shows changes in
+- The header names the worktree branch and base branch (or says Sandbox folder), the current branch or detached
+  HEAD, and "Local host (this phone)". **Unstaged** shows working-tree changes (including untracked files); **Staged** shows changes in
   the index. Use **Ignore whitespace** to hide whitespace-only differences, and **Side by side** on a wide
   screen to compare old and new columns; on a phone the diff is a single inline column.
 - Each file has a status badge (Added, Modified, Deleted, Renamed, Copied, Type changed or Conflict), with

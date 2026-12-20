@@ -111,6 +111,9 @@ internal fun ProjectWorkspace(
     onTab: (browser: Boolean) -> Unit,
     onStartBrowser: () -> Unit,
     onRestoreChat: () -> Unit,
+    /** #105/#91: a non-zero request opens Code mode on the Terminal tab (from the chat header's Open terminal). */
+    openTerminalRequest: Int = 0,
+    onOpenTerminalRequestHandled: () -> Unit = {},
     modifier: Modifier,
 ) {
     val container = appContainer()
@@ -130,6 +133,13 @@ internal fun ProjectWorkspace(
     val codeTab = tabFor(WorkspaceMode.CODE, WorkspaceTab.fromName(codeTabName))
     val standardTab = standardTabFor(browserTab)
     val showingBrowser = mode == WorkspaceMode.STANDARD && standardTab == WorkspaceTab.BROWSER
+    LaunchedEffect(openTerminalRequest) {
+        if (openTerminalRequest > 0) {
+            modeName = WorkspaceMode.CODE.name
+            codeTabName = WorkspaceTab.TERMINAL.name
+            onOpenTerminalRequestHandled()
+        }
+    }
     val upFolder = { path = path.substringBeforeLast('/', "") }
     BackHandler(enabled = !showingBrowser && path.isNotEmpty(), onBack = upFolder)
     // The sandbox page is only presented while Standard's Browser tab is showing (never in Code mode); leaving
@@ -147,6 +157,7 @@ internal fun ProjectWorkspace(
     }
 
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
+    val hosts by remember(vm) { vm.hostList }.collectAsStateWithLifecycle(emptyList())
     val liveTasks by vm.liveTasks.collectAsStateWithLifecycle()
     val preparing by vm.preparing.collectAsStateWithLifecycle()
     val worktreeMessage by vm.worktreeMessage.collectAsStateWithLifecycle()
@@ -154,6 +165,22 @@ internal fun ProjectWorkspace(
     val worktreeSandboxId = sandbox?.id ?: chat.sandboxId ?: Sandboxes.DEFAULT_ID
     val worktreeRecords by remember(vm, worktreeSandboxId) { vm.worktreesFor(worktreeSandboxId) }
         .collectAsStateWithLifecycle(emptyList())
+    var worktreeSupported by remember(worktreeSandboxId) { mutableStateOf(true) }
+    LaunchedEffect(codeTab, sandbox?.id, worktreeSandboxId) {
+        if (codeTab == WorkspaceTab.TASKS && sandbox != null) {
+            val folder = container.sandboxes.folderForChat(sandbox.id)
+            worktreeSupported = folder != null && try {
+                container.worktrees.available(folder)
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+    LaunchedEffect(codeTab, chat.id, worktreeRecord?.state) {
+        if (codeTab == WorkspaceTab.TASKS && worktreeRecord?.state == app.stillwater.ai.worktree.WorktreeState.ACTIVE) {
+            vm.refreshWorktree(chat.id)
+        }
+    }
 
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -264,8 +291,7 @@ internal fun ProjectWorkspace(
                             tasks = liveTasks,
                             message = worktreeMessage,
                             busy = busy,
-                            // Git/worktree availability is checked by the actions and reported in `message`.
-                            supported = true,
+                            supported = worktreeSupported,
                         )
                         WorktreesPanel(
                             state = state,
@@ -295,14 +321,23 @@ internal fun ProjectWorkspace(
                                 val workingDir = remember(worktreeRecord, sandboxDir) {
                                     worktreeFolder(worktreeRecord, sandboxDir)
                                 }
+                                // The chat's own host override wins over the sandbox's target; a remote/Termux
+                                // target gets TerminalAccess' clear refusal rather than silently using this phone.
+                                val targetHostId = chat.executionHostId ?: sandbox.executionHostId
+                                    ?: TerminalAccess.BUILT_IN_HOST_ID
+                                val targetHostName = if (targetHostId == TerminalAccess.BUILT_IN_HOST_ID) {
+                                    TerminalAccess.BUILT_IN_HOST_NAME
+                                } else {
+                                    hosts.firstOrNull { it.id == targetHostId }?.name ?: "Removed host"
+                                }
                                 // Scrolls as a whole because the panel's own output box is separately capped and
                                 // scrolled; the shell session itself lives in `Terminals` and survives tab switches.
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                                     TerminalPanel(
                                         terminals = terminals,
                                         target = TerminalTarget(
-                                            hostId = TerminalAccess.BUILT_IN_HOST_ID,
-                                            hostName = TerminalAccess.BUILT_IN_HOST_NAME,
+                                            hostId = targetHostId,
+                                            hostName = targetHostName,
                                             sandboxId = sandbox.id,
                                             workingDir = workingDir,
                                             label = sandbox.name,

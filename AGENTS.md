@@ -64,7 +64,10 @@ app/src/main/java/app/stillwater/
                       Worktrees manager, GitRunner/ProcessGitRunner port and WorktreeRules path/branch checks;
                       folders are <sandbox>/.worktrees/<chatId> (hidden, inside the sandbox; not a security
                       boundary). ChatSession resolves a chat's worktree folder for native tools; UI panel is
-                      ui/ai/WorktreesPanel.kt (mounted later by #91)
+                      ui/ai/WorktreesPanel.kt (mounted in Code mode's Tasks tab by #91)
+  ai/diff             read-only changed-files diff viewer (#104): ChangedFile/GitStatus, GitStatusParser for
+                      porcelain v2/v1 -z, DiffParser (unified/combined/binary/large, side-by-side pairing), Diffs
+                      (local sandbox/worktree Git only); UI panel ui/ai/ChangedFilesPanel.kt in Code mode's Changes tab
   ai/harness          harness adapters and execution hosts (#74): HarnessAdapter/HarnessSession/HarnessEvent, ExecutionHost
                       + HostCapabilities, HarnessRegistry.resolve (fail closed), HarnessApprovalGate/HarnessRun (approvals
                       through SandboxPolicy, resume cursor); NativeWavepoolHarness on AndroidExecutionHost is the default;
@@ -72,8 +75,9 @@ app/src/main/java/app/stillwater/
                       (ai_hosts, ai_harness_sessions); ChatSession.replyThroughHarness runs external chats (#128);
                       termux/ (Set up Termux, #77: TermuxBridge runs only the fixed TermuxScripts via RUN_COMMAND)
   ai/terminal         owner's own terminal (#105): TerminalBackend/LocalShellTerminalBackend (ProcessBuilder sh in the
-                      sandbox folder), Terminals (one session per sandbox and chat/user), pure TerminalScreenModel;
-                      independent of harnesses, tools and approvals; UI panel ui/ai/TerminalPanel.kt
+                      sandbox or worktree folder), Terminals (one session per sandbox and chat/user), pure
+                      TerminalScreenModel; independent of harnesses, tools and approvals; UI panel
+                      ui/ai/TerminalPanel.kt in Code mode's Terminal tab
   ai/connect          one-click cloud connections: CloudProvider presets (key pages, model preference), OpenRouter PKCE sign-in
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)

@@ -272,7 +272,7 @@ refreshes, merges and removes worktrees in the phone's sandbox folder using the 
 `ChatSession.worktreeFolderFor` redirects only the built-in native tools (and Python) to a chat's active
 worktree folder. External harnesses on OpenCode, Termux or a remote host keep their own workspace
 (`host.workingDirFor(sandboxId)`); `ChatSession.replyThroughHarness` does not create host-side worktrees
-and a host without `git` doesn't offer them. Worktrees are not a security boundary: they live inside the
+and the host's `git` isn't used. Worktrees use the phone's `git` on the local sandbox folder. Worktrees are not a security boundary: they live inside the
 sandbox folder and the sandbox's settings and approvals still apply. See
 [AI worktrees](architecture.md#ai-worktrees-84).
 

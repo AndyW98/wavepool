@@ -93,16 +93,14 @@ palette and in **Daylight**, the light palette.
 
 ### Standard and code modes
 
-The code mode ([#91](https://github.com/AndyW98/wavepool/issues/91)) is planned for iteration 10
-and isn't built or mocked here, so nothing below is a requirement. What the iteration 6 shell
-leaves room for:
+Code mode ([#91](https://github.com/AndyW98/wavepool/issues/91)) is now implemented as the **Standard | Code**
+switch inside the chat's workspace (see [Workspace modes](architecture.md#workspace-modes-91)): Standard keeps
+Files and Browser, while Code adds Files, Changes, Tasks and Terminal over the same chat, thread, sandbox and
+history. The earlier notes below describe the iteration 6 shell this was designed against:
 
-- Both modes are views of the same chat (same thread, sandbox and history), so a mode switch
-  belongs to the chat home's header next to **Tools**, not to a new primary tab.
+- Both modes are views of the same chat (same thread, sandbox and history).
 - The rail and the **Tools** menu don't change between modes; Back keeps returning to the chat.
-- On a phone the header already holds **Chats**, the chat menu, **Tools** and **Settings**; a mode
-  switch there needs a compact control (the design system's segmented control or select), or it
-  goes into the chat menu.
+- On a phone a mode switch needs a compact control (the design system's segmented control or select).
 
 ## Findings from this pass
 

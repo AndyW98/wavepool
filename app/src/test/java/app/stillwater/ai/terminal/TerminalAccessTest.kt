@@ -69,9 +69,13 @@ class TerminalAccessTest {
 
     @Test fun `working directory uses the worktree override when it exists`() {
         val sandbox = temp.newFolder("sandbox")
-        val worktree = temp.newFolder("worktree")
+        val worktree = File(sandbox, ".worktrees/chat").apply { mkdirs() }
         assertEquals(sandbox.canonicalFile, TerminalAccess.resolveWorkingDir(sandbox, null))
         assertEquals(worktree.canonicalFile, TerminalAccess.resolveWorkingDir(sandbox, worktree))
+        assertNull(
+            "a folder outside the sandbox is refused",
+            TerminalAccess.resolveWorkingDir(sandbox, temp.newFolder("outside")),
+        )
     }
 
     @Test fun `working directory refuses a missing override, missing sandbox or a file`() {

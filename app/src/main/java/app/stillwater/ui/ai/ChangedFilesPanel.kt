@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -347,7 +349,11 @@ private fun ChangedFilesReady(
             DiffPane(state, wide, Modifier.weight(1f).heightIn(min = 180.dp, max = 480.dp))
         }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Phones scroll the whole panel so the header, file list and diff can't clip each other on short screens.
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             FileListPane(state, actions, Modifier.fillMaxWidth().heightIn(max = 220.dp))
             DiffPane(state, wide, Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 420.dp))
         }

@@ -79,7 +79,8 @@ class WorktreesPanelModelTest {
 
     @Test fun `the UI state picks the current chat and lists other sandbox tasks with their activity`() {
         val records = listOf(
-            WorktreeEntity("chat", "s1", "wavepool/chat", "main", ".worktrees/chat", 1, 1),
+            WorktreeEntity("chat", "s1", "wavepool/chat", "main", ".worktrees/chat", 1, 1,
+                state = WorktreeState.ACTIVE, mergeStatus = WorktreeMergeStatus.CLEAN),
             WorktreeEntity("other", "s1", "wavepool/other", "main", ".worktrees/other", 2, 2,
                 state = WorktreeState.ACTIVE, mergeStatus = WorktreeMergeStatus.CONFLICT),
             WorktreeEntity("merged", "s1", "wavepool/merged", "main", ".worktrees/merged", 3, 3,

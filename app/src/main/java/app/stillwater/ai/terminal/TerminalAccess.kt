@@ -118,7 +118,8 @@ object TerminalAccess {
         if (!sandbox.isDirectory) return null
         if (workingDirOverride == null) return sandbox
         val dir = runCatching { workingDirOverride.canonicalFile }.getOrNull() ?: return null
-        return dir.takeIf { it.isDirectory }
+        val insideSandbox = dir == sandbox || dir.path.startsWith(sandbox.path + File.separator)
+        return dir.takeIf { it.isDirectory && insideSandbox }
     }
 
     /** The header text for a terminal: host, sandbox, folder, connection and permissions. */
@@ -143,7 +144,7 @@ object TerminalAccess {
         val refusal = when {
             !supported -> unsupported(hostName)
             sandboxFolder == null -> "This sandbox's folder isn't available. It may have been deleted."
-            dir == null && target.workingDir != null -> "The chosen folder isn't available: ${target.workingDir?.path}"
+            dir == null && target.workingDir != null -> "The chosen folder isn't available: ${target.workingDir.path}"
             dir == null -> "This sandbox's folder isn't available. It may have been deleted."
             else -> null
         }

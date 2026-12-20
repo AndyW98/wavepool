@@ -172,8 +172,9 @@ class Sandboxes(
         require(id != DEFAULT_ID) { "The Default sandbox can't be deleted" }
         val sandbox = dao.get(id) ?: return
         dao.delete(id)
-        withContext(Dispatchers.IO) { folderOf(sandbox).deleteRecursively() }
+        // Close owner shells and forget other per-sandbox resources before the folder disappears (#105).
         onDeleted(sandbox)
+        withContext(Dispatchers.IO) { folderOf(sandbox).deleteRecursively() }
     }
 
     /**

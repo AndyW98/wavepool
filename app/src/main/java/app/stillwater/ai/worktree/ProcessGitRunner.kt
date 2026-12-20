@@ -35,6 +35,8 @@ class ProcessGitRunner(
                 .apply {
                     environment()["GIT_TERMINAL_PROMPT"] = "0"
                     environment()["LC_ALL"] = "C"
+                    // Read-only probes (status/diff) must not refresh and briefly lock the index behind the owner's back.
+                    environment()["GIT_OPTIONAL_LOCKS"] = "0"
                 }
                 .start()
         } catch (_: IOException) {
@@ -45,12 +47,15 @@ class ProcessGitRunner(
         try {
             runCatching { process.outputStream.close() }
             coroutineScope {
-                val stdout = async { readLimited(process.inputStream, maxOutputChars) }
-                val stderr = async { readLimited(process.errorStream, maxOutputChars) }
+                val stdout = async { runCatching { readLimited(process.inputStream, maxOutputChars) }.getOrDefault("") }
+                val stderr = async { runCatching { readLimited(process.errorStream, maxOutputChars) }.getOrDefault("") }
                 val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
                 if (!finished) {
                     process.destroyForcibly()
                     process.waitFor(1, TimeUnit.SECONDS)
+                    // A child that inherited the pipes would otherwise keep the blocking reads (and the mutex) forever.
+                    runCatching { process.inputStream.close() }
+                    runCatching { process.errorStream.close() }
                 }
                 val out = stdout.await()
                 val err = stderr.await()

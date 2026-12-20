@@ -71,8 +71,17 @@ internal fun diffArgs(file: ChangedFile, ignoreWhitespace: Boolean): List<String
     if (ignoreWhitespace) add("--ignore-all-space")
     add("--")
     if (file.untracked) add("/dev/null")
+    // Git only detects a rename when both the old and new paths are in the pathspec; with the new path alone it
+    // reports a whole new file instead of "rename from/to".
+    renameOldPath(file)?.let { add(it) }
     add(file.path)
 }
+
+/** The validated old path for a staged/unstaged renamed or copied entry, when Git should pair both pathspecs. */
+private fun renameOldPath(file: ChangedFile): String? =
+    file.oldPath?.takeIf {
+        it != file.path && (file.status == ChangeStatus.RENAMED || file.status == ChangeStatus.COPIED)
+    }
 
 /**
  * #104: reads a repository's changed files and per-file diffs through the [GitRunner] port, for the local
@@ -142,6 +151,13 @@ class Diffs(
         val target = runCatching { File(root, file.path).canonicalFile }.getOrNull()
         if (target == null || !target.path.startsWith(root.path + File.separator)) {
             return FileDiffOutcome.Failed(BAD_PATH)
+        }
+        renameOldPath(file)?.let { old ->
+            if (!safeRelativeDiffPath(old)) return FileDiffOutcome.Failed(BAD_PATH)
+            val oldTarget = runCatching { File(root, old).canonicalFile }.getOrNull()
+            if (oldTarget == null || !oldTarget.path.startsWith(root.path + File.separator)) {
+                return FileDiffOutcome.Failed(BAD_PATH)
+            }
         }
         val result = git.run(root, diffArgs(file, ignoreWhitespace))
         if (result.unavailable) return FileDiffOutcome.Unavailable(result.error ?: ProcessGitRunner.UNAVAILABLE)
