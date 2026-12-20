@@ -181,6 +181,7 @@ class ShellRenderTest {
         browser: app.stillwater.ai.browser.BrowserSession = c.browserSession,
         /** Waits (in real time) for content that arrives asynchronously, e.g. from Room flows. */
         waitForText: String? = null,
+        beforeCapture: () -> Unit = {},
         setup: (AppViewModel) -> Unit = {},
     ) {
         seed()
@@ -209,6 +210,8 @@ class ShellRenderTest {
             compose.mainClock.advanceTimeBy(1_000)
             compose.waitForIdle()
         }
+        beforeCapture()
+        compose.waitForIdle()
         val out = File("build/shell-renders").apply { mkdirs() }
         File(out, "$name.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -229,9 +232,11 @@ class ShellRenderTest {
 
     /** With AI on before the app starts, it opens to the chat (#89). */
     private fun renderChatHome(
-        name: String, width: WindowWidthSizeClass, palette: SwPalette = Palettes.default, onHost: Boolean = false,
+        name: String, width: WindowWidthSizeClass, palette: SwPalette = Palettes.default,
+        onHost: Boolean = false, withVoice: Boolean = false, showWorkspace: Boolean = false,
     ) {
         c.aiSettings.setEnabled(true)
+        if (withVoice) c.aiSettings.setSpeech(SpeechSettings(input = SpeechBackend.ANDROID, output = SpeechBackend.ANDROID))
         runBlocking {
             if (onHost) saveHost()
             val dao = c.db.ai()
@@ -250,11 +255,22 @@ class ShellRenderTest {
             ))
         }
         c.aiSettings.setLastChatId("chat")
-        render(name, width, palette = palette, waitForText = "itinerary PDF")
+        render(name, width, palette = palette, waitForText = "itinerary PDF", beforeCapture = {
+            if (showWorkspace) {
+                compose.onNodeWithContentDescription("Files and browser").performClick()
+                compose.waitUntil(15_000) { compose.onAllNodesWithText("Sandbox files").fetchSemanticsNodes().isNotEmpty() }
+            }
+        })
     }
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneChatHome() = renderChatHome("phone-chat-home", WindowWidthSizeClass.Compact)
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneChatComposer() = renderChatHome("phone-chat-composer", WindowWidthSizeClass.Compact, withVoice = true)
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneChatWorkspace() = renderChatHome("phone-chat-workspace", WindowWidthSizeClass.Compact, showWorkspace = true)
 
     /** #128: a chat that runs in OpenCode on a paired host. */
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
