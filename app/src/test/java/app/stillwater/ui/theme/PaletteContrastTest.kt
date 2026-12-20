@@ -92,9 +92,10 @@ class PaletteContrastTest {
         assertEquals(Color(0xFF7A8790), Palettes.MinimalProLight.borderStrong)
     }
 
-    @Test fun `Minimal Pro is the default and keeps the spec's teal`() {
-        assertEquals(Palettes.MinimalPro, Palettes.default)
-        assertEquals(Color(0xFF29B3B5), Palettes.default.accent)
+    @Test fun `Still Water is the default and Minimal Pro keeps the spec's teal`() {
+        assertEquals(Palettes.StillWater, Palettes.default)
+        assertEquals(Color(0xFF52D6C6), Palettes.default.accent)
+        assertEquals(Color(0xFF29B3B5), Palettes.MinimalPro.accent)
         assertEquals(Color(0xFF0A7173), Palettes.MinimalProLight.accent)
     }
 }
