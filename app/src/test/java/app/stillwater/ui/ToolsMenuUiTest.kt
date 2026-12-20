@@ -81,6 +81,13 @@ class ToolsMenuUiTest {
 
     private fun backLeavesApp() = compose.runOnIdle { !compose.activity.onBackPressedDispatcher.hasEnabledCallbacks() }
 
+    private fun assertBackOpensSandboxes() {
+        assertFalse(backLeavesApp())
+        systemBack()
+        awaitDescription("Close sandboxes")
+        assertTrue(backLeavesApp())
+    }
+
     @Test fun `with AI off the library has no Tools menu and nothing of the browser`() {
         seed(aiOn = false)
         val fixture = BrowserFixture()
@@ -124,7 +131,7 @@ class ToolsMenuUiTest {
         systemBack()
         awaitText("Trip planning")
         assertEquals(Screen.Chat, vm.screen.value)
-        assertTrue(backLeavesApp())
+        assertBackOpensSandboxes()
     }
 
     @Test fun `on a phone the library's sparkle returns to the chat home`() {
@@ -137,7 +144,7 @@ class ToolsMenuUiTest {
         awaitText("Trip planning")
         assertEquals(Screen.Chat, vm.screen.value)
         compose.onNodeWithContentDescription("Close assistant").assertDoesNotExist()
-        assertTrue(backLeavesApp())
+        assertBackOpensSandboxes()
     }
 
     @Test fun `Browser from the chat home, hidden and shown again, and back`() {
@@ -163,13 +170,13 @@ class ToolsMenuUiTest {
         clickText("Browser")
         awaitDescription("Hide browser")
         compose.runOnIdle { assertEquals("the same session comes back", 1, fixture.created.size) }
-        // System back hides the browser too, then leaves the app from the chat home.
+        // System Back hides the browser, then opens the sandbox sidebar from chat.
         assertFalse(backLeavesApp())
         systemBack()
         awaitDescription("Hide browser", present = false)
         awaitText("Trip planning")
         assertEquals(Screen.Chat, vm.screen.value)
-        assertTrue(backLeavesApp())
+        assertBackOpensSandboxes()
     }
 
     @Test fun `with the sandbox's network off the menu says why and nothing opens`() {

@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -99,11 +101,18 @@ class ChatFirstMigrationUiTest {
 
     private fun backLeavesApp() = compose.runOnIdle { !compose.activity.onBackPressedDispatcher.hasEnabledCallbacks() }
 
-    /** Back, as many times as it takes, lands on [home] and then leaves the app. */
+    /** Back returns to [home]. On a phone, the sandbox drawer is the chat home's root. */
     private fun backToHome(vm: AppViewModel, home: Screen) {
         repeat(4) { if (vm.screen.value != home) systemBack() }
         awaitScreen(vm) { it == home }
-        assertTrue("Back from the home screen leaves the app", backLeavesApp())
+        if (home == Screen.Chat && !backLeavesApp()) {
+            systemBack()
+            awaitDescription("Close sandboxes")
+            assertTrue("Back from the sidebar leaves the app", backLeavesApp())
+            click("Close sandboxes")
+        } else {
+            assertTrue("Back from the home screen leaves the app", backLeavesApp())
+        }
     }
 
     private fun assertNoAssistant() {
@@ -175,10 +184,12 @@ class ChatFirstMigrationUiTest {
         assertEquals(Screen.Library, vm.screen.value)
         backToHome(vm, Screen.Chat)
 
-        // Settings: the chat home's header.
-        click("Settings")
+        // Settings: in the sandbox sidebar, which remains open on return.
+        click("Sandboxes"); click("Settings")
         awaitScreen(vm) { it is Screen.Settings }
-        backToHome(vm, Screen.Chat)
+        systemBack()
+        awaitScreen(vm) { it == Screen.Chat }
+        click("Close sandboxes")
 
         // Browser: the old centre tab, now Tools › Browser.
         click("Tools"); clickText("Browser")
@@ -295,13 +306,16 @@ class ChatFirstMigrationUiTest {
         compose.runOnIdle { width.value = WindowWidthSizeClass.Compact }
         awaitText("Typed while unfolded")
         assertEquals(Screen.Chat, vm.screen.value)
-        // Folded: Settings moves into the header, the rail is gone.
-        assertEquals(1, compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().size)
+        // Folded: the rail is gone and Settings moves into the overlay sidebar.
+        assertEquals(0, compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithContentDescription("Chat").fetchSemanticsNodes().size)
+        click("Sandboxes")
+        awaitDescription("Settings")
+        click("Close sandboxes")
 
         compose.runOnIdle { width.value = WindowWidthSizeClass.Medium }
         awaitText("Typed while unfolded")
-        compose.onNodeWithText("Trip planning").assertExists()
+        compose.onNode(hasText("Trip planning") and !hasClickAction()).assertExists()
         assertTrue(backLeavesApp())
     }
 
