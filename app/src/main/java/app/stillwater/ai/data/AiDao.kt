@@ -215,10 +215,12 @@ interface AiDao {
 
     @Query("DELETE FROM ai_harness_sessions") suspend fun deleteAllHarnessSessions()
     @Query("DELETE FROM ai_hosts") suspend fun deleteAllExecutionHosts()
+    @Query("DELETE FROM ai_worktrees") suspend fun deleteAllWorktrees()
 
     @Transaction
     suspend fun wipeAll() {
         deleteAllHarnessSessions(); deleteAllExecutionHosts()
+        deleteAllWorktrees()
         deleteAllMessages(); deleteAllChats(); deleteAllConnections(); deleteAllApprovals(); deleteAllSiteRules()
         deleteAllSandboxActivity()
         deleteAllSandboxes() // after the chats that reference them; Default is recreated on next use

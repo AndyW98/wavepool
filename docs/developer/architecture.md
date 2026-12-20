@@ -304,7 +304,7 @@ cancellation, or a five-minute wait. It exchanges a received code at `/api/v1/au
 AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
 The browser round trip and each key page URL need checking on a device.
 
-Room has seven `ai_*` tables for connections, chats, messages, approval tiers, site exceptions (per sandbox), sandboxes and sandbox activity. The activity-scoped
+Room has ten `ai_*` tables for connections, chats, messages, approval tiers, site exceptions (per sandbox), sandboxes, sandbox activity, harness sessions, execution hosts and worktrees. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
@@ -650,6 +650,80 @@ It is not a view onto the library: library access is one of its settings
   (`AiDao.wipeAll`, after the chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
   Sandboxes are not in library backups (the exporter walks library rows) and the app sets
   `allowBackup="false"`, like the rest of the AI data.
+
+### AI worktrees (#84)
+
+Parallel tasks (#84) let two chats in the same sandbox edit a Git repository without stepping on each
+other. A **worktree** is a Git worktree folder inside the sandbox folder, `.worktrees/<chatId>`, on its
+own branch `wavepool/<chatId>`, branching from the branch the sandbox folder had checked out.
+
+**Not a security boundary.** A worktree is only a different folder under the same sandbox folder: the
+sandbox's settings, approvals, activity log and quotas still apply to every tool call. `WorktreeRules`
+keeps every path inside the sandbox folder (canonical-path check, no `..`, no symlink out, only
+`.worktrees/<safe id>`), and the dot-folder rule in `SandboxPath` hides `.worktrees/` from the file
+manager and the assistant's sandbox file tools.
+
+- **Table** `ai_worktrees` (`WorktreeEntity`, `WorktreeDao`, schema v29, auto-migration 28 → 29): one row
+  per chat (`chatId` primary key, foreign key to `ai_chats.id` `ON DELETE CASCADE`), `sandboxId` (indexed),
+  `branch`, `baseBranch`, `path` (relative to the sandbox folder), `createdAt`, `updatedAt`, `state`
+  (`ACTIVE`/`MERGED`/`REMOVED`) and `mergeStatus` (`UNKNOWN`/`CLEAN`/`CONFLICT`/`MERGED`/`UNAVAILABLE`).
+  Deleting a chat deletes its row; deleting a sandbox cascades through its chats; `AiDao.wipeAll` deletes
+  `ai_worktrees` before the chats, and "Delete all AI data" removes the sandbox folders (including
+  `.worktrees/`) whole.
+- **Git port** `ai/worktree/GitRunner` (`GitResult`: exit code, stdout, stderr or an unavailable error).
+  `ProcessGitRunner` runs the device's `git -C <dir> <arg>…` with `ProcessBuilder`, never a shell: arguments
+  are separate, output is capped, stdout and stderr are drained concurrently, and the process has a
+  timeout. A missing `git` (`IOException`, the usual case on Android outside Termux) returns `UNAVAILABLE`
+  rather than crashing, so worktrees show as unavailable with a clear reason. Branch and path names are
+  validated by `WorktreeRules`: safe chat ids `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, branch names
+  `[A-Za-z0-9][A-Za-z0-9._/_-]{0,127}` with no leading `-`, `..`, `@{`, control characters, hidden or
+  `.lock` segments and no trailing `.` or `/`.
+- **`Worktrees`** (`ai/worktree/Worktrees.kt`) serialises operations with one mutex and returns a typed
+  `WorktreeOutcome` (`Done`, `Refused`, `Unavailable`, `Failed`) with a user-facing `message`:
+  - `inspect(dir)` / `available(dir)`: the folder itself must be the repository root
+    (`rev-parse --show-toplevel` compared by canonical path), with Git available; a sandbox folder nested
+    in a larger repository is refused so a worktree can't touch files outside the sandbox. The current
+    branch comes from `symbolic-ref --short HEAD`, then `branch --show-current`.
+  - `createForChat(chatId, sandboxId, sandboxDir, baseBranch?)`: `git worktree add -b <branch> <path>
+    <base>`, saving the record only when Git succeeds; a detached repository without a branch to branch
+    from is refused.
+  - `refresh(chatId)` / `refreshAll(sandboxId)`: `rev-parse` each branch; the same commit is `CLEAN` (a
+    fresh branch, not merged); otherwise `merge-base --is-ancestor <branch> <base>` marks `MERGED`;
+    otherwise `merge-tree --write-tree <base> <branch>` maps exit 0 → `CLEAN`, 1 → `CONFLICT`, anything
+    else (an older Git) → `UNKNOWN`. Missing Git, branch or base stores `UNAVAILABLE`. The status and
+    `updatedAt` are saved.
+  - `merge(chatId)`: refuses a removed or merged worktree, a missing folder, uncommitted changes in the
+    worktree (`status --porcelain`), missing branches, a sandbox folder not checked out on `baseBranch`,
+    a branch at the base commit (no new commits), or a detected conflict. A branch the base already
+    contains is marked `MERGED`. Otherwise `git merge --no-edit <branch>` in the sandbox folder; a failure
+    runs `git merge --abort` and is returned (conflicts as `Refused`, otherwise `Failed`); success marks
+    the record `MERGED`. The folder and branch stay for an explicit `remove`.
+  - `remove(chatId)`: `git worktree remove --force <path>` (pruning a stale registration if needed) and
+    marks the record `REMOVED`; the branch is deliberately kept. A missing worktree, or one in a missing
+    sandbox folder, still marks the record removed; missing Git returns `UNAVAILABLE`.
+- **Chat folder resolution.** `ChatSession` keeps the sandbox's settings, policy, activity log and browser
+  on `sandboxId`. A new optional `worktreeFolderFor(chatId, sandboxFolder)` resolves the worktree folder on
+  every tool call (`Worktrees.activeFolder`: only an `ACTIVE` row, canonical path inside the sandbox folder,
+  and an existing directory), otherwise the sandbox folder. `ChatViewModel.sessionFor` wires it, so the
+  native tools and Python work in the worktree while the sandbox policy still applies. The sandbox locks
+  (`SandboxLocks`) are keyed by folder, so two chats in different worktrees don't share one.
+- **Starting and steering a task.** `ChatViewModel.newParallelTask(fromChatId)` creates a new chat in the
+  same sandbox (the original chat and its binding are never changed, #136), selects it, then calls
+  `createForChat`; if no worktree can be created the chat still opens and `worktreeMessage` explains why.
+  `refreshWorktree`, `refreshWorktrees`, `mergeWorktree` and `removeWorktree` run through the manager
+  (`merge`/`remove` refuse while that chat is replying) and publish their outcome; `worktreeList`,
+  `worktreesFor` and `worktreeFor` expose records as flows. `ui/ai/WorktreesPanel.kt` (with the pure
+  `WorktreesModel.kt`) is a standalone panel for #91 to mount: current branch, folder and merge status,
+  Refresh, Start a parallel task, Merge and Remove (each destructive action behind an `AlertDialog`), and
+  the other tasks in the sandbox with running/needs-approval activity. It uses `Sw.*` tokens only.
+- **Limitations and device validation.** Worktrees run the device's `git` for the local sandbox folder
+  only; external harnesses (OpenCode, Termux, remote hosts) don't create host-side worktrees in this
+  slice, and a host or device without Git shows worktrees as unavailable. Deleting a chat or sandbox leaves
+  its worktree folder and branch on disk until an explicit Remove (or "Delete all AI data"). Real
+  `git worktree add`/`merge`/`merge-tree`, old-Git fallbacks and a device without `git` need checking on an
+  Android device; `WorktreesTest` uses a fake `GitRunner`, `WorktreeRulesTest` covers the rules,
+  `WorktreeStoreTest` the Room cascades, `WorktreesPanelModelTest` the panel model and `MigrationTest`
+  checks 28 → 29.
 
 ## Isolate a part (on-device separation)
 

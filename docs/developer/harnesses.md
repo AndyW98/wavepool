@@ -265,6 +265,17 @@ the SDK, plus an authenticated HTTP API in the shape of the OpenCode one. Its `c
 answer. That is a new component with its own security review, so it moves to a later iteration. Like OpenCode, the
 SDK publishes no Android build (Linux, macOS and Windows packages only).
 
+## Worktrees and external harnesses (#84)
+
+Git worktrees for parallel tasks are a local-sandbox feature: `Worktrees` (`ai/worktree/`) creates,
+refreshes, merges and removes worktrees in the phone's sandbox folder using the device's `git`, and
+`ChatSession.worktreeFolderFor` redirects only the built-in native tools (and Python) to a chat's active
+worktree folder. External harnesses on OpenCode, Termux or a remote host keep their own workspace
+(`host.workingDirFor(sandboxId)`); `ChatSession.replyThroughHarness` does not create host-side worktrees
+and a host without `git` doesn't offer them. Worktrees are not a security boundary: they live inside the
+sandbox folder and the sandbox's settings and approvals still apply. See
+[AI worktrees](architecture.md#ai-worktrees-84).
+
 ## Testing
 
 `app/src/test/java/app/stillwater/testing/FakeHarness.kt` has `FakeExecutionHost` (scriptable capabilities,
