@@ -163,6 +163,8 @@ class SandboxPolicyTest {
                 "copy_sandbox_file_to_library" to setOf(LIBRARY_WRITE, CODE),
                 "copy_library_file_to_sandbox" to setOf(LIBRARY_READ, CODE),
                 "phone_read_screen" to setOf(PHONE_READ),
+                "phone_open_app" to setOf(PHONE_ACT), "phone_open_link" to setOf(PHONE_ACT), "phone_tap" to setOf(PHONE_ACT),
+                "phone_type" to setOf(PHONE_ACT), "phone_scroll" to setOf(PHONE_ACT), "phone_navigate" to setOf(PHONE_ACT),
                 "create_plugin" to setOf(NONE),
                 "request_sandbox_folder" to setOf(NONE),
                 "request_sandbox_file_read" to setOf(NONE),
