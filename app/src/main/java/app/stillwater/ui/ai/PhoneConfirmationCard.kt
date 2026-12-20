@@ -47,7 +47,7 @@ internal fun PhoneConfirmationDetails(confirmation: PhoneConfirmation) {
             confirmation.categories.forEach { Text("⚠ ${it.label}", color = Sw.Warning, fontWeight = FontWeight.Medium) }
             Text("Wave Pool always asks before this, every time.", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
         } else {
-            Text("Nothing sensitive was found, but each tap, text and app opened is still checked with you.",
+            Text("Nothing sensitive was found on this screen. Check it's what you asked for.",
                 color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
         }
     }
