@@ -91,11 +91,12 @@ class SandboxesSectionTest {
         show()
         awaitText("Default")
 
-        compose.onAllNodesWithText("On")[0].performClick()
+        // #157: sections run Files and code, then Network and browser, so Run code's "On" comes first.
+        compose.onAllNodesWithText("On")[1].performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.network == SandboxSwitch.ON }
         compose.onNodeWithText("Read only").performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess == SandboxLibraryAccess.READ_ONLY }
-        compose.onAllNodesWithText("On")[1].performClick()
+        compose.onAllNodesWithText("On")[0].performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.codeExecution == SandboxSwitch.ON }
         compose.onNodeWithContentDescription("Browser").performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.browser == false }

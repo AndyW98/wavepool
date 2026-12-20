@@ -133,10 +133,6 @@ internal fun SandboxSidebar(
         val panel = Modifier.fillMaxHeight().background(Sw.Sidebar)
             .let { if (placement == SidebarPlacement.DOCKED) it.width(DockedSessionListWidth) else it.weight(1f) }
         when {
-            creating -> SandboxNamePane(panel, onCancel = { creating = false }, onCreate = {
-                vm.addSandbox(it)
-                creating = false
-            })
             selected != null -> SessionPanel(
                 vm, selected, chats, sandboxes, tasks, openChatId, compact = placement == SidebarPlacement.DOCKED,
                 onChatOpened = onChatOpened, onOpenSettings = { settingsFor = selected.id }, modifier = panel,
@@ -144,20 +140,11 @@ internal fun SandboxSidebar(
             else -> Box(panel)
         }
     }
-    settingsFor?.let { id -> SandboxSettingsDialog(id) { settingsFor = null } }
-}
-
-@Composable
-private fun SandboxNamePane(modifier: Modifier, onCancel: () -> Unit, onCreate: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(NEW_SANDBOX, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text("Create") }
-        }
+    if (creating) NewSandboxDialog(onDismiss = { creating = false }) { name, config ->
+        vm.addSandbox(name, config)
+        creating = false
     }
+    settingsFor?.let { id -> SandboxSettingsDialog(id) { settingsFor = null } }
 }
 
 @Composable
