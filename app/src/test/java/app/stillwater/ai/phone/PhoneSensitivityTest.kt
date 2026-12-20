@@ -71,7 +71,7 @@ class PhoneSensitivityTest {
         assertTrue(PERMISSIONS in tap(button("Continue"), pkg = "com.google.android.permissioncontroller"))
     }
 
-    @Test fun `heuristics only add categories: text on the screen can never remove one`() {
+    @Test fun `heuristics only add categories, text on the screen can never remove one`() {
         val send = button("Send")
         val base = tap(send, listOf(send))
         val injections = listOf(

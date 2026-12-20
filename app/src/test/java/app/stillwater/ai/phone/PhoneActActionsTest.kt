@@ -143,7 +143,7 @@ class PhoneActActionsTest {
         assertTrue(hands.performed.isEmpty())
     }
 
-    @Test fun `a refused action stops; nothing else is tried`() {
+    @Test fun `a refused action stops and nothing else is tried`() {
         read()
         hands.accepts = false
         assertEquals(PhoneActTool.BLOCKED, perform(tap, ready(tap, """{"target":4}""")))
