@@ -72,7 +72,7 @@ def lerp(a, b, t):
 
 
 SURFACES = ["rail", "sidebar", "content", "card", "cardHigh", "elevated"]
-PAGE = ["content", "card", "cardHigh"]
+PAGE = ["content", "card", "cardHigh", "elevated"]  # elevated: the proposal puts sheets and menus there
 
 
 def checks(p):
@@ -86,7 +86,7 @@ def checks(p):
             rows.append((fg, bg, 4.5, "body text"))
     rows += [("onAccent", "accent", 4.5, "button label"), ("text", "accentDeep", 4.5, "selected segment"),
              ("accent", "accentDeep", 4.5, "selected item label")]
-    for bg in PAGE + ["elevated"]:
+    for bg in PAGE:
         rows.append(("borderStrong", bg, 3.0, "control outline (non-text)"))
         rows.append(("derivedBorderStrong", bg, 3.0, "today's derived outline, for comparison"))
         rows.append(("accent", bg, 3.0, "focus ring / active icon (non-text)"))

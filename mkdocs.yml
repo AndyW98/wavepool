@@ -66,6 +66,7 @@ nav:
       - Design system: developer/design-system.md
       - Chat-first migration: developer/chat-first-migration.md
       - Chat and workspace proposals: developer/iteration-9-design.md
+      - Iteration 11 Minimal Pro design: developer/iteration-11-design.md
       - Android harness packaging: developer/android-harness-packaging.md
       - Harness adapters and execution hosts: developer/harnesses.md
       - Building: developer/building.md
