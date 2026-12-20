@@ -75,6 +75,22 @@ internal class ChatViewModel(
     val preparing = _preparing.asStateFlow()
     private var preparation: Job? = null
 
+    /** #137: what every chat is doing now (running, waiting for an approval), for the sidebar's dots and pills. */
+    val liveTasks: kotlinx.coroutines.flow.StateFlow<Map<String, app.stillwater.ai.agent.LiveTask>> =
+        status?.tasks ?: MutableStateFlow(emptyMap())
+    private val _sidebarSandboxId = MutableStateFlow(settings.lastSandboxId ?: Sandboxes.DEFAULT_ID)
+
+    /**
+     * #137: the sandbox selected in the sidebar, which is also where new chats go (`lastSandboxId`). Selecting one
+     * never moves a chat: chats stay bound to their sandbox for life (#136).
+     */
+    val sidebarSandboxId = _sidebarSandboxId.asStateFlow()
+
+    fun selectSandbox(id: String) {
+        settings.setLastSandboxId(id.takeUnless { it == Sandboxes.DEFAULT_ID })
+        _sidebarSandboxId.value = id
+    }
+
     init {
         // The shell's strip (#93) opens the chat whose task it shows.
         status?.let { shared ->
@@ -151,7 +167,7 @@ internal class ChatViewModel(
     fun newChatIn(sandboxId: String, fromChatId: String?, carryDraft: Boolean) = viewModelScope.launch {
         client.request {
             val target = if (sandboxId == Sandboxes.DEFAULT_ID) sandboxes.ensureDefault() else sandboxes.get(sandboxId) ?: return@request
-            settings.setLastSandboxId(target.id.takeUnless { it == Sandboxes.DEFAULT_ID })
+            selectSandbox(target.id)
             createChatIn(target.id, carried(fromChatId, carryDraft))
         }
     }
@@ -169,9 +185,18 @@ internal class ChatViewModel(
         if (name.isBlank()) return@launch
         client.request {
             val sandbox = sandboxes.create(name)
-            settings.setLastSandboxId(sandbox.id)
+            selectSandbox(sandbox.id)
             createChatIn(sandbox.id, carried(fromChatId, carryDraft))
         }
+    }
+
+    /**
+     * #137: the sidebar's **+**: creates a sandbox (everything off, as every new sandbox) and selects it, so its panel
+     * shows and new chats go there. No chat is created or moved.
+     */
+    fun addSandbox(name: String) = viewModelScope.launch {
+        if (name.isBlank()) return@launch
+        client.request { selectSandbox(sandboxes.create(name).id) }
     }
 
     private fun carried(fromChatId: String?, carryDraft: Boolean) =

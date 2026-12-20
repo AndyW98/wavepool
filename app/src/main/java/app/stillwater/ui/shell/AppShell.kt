@@ -514,8 +514,9 @@ fun StillwaterRoot(
 
 /**
  * The chat home (#89): the assistant full screen, without a file in context. Its header has the Tools menu (#90: Files,
- * Browser) and, on phones, Settings; on wider screens the rail has Settings and Downloads. Shares the companion chat's
- * view model, so the open chat and its draft follow between them.
+ * Browser) and, on phones, the Sandboxes button that opens the sandbox sidebar (#137), whose rail has Settings; on
+ * wider screens the sidebar is docked and the app's rail has Settings and Downloads. Shares the companion chat's view
+ * model, so the open chat and its draft follow between them.
  */
 @Composable
 private fun HomeChat(
@@ -535,12 +536,10 @@ private fun HomeChat(
             openActivity = { vm.open(Screen.SandboxActivity(it)) },
             showMessage = vm::showMessage,
         ),
-        actions = {
-            toolsMenu()
-            if (!wide) {
-                IconButton(onClick = { vm.open(Screen.Settings()) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Sw.TextDim) }
-            }
-        },
+        // #137: the sandbox sidebar, docked when there's room; on phones Settings sits at the foot of its rail.
+        sidebar = if (wide) app.stillwater.ui.ai.SidebarPlacement.DOCKED else app.stillwater.ui.ai.SidebarPlacement.OVERLAY,
+        onOpenAppSettings = if (wide) null else { { vm.open(Screen.Settings()) } },
+        actions = { toolsMenu() },
     )
 }
 

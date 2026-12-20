@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Close
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,6 +102,13 @@ internal fun ChatPanel(
     onOpenBrowser: (sandboxId: String?) -> Unit,
     onOpenSettings: () -> Unit = {},
     projectNavigation: ProjectNavigation? = null,
+    /**
+     * #137: the chat home's sandbox sidebar, over the chat on phones (hidden until opened) or docked beside it; null
+     * for the companion chat beside a file, which keeps its **Chats** list.
+     */
+    sidebar: SidebarPlacement? = null,
+    /** The app's Settings at the foot of the sidebar's rail (#137); null where another rail already has it. */
+    onOpenAppSettings: (() -> Unit)? = null,
     /** The chat home's navigation (#89), at the end of the header. */
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -157,12 +166,41 @@ internal fun ChatPanel(
     val home = onFocus == null && onDismiss == null
     val shape = if (home) RoundedCornerShape(0.dp)
         else RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
-    Surface(color = Sw.Card, contentColor = Sw.Text, modifier = modifier, shape = shape) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            ChatContents(
-                vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
-                openBrowser, docked && !focused, focused, onFocus, onOpenSettings, projectNavigation, actions,
+    // #137: hidden by default on phones; Back on the chat opens it, and Back with it open leaves (it's the root).
+    var sidebarOpen by rememberSaveable { mutableStateOf(false) }
+    val overlay = sidebar == SidebarPlacement.OVERLAY
+    BackHandler(enabled = overlay && !sidebarOpen) { sidebarOpen = true }
+    val openChatId = vm.selected.collectAsStateWithLifecycle().value?.chatId
+    val chatColumn: @Composable (Modifier) -> Unit = { columnModifier ->
+        Surface(color = Sw.Card, contentColor = Sw.Text, modifier = columnModifier, shape = shape) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                ChatContents(
+                    vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
+                    openBrowser, docked && !focused, focused, onFocus, onOpenSettings, projectNavigation,
+                    onOpenSidebar = if (overlay) { { sidebarOpen = true } } else null,
+                    showChats = sidebar == null,
+                    actions = actions,
+                )
+            }
+        }
+    }
+    when (sidebar) {
+        null -> chatColumn(modifier)
+        SidebarPlacement.DOCKED -> Row(modifier) {
+            SandboxSidebar(vm, openChatId, sidebar, onChatOpened = {}, onOpenAppSettings = onOpenAppSettings)
+            chatColumn(Modifier.weight(1f).fillMaxHeight())
+        }
+        SidebarPlacement.OVERLAY -> Box(modifier) {
+            // The chat stays composed under the sidebar, so its draft, scroll and running reply carry on.
+            chatColumn(
+                Modifier.fillMaxSize().then(if (sidebarOpen) Modifier.semantics { hideFromAccessibility() } else Modifier),
             )
+            SidebarDrawer(sidebarOpen, onClose = { sidebarOpen = false }) { drawerModifier ->
+                SandboxSidebar(
+                    vm, openChatId, sidebar, onChatOpened = { sidebarOpen = false },
+                    onOpenAppSettings = onOpenAppSettings, modifier = drawerModifier,
+                )
+            }
         }
     }
 }
@@ -172,6 +210,10 @@ private fun ChatContents(
     vm: ChatViewModel, target: ChatTarget?, onDismiss: (() -> Unit)?, modifier: Modifier,
     onOpenBrowser: ((sandboxId: String?) -> Unit)?, docked: Boolean, focused: Boolean, onFocus: (() -> Unit)?, onOpenSettings: () -> Unit,
     projectNavigation: ProjectNavigation?,
+    /** #137: opens the sandbox sidebar (the header's leading button); null where the sidebar is docked or absent. */
+    onOpenSidebar: (() -> Unit)?,
+    /** The global **Chats** list: only where there's no sandbox sidebar (the companion chat beside a file). */
+    showChats: Boolean,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
@@ -199,8 +241,15 @@ private fun ChatContents(
 
     Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onOpenSidebar != null) {
+                ChatIconTooltip(SANDBOXES) {
+                    IconButton(onClick = onOpenSidebar, modifier = Modifier.offset(x = (-12).dp)) {
+                        Icon(Icons.Outlined.Menu, SANDBOXES, tint = Sw.TextDim)
+                    }
+                }
+            }
             Text("Assistant", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { history = true }) { Text("Chats") }
+            if (showChats) TextButton(onClick = { history = true }) { Text("Chats") }
             if (onFocus != null) {
                 val focusLabel = if (focused) "Return to companion chat" else "Full-screen chat"
                 ChatIconTooltip(focusLabel) {
