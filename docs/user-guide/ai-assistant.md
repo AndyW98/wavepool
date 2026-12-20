@@ -81,6 +81,8 @@ reply as stopped, as described under [Voice mode](#voice-mode).
 - In the library, **Tools** has the same list, with **Files** checked.
 - Links and files shared to Wave Pool still open in the library, with the chat one Back away.
 - With the app lock on, the chat isn't shown until you unlock; your draft is kept.
+- The **[Terminal](terminal.md)** panel is your own shell on this phone, separate from the assistant's
+  approvals and task log.
 
 </div>
 

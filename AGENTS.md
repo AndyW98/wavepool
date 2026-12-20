@@ -66,6 +66,9 @@ app/src/main/java/app/stillwater/
                       opencode/ (OpenCode over HTTP, #75), remote/PinnedTls (#78), ExecutionHosts + HarnessStore
                       (ai_hosts, ai_harness_sessions); ChatSession.replyThroughHarness runs external chats (#128);
                       termux/ (Set up Termux, #77: TermuxBridge runs only the fixed TermuxScripts via RUN_COMMAND)
+  ai/terminal         owner's own terminal (#105): TerminalBackend/LocalShellTerminalBackend (ProcessBuilder sh in the
+                      sandbox folder), Terminals (one session per sandbox and chat/user), pure TerminalScreenModel;
+                      independent of harnesses, tools and approvals; UI panel ui/ai/TerminalPanel.kt
   ai/connect          one-click cloud connections: CloudProvider presets (key pages, model preference), OpenRouter PKCE sign-in
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)

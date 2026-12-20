@@ -457,7 +457,8 @@ It is not a view onto the library: library access is one of its settings
   A request already sent cannot be recalled. Downloads approved and transferred to the library
   queue are managed by that queue.
 - **Process isolation limits.** Android grants network access to the app UID. These controls cover
-  the app's supported tool and browser paths. There is no shell or external harness in this scope.
+  the app's supported tool and browser paths. The owner's terminal (#105, below) is a separate,
+  owner-operated shell and isn't an assistant tool, so these settings don't limit it.
   A future native or remote runtime must enforce sandbox egress at its process or host boundary
   before Wave Pool hands it operations. It must grant model access through a dedicated provider
   channel and preserve approval and audit boundaries.
@@ -650,6 +651,47 @@ It is not a view onto the library: library access is one of its settings
   (`AiDao.wipeAll`, after the chats) and the whole `filesDir/sandboxes/` tree plus the old preference (`Sandboxes.deleteAllFiles`).
   Sandboxes are not in library backups (the exporter walks library rows) and the app sets
   `allowBackup="false"`, like the rest of the AI data.
+
+### User terminal (#105)
+
+The owner's own shell, reached from the terminal panel (`ui/ai/TerminalPanel.kt`), is separate from the assistant's
+harnesses, tools and approvals: nothing in `AiAgent`, the action registry or a `HarnessAdapter` can open, drive or
+see it. A manual terminal therefore works while no harness exists, and harness execution is unchanged.
+
+- **Port and backend (`ai/terminal`).** `TerminalBackend.open(target, limits)` returns `TerminalOpen.Opened(handle)`,
+  `Refused(reason)` or `Unsupported(reason)`; `TerminalHandle` has a capped `StateFlow<TerminalOutput>`, a
+  `StateFlow<TerminalState>`, `write(text)`, `resize(cols, rows)` and `close()`. `LocalShellTerminalBackend` is the
+  only backend in this slice: it starts `/system/bin/sh` directly with `ProcessBuilder` (no command string to inject
+  into, merged stdout/stderr, `TERM=dumb`) in the sandbox folder from an injected `folderOf` resolver (in
+  `AppContainer`, `sandboxes::folderForChat`). A `TerminalTarget.workingDir` override (an active worktree, #91) is
+  canonicalised and must be an existing folder; `TerminalAccess.resolveWorkingDir` refuses rather than guessing.
+  Output is kept in a `TerminalBuffer` capped at 2,000 lines and about 200 KiB (and 4,096 characters per line), and
+  the reader runs in the app scope so closing a panel doesn't kill a running command. Closing stops the process
+  (`close()` sends SIGTERM and kills it after two seconds); the shell is line-oriented with no prompt, because
+  there is no PTY.
+- **Sessions (`Terminals`, `AppContainer.terminals`).** One persistent session per `(sandboxId, owner)`, where the
+  owner is `"user"` or a chat id (`TerminalKey`). Opening is the owner's explicit action from the panel (**Start
+  terminal** is the confirmation); `open` reuses a running session and replaces an ended or refused one; `close`,
+  `closeSandbox` and `closeAll` end processes. Turning AI off (`aiSettings.onDisabled`), deleting a sandbox
+  (`Sandboxes.onDeleted`) and "Delete all AI data" close the matching sessions so no shell is left behind.
+- **Access and wording.** `TerminalAccess` is pure policy: only the built-in Android host has a shell; a selected
+  remote host or Termux host returns `TerminalState.Unsupported` and a clear refusal, never a silent local shell.
+  `TerminalAccess.notice` / `terminalNotice(sandboxName, host, cwd)` states: *"This terminal is yours: commands run
+  outside the agent's approvals and aren't in the agent's task log."* and shows host, sandbox, folder, connection
+  and permissions. A terminal is **owner-operated and is not a sandbox boundary**: its commands are not checked by
+  `SandboxPolicy`, need no approval, and are not written to the sandbox activity log or the agent's task card.
+- **Panel model and UI.** `TerminalScreenModel` is pure: folds capped `TerminalOutput` snapshots into a transcript,
+  adds local `$ command` echoes on submit (the pipe shell doesn't echo input), keeps capped input history with
+  Up/Down and a draft, clear, copy text and status labels. `TerminalPanel` is standalone (not yet mounted: #91 will
+  place it in Code mode or the header Tools menu) and takes `Terminals`, the `TerminalTarget`, sandbox name and an
+  optional chat id; it shows the notice and host/cwd/permissions before a **Start terminal** button, then a
+  monospace selectable output area and an input row with Run, history and copy/clear/stop buttons.
+- **Limitations.** No PTY: no prompt, colours, cursor keys or Ctrl-C; `resize` is accepted and reported as a no-op
+  note. Remote and Termux host terminals are not implemented in this slice. The changed-files diff viewer (#91)
+  isn't built yet; the shell works in the sandbox/worktree folder, so files it changes will show there once it is.
+  Needs checking on a real device: starting `/system/bin/sh` from the app process, interactive stdin over the pipe,
+  output and exit observation, capping under noisy commands, killing a shell with a child process, and deleting a
+  sandbox folder while its shell session is closing.
 
 ## Isolate a part (on-device separation)
 
