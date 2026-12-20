@@ -336,7 +336,8 @@ class ChatFirstMigrationUiTest {
         val vm = AppViewModel(c)
         val width = mutableStateOf(WindowWidthSizeClass.Medium)
         compose.setContent { StillwaterTheme(Palettes.default) { StillwaterRoot(vm, width.value, BrowserFixture().session) } }
-        awaitText("Trip planning")
+        awaitDescription("Chat details")
+        awaitText("Message")
         compose.onNodeWithText("Message").performTextInput("Typed while unfolded")
 
         compose.runOnIdle { width.value = WindowWidthSizeClass.Compact }
