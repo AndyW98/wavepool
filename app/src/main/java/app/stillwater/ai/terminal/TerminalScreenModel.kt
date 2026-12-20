@@ -133,6 +133,7 @@ fun terminalStatusLabel(state: TerminalState, host: String, cwd: String): String
     TerminalState.Closed -> "Session closed"
     TerminalState.Starting -> "Starting on $host…"
     is TerminalState.Running -> "Running on $host · $cwd"
+    is TerminalState.Reconnecting -> "Connection lost: reconnecting to $host (${state.attempt} of ${state.of})…"
     is TerminalState.Exited -> "Shell ended (exit code ${state.code})"
     is TerminalState.Failed -> "Couldn't start: ${state.reason}"
     is TerminalState.Unsupported -> state.reason

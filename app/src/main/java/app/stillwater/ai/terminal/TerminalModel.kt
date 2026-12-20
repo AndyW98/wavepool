@@ -30,7 +30,7 @@ data class TerminalOutput(
 data class TerminalResize(val cols: Int, val rows: Int, val applied: Boolean = false) {
     val note: String
         get() = if (applied) {
-            "Terminal resized to ${cols.coerceAtLeast(1)}×${rows.coerceAtLeast(1)}."
+            "Terminal size: ${cols.coerceAtLeast(1)}×${rows.coerceAtLeast(1)}."
         } else {
             "Resize isn't supported yet (no PTY); the shell keeps its default width " +
                 "(${cols.coerceAtLeast(1)}×${rows.coerceAtLeast(1)} requested)."
@@ -44,11 +44,20 @@ data class TerminalResize(val cols: Int, val rows: Int, val applied: Boolean = f
  * `\r\n` is one line break, and a lone `\r` also starts a new line: without a PTY there is no in-place progress
  * redraw, so progress bars show as lines.
  */
-class TerminalBuffer(private val limits: TerminalLimits = TerminalLimits()) {
+class TerminalBuffer(
+    private val limits: TerminalLimits = TerminalLimits(),
+    /**
+     * A real terminal's output (#153): a lone `\r` returns to the start of the line, so what follows replaces it (a
+     * prompt redrawn, a progress bar), and `\b` removes the character before it. Off for the pipe shell.
+     */
+    private val interactive: Boolean = false,
+) {
     private val lines = ArrayDeque<String>()
     private var bytes = 0
     private var open = false
     private var dropped = 0
+    /** Interactive only: a `\r` was seen, so the next text replaces the open line. */
+    private var returned = false
 
     val snapshot: TerminalOutput get() = TerminalOutput(lines.toList(), dropped, open)
 
@@ -58,17 +67,27 @@ class TerminalBuffer(private val limits: TerminalLimits = TerminalLimits()) {
         while (i < chunk.length) {
             when (chunk[i]) {
                 '\r' -> {
-                    if (i + 1 < chunk.length && chunk[i + 1] == '\n') i++
-                    endLine()
+                    if (i + 1 < chunk.length && chunk[i + 1] == '\n') {
+                        i++
+                        endLine()
+                    } else if (interactive) {
+                        returned = true
+                    } else {
+                        endLine()
+                    }
                     i++
                 }
                 '\n' -> {
                     endLine()
                     i++
                 }
+                '\b' -> {
+                    if (interactive) backspace() else text("\b")
+                    i++
+                }
                 else -> {
                     val start = i
-                    while (i < chunk.length && chunk[i] != '\n' && chunk[i] != '\r') i++
+                    while (i < chunk.length && chunk[i] != '\n' && chunk[i] != '\r' && chunk[i] != '\b') i++
                     text(chunk.substring(start, i))
                 }
             }
@@ -81,11 +100,20 @@ class TerminalBuffer(private val limits: TerminalLimits = TerminalLimits()) {
         lines.clear()
         bytes = 0
         open = false
+        returned = false
         dropped = 0
     }
 
     private fun text(part: String) {
         if (part.isEmpty()) return
+        if (returned) {
+            returned = false
+            if (open && lines.isNotEmpty()) {
+                val old = lines.removeLast()
+                bytes -= old.byteLength()
+                open = false
+            }
+        }
         if (open && lines.isNotEmpty()) {
             val old = lines.removeLast()
             bytes -= old.byteLength()
@@ -103,7 +131,17 @@ class TerminalBuffer(private val limits: TerminalLimits = TerminalLimits()) {
     private fun endLine() {
         if (!open) lines.addLast("") // a blank line
         open = false
+        returned = false
         trim()
+    }
+
+    private fun backspace() {
+        if (!open || lines.isEmpty()) return
+        val old = lines.removeLast()
+        bytes -= old.byteLength()
+        val next = old.dropLast(1)
+        lines.addLast(next)
+        bytes += next.byteLength()
     }
 
     private fun cap(line: String): String {

@@ -11,13 +11,13 @@ sealed interface TerminalOpen {
     /** The host has a backend but couldn't start here (for example, the sandbox folder is unavailable). */
     data class Refused(val reason: String) : TerminalOpen
 
-    /** The chosen host has no shell backend yet (remote hosts and Termux; see [TerminalAccess.NO_REMOTE]). */
+    /** The chosen host can't give a shell (removed, or not an OpenCode host); see [TerminalAccess.availability]. */
     data class Unsupported(val reason: String) : TerminalOpen
 }
 
 /**
- * Where a user terminal's shell comes from (#105): the built-in local shell today; a remote or Termux host shell
- * is a later slice and refuses rather than pretending. Nothing in the assistant's tools or harnesses uses this.
+ * Where a user terminal's shell comes from: the phone shell for This phone (#105), and a PTY on the sandbox's OpenCode
+ * host for Termux and paired computers (#153). Nothing in the assistant's tools or harnesses uses this.
  */
 interface TerminalBackend {
     /** Starts an independent shell for [target]. The caller ([Terminals]) is the owner's explicit open action. */
@@ -41,11 +41,23 @@ interface TerminalHandle {
     /** Writes [text] to the shell's stdin (a command line usually ends with `\n`). */
     suspend fun write(text: String)
 
-    /** Asks the terminal to change size. No PTY yet, so this only reports the no-op note. */
+    /** Asks the terminal to change size; only a PTY ([interactive]) applies it. */
     fun resize(cols: Int, rows: Int): TerminalResize
 
     /** Ends the shell. Idempotent; doesn't wait for the process to exit. */
     fun close()
+
+    /**
+     * A real terminal (a PTY, #153): it echoes what's typed itself, takes Ctrl-C and applies [resize]. False for the
+     * phone's pipe shell, where the panel echoes commands and Stop session is the only way to interrupt.
+     */
+    val interactive: Boolean get() = false
+
+    /** The shell program as the host started it (e.g. `/bin/bash -l`); null when it isn't known. */
+    val shell: String? get() = null
+
+    /** Sends Ctrl-C to the foreground program; nothing for a shell that isn't [interactive]. */
+    suspend fun interrupt() {}
 }
 
 /**
