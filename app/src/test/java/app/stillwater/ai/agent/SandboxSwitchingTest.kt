@@ -32,7 +32,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import kotlinx.coroutines.flow.first
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -43,8 +46,9 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * The sandbox seen through a whole conversation: a chat switching sandbox mid-reply, a sandbox deleted
- * mid-reply, and plugins whose steps the sandbox treats differently.
+ * The sandbox seen through a whole conversation: a chat bound to its sandbox while another chat starts elsewhere
+ * (#136), a sandbox deleted mid-reply, a chat whose sandbox was removed, and plugins whose steps the sandbox treats
+ * differently.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -101,16 +105,20 @@ class SandboxSwitchingTest {
         fun results() = requests.drop(1).map { request -> request.messages.last { it.role == AiRole.TOOL }.text }
     }
 
-    @Test fun `switching a chat's sandbox mid-reply applies from the next round`() = runBlocking<Unit> {
-        // Code runs in Work (no library); Reading can read the library but runs no code.
+    @Test fun `a chat stays in its sandbox while a new chat starts in another mid-reply`() = runBlocking<Unit> {
+        // #136: code runs in Work (no library); Reading can read the library but runs no code.
         val work = sandboxes.create("Work")
         sandboxes.setCodeExecution(work.id, SandboxSwitch.ON)
         val reading = sandboxes.create("Reading")
         sandboxes.setLibraryAccess(reading.id, SandboxLibraryAccess.READ_ONLY)
         db.ai().createChat(AiChatEntity("chat", "Chat", connection.id, 1, 1, sandboxId = work.id))
 
-        // The owner moves the chat while the first tool call is running.
-        val code = Tool("list_sandbox_files") { db.ai().setChatSandbox("chat", reading.id) }
+        // The owner starts a new chat in Reading while the first tool call is running: the running chat stays in Work.
+        val code = Tool("list_sandbox_files") {
+            if (db.ai().getChat("reading-chat") == null) {
+                db.ai().createChat(AiChatEntity("reading-chat", "New chat", null, 2, 2, sandboxId = reading.id))
+            }
+        }
         val search = Tool("search_library")
         val provider = Scripted(listOf(code.id, code.id, search.id))
         val agent = AiAgent(AiActionRegistry(listOf(search, code)), AiApprovals(db.ai()))
@@ -118,17 +126,39 @@ class SandboxSwitchingTest {
             sandboxes::folderForChat)
         withTimeout(10_000) { checkNotNull(session.send("Go")).join() }
 
-        assertEquals(
-            listOf(listOf(code.id), listOf(search.id), listOf(search.id), listOf(search.id)),
-            provider.offered(),
-        )
-        assertEquals(
-            listOf("list_sandbox_files ran", SandboxPolicy.REFUSAL_PREFIX + "running code is off in this sandbox", "search_library ran"),
-            provider.results(),
-        )
-        assertEquals(listOf(sandboxes.folderOf(work)), code.folders)
-        assertEquals(listOf(sandboxes.folderOf(reading)), search.folders)
+        assertEquals(List(4) { listOf(code.id) }, provider.offered())
+        val results = provider.results()
+        assertEquals(listOf("list_sandbox_files ran", "list_sandbox_files ran"), results.take(2))
+        assertTrue("Reading's library is never reachable from Work's chat", results[2].startsWith(SandboxPolicy.REFUSAL_PREFIX))
+        assertEquals(listOf(sandboxes.folderOf(work), sandboxes.folderOf(work)), code.folders)
+        assertEquals(emptyList<File?>(), search.folders)
+        assertEquals(work.id, db.ai().getChat("chat")?.sandboxId)
+        assertEquals(reading.id, db.ai().getChat("reading-chat")?.sandboxId)
         assertNull(session.error.value)
+    }
+
+    @Test fun `a chat whose sandbox was removed is read-only`() = runBlocking<Unit> {
+        // The row outlived its sandbox (sandbox deletion normally takes its chats too): nothing may run, nothing is sent.
+        db.openHelper.writableDatabase.execSQL("PRAGMA foreign_keys = OFF")
+        db.ai().createChat(AiChatEntity("orphan", "Orphan", connection.id, 1, 1, sandboxId = "gone"))
+        val code = Tool("list_sandbox_files")
+        val provider = Scripted(listOf(code.id))
+        val session = ChatSession("orphan", db.ai(), AiAgent(AiActionRegistry(listOf(code)), AiApprovals(db.ai())),
+            sandboxes::settingsForChat, AiClient(settings) { provider }, this, sandboxes::folderForChat,
+            sandboxRemoved = sandboxes::isRemoved)
+        withTimeout(10_000) { checkNotNull(session.send("Go")).join() }
+
+        assertEquals(ChatSession.SANDBOX_REMOVED, session.error.value)
+        assertEquals("no model request", 0, provider.requests.size)
+        assertEquals(emptyList<File?>(), code.folders)
+        assertEquals("nothing was stored", 0, db.ai().observeMessages("orphan").first().size)
+        assertTrue(sandboxes.isRemoved("gone"))
+        assertFalse(sandboxes.isRemoved(null))
+        assertFalse(sandboxes.isRemoved(Sandboxes.DEFAULT_ID))
+        // Enforcement fails closed too, never falling back to Default's (here everything on) settings or folder.
+        assertEquals(SandboxSettings.ALL_OFF, sandboxes.settingsForChat("gone"))
+        assertNull(sandboxes.folderForChat("gone"))
+        assertNull(sandboxes.browserSandboxForChat("gone"))
     }
 
     @Test fun `a chat's tool calls are logged in the sandbox it is in when each call ends`() = runBlocking<Unit> {

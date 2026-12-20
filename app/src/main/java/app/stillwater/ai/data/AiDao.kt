@@ -106,11 +106,10 @@ interface AiDao {
     @Query("UPDATE ai_chats SET executionHostId = NULL, harnessId = NULL WHERE executionHostId = :hostId")
     suspend fun clearChatExecutionHost(hostId: String)
 
-    /** Moves a chat to another sandbox; null means Default. The agent reads it again on its next round. */
-    @Query("UPDATE ai_chats SET sandboxId = :sandboxId WHERE id = :chatId")
-    suspend fun setChatSandbox(chatId: String, sandboxId: String?)
+    // #136: there is deliberately no query that changes a chat's sandboxId. A chat is bound to the sandbox it was
+    // created in for life; "New chat in another sandbox…" creates a new chat instead.
 
-    /** How many chats belong to a sandbox other than Default (they are deleted with it). */
+    /** How many chats belong to a sandbox (a sandbox's chats are deleted with it). */
     @Query("SELECT COUNT(*) FROM ai_chats WHERE sandboxId = :sandboxId")
     suspend fun countChatsInSandbox(sandboxId: String): Int
 

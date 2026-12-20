@@ -277,22 +277,24 @@ class SandboxesTest {
         assertNull(observed.first())
     }
 
-    @Test fun `a chat moves between sandboxes and chats are counted per sandbox`() = runBlocking<Unit> {
+    @Test fun `chats are counted per sandbox and go with it`() = runBlocking<Unit> {
         sandboxes.ensureDefault()
         val work = sandboxes.create("Work")
-        db.ai().createChat(chat("a", null))
+        db.ai().createChat(chat("a", Sandboxes.DEFAULT_ID))
         db.ai().createChat(chat("b", work.id))
-        assertEquals(1, db.ai().countChatsInSandbox(work.id))
-
-        db.ai().setChatSandbox("a", work.id)
-        assertEquals(work.id, db.ai().getChat("a")?.sandboxId)
+        db.ai().createChat(chat("c", work.id))
         assertEquals(2, db.ai().countChatsInSandbox(work.id))
-
-        db.ai().setChatSandbox("b", null)
-        assertNull(db.ai().getChat("b")?.sandboxId)
-        assertEquals(1, db.ai().countChatsInSandbox(work.id))
+        assertEquals(1, db.ai().countChatsInSandbox(Sandboxes.DEFAULT_ID))
 
         sandboxes.delete(work.id)
-        assertEquals(listOf("b"), db.ai().observeChats().first().map { it.id })
+        assertEquals(listOf("a"), db.ai().observeChats().first().map { it.id })
+    }
+
+    @Test fun `there is no way to move a chat to another sandbox`() {
+        // #136: a chat is bound to its sandbox for life; nothing in the DAO or the chat's view model retargets it.
+        val daoMethods = app.stillwater.ai.data.AiDao::class.java.methods.map { it.name }
+        assertFalse(daoMethods.any { it.startsWith("setChatSandbox") })
+        val vmMethods = app.stillwater.ui.ai.ChatViewModel::class.java.declaredMethods.map { it.name }
+        assertFalse(vmMethods.any { it.startsWith("setSandbox") || it.startsWith("moveToSandbox") })
     }
 }

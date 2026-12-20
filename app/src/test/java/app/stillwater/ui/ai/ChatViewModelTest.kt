@@ -273,34 +273,63 @@ class ChatViewModelTest {
         assertEquals(listOf("chat"), vm.chats.first().map { it.id })
     }
 
-    @Test fun `switching a chat's sandbox saves it and new chats start in the last one picked`() = runBlocking<Unit> {
+    @Test fun `new chats are bound to the sandbox last selected for new chats, explicitly Default at first`() = runBlocking<Unit> {
         val dao = db.ai()
-        val work = sandboxes.create("Work")
-        assertNull("new chats start in Default", vm.sandboxForNewChat())
-
-        withTimeout(5000) { vm.setSandbox("chat", work.id).join() }
-        assertEquals(work.id, dao.getChat("chat")?.sandboxId)
-        assertEquals(work.id, settings.lastSandboxId)
-
+        assertEquals("new chats start in Default", Sandboxes.DEFAULT_ID, vm.sandboxForNewChat())
         withTimeout(5000) { vm.newChat().join() }
-        val created = checkNotNull(vm.selected.value).chatId
-        assertEquals(work.id, dao.getChat(created)?.sandboxId)
+        val first = checkNotNull(vm.selected.value).chatId
+        assertEquals("Default is written down, never null (#136)", Sandboxes.DEFAULT_ID, dao.getChat(first)?.sandboxId)
 
-        withTimeout(5000) { vm.setSandbox("chat", Sandboxes.DEFAULT_ID).join() }
-        assertNull("Default is stored as null", dao.getChat("chat")?.sandboxId)
-        assertNull(settings.lastSandboxId)
+        val work = sandboxes.create("Work")
+        withTimeout(5000) { vm.newChatIn(work.id, fromChatId = first, carryDraft = false).join() }
+        assertEquals(work.id, settings.lastSandboxId)
+        withTimeout(5000) { vm.newChat().join() }
+        val second = checkNotNull(vm.selected.value).chatId
+        assertEquals(work.id, dao.getChat(second)?.sandboxId)
+        assertEquals("an earlier chat keeps its sandbox", Sandboxes.DEFAULT_ID, dao.getChat(first)?.sandboxId)
+
+        withTimeout(5000) { vm.newChatIn(Sandboxes.DEFAULT_ID, fromChatId = null, carryDraft = false).join() }
+        assertNull("Default is the sandbox for new chats again", settings.lastSandboxId)
+        assertEquals(work.id, dao.getChat(second)?.sandboxId)
     }
 
-    @Test fun `an unknown or deleted sandbox is never assigned and new chats fall back to Default`() = runBlocking<Unit> {
+    @Test fun `new chat in another sandbox carries the draft and leaves the old chat untouched`() = runBlocking<Unit> {
         val dao = db.ai()
-        withTimeout(5000) { vm.setSandbox("chat", "missing").join() }
-        assertNull(dao.getChat("chat")?.sandboxId)
+        val work = sandboxes.create("Work")
+        sandboxes.ensureDefault()
+        val before = checkNotNull(dao.getChat("chat"))
+        vm.select("chat")
+        vm.setDraft("chat", "Half a thought")
+
+        withTimeout(5000) { vm.newChatIn(work.id, fromChatId = "chat", carryDraft = true).join() }
+        val created = checkNotNull(vm.selected.value).chatId
+        assertNotEquals("chat", created)
+        val chat = checkNotNull(dao.getChat(created))
+        assertEquals(work.id, chat.sandboxId)
+        assertNull("the new chat inherits no connection, instructions or files", chat.connectionId)
+        assertNull(chat.systemPrompt)
+        assertNull(chat.collectionJson)
+        assertEquals("Half a thought", vm.draft(created))
+        assertEquals("the old chat keeps its draft", "Half a thought", vm.draft("chat"))
+        assertEquals("the old chat is unchanged", before, dao.getChat("chat"))
+        assertTrue("no messages are copied", dao.observeMessages(created).first().isEmpty())
+
+        withTimeout(5000) { vm.newChatIn(work.id, fromChatId = "chat", carryDraft = false).join() }
+        assertEquals("", vm.draft(checkNotNull(vm.selected.value).chatId))
+    }
+
+    @Test fun `an unknown or deleted sandbox is never used and new chats fall back to Default`() = runBlocking<Unit> {
+        val dao = db.ai()
+        val count = vm.chats.first().size
+        withTimeout(5000) { vm.newChatIn("missing", fromChatId = "chat", carryDraft = true).join() }
+        assertEquals("no chat is created in a sandbox that doesn't exist", count, vm.chats.first().size)
 
         val work = sandboxes.create("Work")
-        withTimeout(5000) { vm.setSandbox("chat", work.id).join() }
+        withTimeout(5000) { vm.newChatIn(work.id, fromChatId = null, carryDraft = false).join() }
+        val inWork = checkNotNull(vm.selected.value).chatId
         sandboxes.delete(work.id)
-        assertNull("the chat went with its sandbox", dao.getChat("chat"))
-        assertNull(vm.sandboxForNewChat())
+        assertNull("the chat went with its sandbox", dao.getChat(inWork))
+        assertEquals(Sandboxes.DEFAULT_ID, vm.sandboxForNewChat())
     }
 
     @Test fun `sandbox defaults stay independent and a thread can clear its override`() = runBlocking<Unit> {
@@ -316,17 +345,19 @@ class ChatViewModelTest {
         sandboxes.setDefaultConnection(work.id, workModel.id)
         sandboxes.setDefaultConnection(personal.id, personalModel.id)
 
-        vm.setSandbox("chat", work.id).join()
-        vm.setConnection("chat", null).join()
-        val session = vm.sessionFor("chat")
+        vm.newChatIn(work.id, fromChatId = null, carryDraft = false).join()
+        val workChat = checkNotNull(vm.selected.value).chatId
+        vm.setConnection(workChat, null).join()
+        val session = vm.sessionFor(workChat)
         assertEquals(workModel.id, session.connection()?.id)
-        vm.setConnection("chat", personalModel.id).join()
+        vm.setConnection(workChat, personalModel.id).join()
         assertEquals(personalModel.id, session.connection()?.id)
-        vm.setConnection("chat", null).join()
+        vm.setConnection(workChat, null).join()
         assertEquals(workModel.id, session.connection()?.id)
 
-        vm.setSandbox("chat", personal.id).join()
-        assertEquals(personalModel.id, session.connection()?.id)
+        vm.newChatIn(personal.id, fromChatId = workChat, carryDraft = false).join()
+        assertEquals(personalModel.id, checkNotNull(vm.selected.value).connection()?.id)
+        assertEquals("the Work chat keeps Work's model", workModel.id, session.connection()?.id)
         assertEquals(workModel.id, sandboxes.get(work.id)?.defaultConnectionId)
 
         vm.newChat().join()
@@ -342,36 +373,88 @@ class ChatViewModelTest {
         assertEquals(personalModel.id, sandboxes.get(personal.id)?.defaultConnectionId)
     }
 
-    @Test fun `a new sandbox from the chat starts with everything off and takes the chat`() = runBlocking<Unit> {
-        withTimeout(5000) { vm.createSandbox("chat", "  Taxes ").join() }
-        val id = checkNotNull(db.ai().getChat("chat")?.sandboxId)
+    @Test fun `a new sandbox from the chat starts with everything off and gets a new chat`() = runBlocking<Unit> {
+        vm.setDraft("chat", "Draft")
+        withTimeout(5000) { vm.createSandbox("chat", "  Taxes ", carryDraft = true).join() }
+        val created = checkNotNull(vm.selected.value).chatId
+        val id = checkNotNull(db.ai().getChat(created)?.sandboxId)
         val taxes = checkNotNull(sandboxes.get(id))
         assertEquals("Taxes", taxes.name)
         assertEquals(SandboxSettings.ALL_OFF, taxes.settings)
         assertEquals(setOf("Default", "Taxes"), sandboxes.all().map { it.name }.toSet())
         assertEquals(id, settings.lastSandboxId)
+        assertEquals("Draft", vm.draft(created))
+        assertNull("the chat it came from stays where it was", db.ai().getChat("chat")?.sandboxId)
     }
 
-    @Test fun `the sandbox can't change while the chat is replying`() = runBlocking<Unit> {
+    @Test fun `a chat whose sandbox was removed can't send and continues in a new chat`() = runBlocking<Unit> {
+        val dao = db.ai()
+        db.openHelper.writableDatabase.execSQL("PRAGMA foreign_keys = OFF")
+        dao.createChat(AiChatEntity("orphan", "Orphan", connection.id, 1, 1, sandboxId = "gone"))
+        db.openHelper.writableDatabase.execSQL("PRAGMA foreign_keys = ON")
+        val session = vm.sessionFor("orphan")
+        withTimeout(5000) { vm.send(session, "Hello").join() }
+        assertFalse("no request goes to the model", requested.isCompleted)
+        assertEquals(app.stillwater.ai.agent.ChatSession.SANDBOX_REMOVED, session.error.value)
+        assertTrue(dao.observeMessages("orphan").first().isEmpty())
+
         val work = sandboxes.create("Work")
-        val session = vm.sessionFor("chat")
-        val job = vm.send(session, "Hello")
-        withTimeout(5000) { session.messages.first { it.lastOrNull()?.content == "First " } }
-        withTimeout(5000) { vm.setSandbox("chat", work.id).join() }
-        assertNull(db.ai().getChat("chat")?.sandboxId)
-        letFinish.complete(Unit)
-        withTimeout(5000) { job.join() }
-        withTimeout(5000) { vm.setSandbox("chat", work.id).join() }
-        assertEquals(work.id, db.ai().getChat("chat")?.sandboxId)
+        settings.setLastSandboxId(work.id)
+        vm.setDraft("orphan", "Unsent")
+        withTimeout(5000) { vm.continueInNewChat("orphan", carryDraft = true).join() }
+        val created = checkNotNull(vm.selected.value).chatId
+        assertNotEquals("orphan", created)
+        val chat = checkNotNull(dao.getChat(created))
+        assertEquals("the sandbox last selected for new chats", work.id, chat.sandboxId)
+        assertNull(chat.connectionId)
+        assertEquals("Unsent", vm.draft(created))
+        assertEquals("the old chat is left as it was", "gone", dao.getChat("orphan")?.sandboxId)
+
+        sandboxes.delete(work.id)
+        withTimeout(5000) { vm.continueInNewChat("orphan", carryDraft = false).join() }
+        val again = checkNotNull(vm.selected.value).chatId
+        assertEquals("else Default", Sandboxes.DEFAULT_ID, dao.getChat(again)?.sandboxId)
+        assertEquals("", vm.draft(again))
     }
 
-    @Test fun `history rows and the bar fall back to Default`() {
+    @Test fun `a chat's binding survives a new view model and a new app graph`() = runBlocking<Unit> {
+        val dao = db.ai()
+        val work = sandboxes.create("Work")
+        sandboxes.setCodeExecution(work.id, app.stillwater.ai.sandbox.SandboxSwitch.ON)
+        withTimeout(5000) { vm.newChatIn(work.id, fromChatId = null, carryDraft = false).join() }
+        val id = checkNotNull(vm.selected.value).chatId
+
+        // Process death: a new Sandboxes and view model over the same database, as a fresh AppContainer would build.
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val again = Sandboxes(
+            db.sandboxes(), java.io.File(temp.root, "sandboxes"),
+            context.getSharedPreferences("chat-vm-test-legacy", android.content.Context.MODE_PRIVATE),
+        )
+        val restarted = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+            again::settingsForChat, sandboxes = again, scope = vmScope) { "" }
+        restarted.selectRecent()
+        assertEquals(id, restarted.selected.value?.chatId)
+        val chat = checkNotNull(dao.getChat(id))
+        assertEquals(work.id, chat.sandboxId)
+        assertEquals(work.settings.copy(codeExecution = app.stillwater.ai.sandbox.SandboxSwitch.ON), again.settingsForChat(chat.sandboxId))
+        assertEquals(again.folderOf(work), again.folderForChat(chat.sandboxId))
+        assertEquals(work.id, again.browserSandboxForChat(chat.sandboxId)?.id)
+
+        withTimeout(5000) { restarted.newChatIn(Sandboxes.DEFAULT_ID, fromChatId = id, carryDraft = false).join() }
+        assertEquals("starting a chat elsewhere never retargets it", work.id, dao.getChat(id)?.sandboxId)
+    }
+
+    @Test fun `history rows and the bar show the bound sandbox or that it was removed`() {
         val default = app.stillwater.ai.sandbox.SandboxEntity(Sandboxes.DEFAULT_ID, "Default", "default", 1, 1)
         val work = app.stillwater.ai.sandbox.SandboxEntity("w", "Work", "w", 2, 2)
         val chat = AiChatEntity("c", "C", null, 1, 1)
-        assertEquals(default, chatSandbox(chat, listOf(default, work)))
+        assertEquals("a pre-28 null row is Default", default, chatSandbox(chat, listOf(default, work)))
+        assertEquals(default, chatSandbox(chat.copy(sandboxId = Sandboxes.DEFAULT_ID), listOf(default, work)))
         assertEquals(work, chatSandbox(chat.copy(sandboxId = "w"), listOf(default, work)))
-        assertEquals(default, chatSandbox(chat.copy(sandboxId = "gone"), listOf(default, work)))
+        assertNull("a removed sandbox never shows as Default", chatSandbox(chat.copy(sandboxId = "gone"), listOf(default, work)))
+        assertTrue(sandboxRemoved(chat.copy(sandboxId = "gone"), listOf(default, work)))
+        assertFalse(sandboxRemoved(chat.copy(sandboxId = "w"), listOf(default, work)))
+        assertFalse("not before the list loads", sandboxRemoved(chat.copy(sandboxId = "gone"), emptyList()))
         assertNull(chatSandbox(chat, emptyList()))
     }
 

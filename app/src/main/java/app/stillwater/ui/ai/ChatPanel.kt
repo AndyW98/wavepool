@@ -215,7 +215,8 @@ private fun ChatContents(
                 }
                 SwMenu(expanded = options, onDismissRequest = { options = false }) {
                     // #26: the sandbox the browser would open in; with its Network off the browser can't open.
-                    val browserSandboxId = if (chat != null) chat.sandboxId else vm.lastSandboxId()
+                    // A chat whose sandbox was removed (#136) has no browser of its own: the last selected one opens.
+                    val browserSandboxId = currentSandbox?.id ?: vm.lastSandboxId()
                     val browserBox = sandboxes.firstOrNull { it.id == (browserSandboxId ?: Sandboxes.DEFAULT_ID) }
                         ?: sandboxes.firstOrNull { it.id == Sandboxes.DEFAULT_ID }
                     val networkRefusal = browserBox?.let { SandboxPolicy.ownerBrowserRefusal(it.name, it.settings) }
@@ -223,7 +224,7 @@ private fun ChatContents(
                         "Open browser",
                         supporting = if (onOpenBrowser == null) BrowserActions.UNSUPPORTED else networkRefusal,
                         enabled = onOpenBrowser != null && networkRefusal == null,
-                        onClick = { options = false; onOpenBrowser?.invoke(if (chat != null) chat.sandboxId else vm.lastSandboxId()) },
+                        onClick = { options = false; onOpenBrowser?.invoke(browserSandboxId) },
                     )
                 }
             }
@@ -248,7 +249,7 @@ private fun ChatContents(
             if (showProject) {
                 chatState.SaveableStateProvider(projectStateKey) {
                     ProjectWorkspace(
-                        chat, selected, sandboxes.firstOrNull { it.id == (chat.sandboxId ?: Sandboxes.DEFAULT_ID) },
+                        chat, selected, chatSandbox(chat, sandboxes),
                         connection, projectNavigation, Modifier.weight(1f),
                         onOpenChat = { id -> vm.select(id); projectMode = false },
                     )
@@ -308,6 +309,9 @@ private fun ChatConversation(
     val requestContext by session.requestContext.collectAsStateWithLifecycle()
     val contextCut by session.contextCut.collectAsStateWithLifecycle()
     val busy = streaming || preparing == chat.id
+    val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
+    // #136: a chat whose sandbox was removed is read-only: no sends, no tool runs, no branches.
+    val readOnly = sandboxRemoved(chat, sandboxes)
     var voiceActive by remember { mutableStateOf(false) }
     val page = vm.attachmentFor(connection, target?.page)
     var removed by rememberSaveable(target?.source?.toString(), target?.fileId, page?.pageNumber) { mutableStateOf(false) }
@@ -360,7 +364,7 @@ private fun ChatConversation(
     var delete by remember { mutableStateOf(false) }
     var rename by rememberSaveable { mutableStateOf(false) }
     var collection by rememberSaveable { mutableStateOf(false) }
-    var newSandbox by rememberSaveable { mutableStateOf(false) }
+    var newSandbox by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -435,15 +439,16 @@ private fun ChatConversation(
                 }
             }
         }
-        val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
         var sandboxSettings by rememberSaveable(chat.id) { mutableStateOf<String?>(null) }
         ChatSandboxBar(
-            chat, sandboxes, enabled = !busy && !voiceActive,
-            onPick = { vm.setSandbox(chat.id, it) }, onNew = { newSandbox = true },
+            chat, sandboxes, enabled = !busy && !voiceActive, hasDraft = text.isNotBlank(),
+            onNewChatIn = { id, carry -> vm.newChatIn(id, chat.id, carry) },
+            onNewSandbox = { carry -> newSandbox = carry },
+            onContinue = { vm.continueInNewChat(chat.id, carryDraft = true) },
             onOpenSettings = { sandboxSettings = chatSandbox(chat, sandboxes)?.id },
         )
         val hosts by vm.hostList.collectAsStateWithLifecycle(emptyList())
-        ChatRunsOn(
+        if (!readOnly) ChatRunsOn(
             chat, chatSandbox(chat, sandboxes), hosts, enabled = !busy && !voiceActive,
             onPick = { vm.setExecutionTarget(chat.id, it) },
         )
@@ -474,7 +479,7 @@ private fun ChatConversation(
                         transcript.subList(0, index).lastOrNull { it.role == AiRole.USER }?.takeIf { it.canResend() }
                     } else null
                     ChatMessage(
-                        message, canChange = !busy && preparing == null && !voiceActive,
+                        message, canChange = !busy && preparing == null && !voiceActive && !readOnly,
                         actions = actionHistory.byMessage[message.id].orEmpty(),
                         onEdit = { editingId = message.id },
                         onFork = { vm.fork(session, message.id) },
@@ -502,7 +507,7 @@ private fun ChatConversation(
         liveTask?.let {
             LiveTaskCard(
                 it, taskDensity(fullScreen, inVoiceCall = call?.chatId == chat.id),
-                onRetry = if (session.canRetry && !busy) { { session.retry() } } else null,
+                onRetry = if (session.canRetry && !busy && !readOnly) { { session.retry() } } else null,
                 onDismiss = session::dismissTask,
                 onTogglePause = session::togglePause,
             )
@@ -517,7 +522,7 @@ private fun ChatConversation(
         error?.takeUnless { liveTask?.phase == app.stillwater.ai.agent.TaskPhase.FAILED && liveTask.error == it }?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(it, Modifier.weight(1f), color = Sw.Danger, style = MaterialTheme.typography.bodyMedium)
-                if (session.canRetry) TextButton(enabled = !busy, onClick = { session.retry() }) { Text("Retry") }
+                if (session.canRetry && !readOnly) TextButton(enabled = !busy, onClick = { session.retry() }) { Text("Retry") }
             }
         }
         if (selectedPage != null || frames.isNotEmpty()) {
@@ -549,7 +554,7 @@ private fun ChatConversation(
             )
         }
         ChatSpeechControls(
-            session, busy || (selectedPage != null && stagedPage == null), connection, connections, messages.lastOrNull { it.role == AiRole.ASSISTANT }?.content,
+            session, busy || readOnly || (selectedPage != null && stagedPage == null), connection, connections, messages.lastOrNull { it.role == AiRole.ASSISTANT }?.content,
             lastPromptId = messages.lastOrNull { it.role == AiRole.USER }?.id,
             onDictated = { words -> text = listOf(text, words).filter(String::isNotBlank).joinToString(" ") },
             sendVoiceTurn = { words -> sendMessage(words, clearDraft = false) },
@@ -559,13 +564,13 @@ private fun ChatConversation(
         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                text, { text = it }, Modifier.weight(1f), enabled = !busy && !voiceActive && connection != null,
+                text, { text = it }, Modifier.weight(1f), enabled = !busy && !voiceActive && connection != null && !readOnly,
                 placeholder = { Text("Message", color = Sw.TextMuted) }, maxLines = 4, shape = RoundedCornerShape(18.dp),
             )
             if (busy) {
                 TextButton(onClick = { vm.stop(session) }) { Text("Stop") }
             } else {
-                Button(enabled = !voiceActive && connection != null && (text.isNotBlank() || stagedPage != null || frames.isNotEmpty()) && (selectedPage == null || stagedPage != null), onClick = {
+                Button(enabled = !readOnly && !voiceActive && connection != null && (text.isNotBlank() || stagedPage != null || frames.isNotEmpty()) && (selectedPage == null || stagedPage != null), onClick = {
                     sendMessage(text, clearDraft = true)
                 }) { Text("Send") }
             }
@@ -575,9 +580,11 @@ private fun ChatConversation(
         vm.rename(chat.id, it)
         rename = false
     }
-    if (newSandbox) EditChatTextDialog("New sandbox", "", "Name", "Create", singleLine = true, onDismiss = { newSandbox = false }) {
-        vm.createSandbox(chat.id, it)
-        newSandbox = false
+    newSandbox?.let { carry ->
+        EditChatTextDialog("New sandbox", "", "Name", "Create", singleLine = true, onDismiss = { newSandbox = null }) {
+            vm.createSandbox(chat.id, it, carryDraft = carry)
+            newSandbox = null
+        }
     }
     if (collection) ChatCollectionDialog(chat.collectionIds().toSet(), onDismiss = { collection = false }) {
         vm.setCollection(chat.id, it)
