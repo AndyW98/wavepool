@@ -305,11 +305,10 @@ class ShellRenderTest {
     // #86: Settings → AI → Phone control while Android's Accessibility switch is still off (restricted-settings help).
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneSettingsPhoneControl() {
-        render("phone-settings-phone-control", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Stop phone control") {
+        render("phone-settings-phone-control", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Accessibility settings") {
             c.aiSettings.setEnabled(true)
-            runBlocking { c.sandboxes.setPhoneControl(app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID, app.stillwater.ai.sandbox.PhoneControlGrant.READ) }
             it.open(Screen.Settings(SettingsPage.Ai))
-            compose.onNodeWithText("Stop phone control").performScrollTo()
+            compose.onNodeWithText("Accessibility settings").performScrollTo()
         }
     }
 
