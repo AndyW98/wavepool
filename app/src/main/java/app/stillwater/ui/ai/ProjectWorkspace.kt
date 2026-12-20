@@ -323,8 +323,8 @@ internal fun ProjectWorkspace(
                                 val workingDir = remember(worktreeRecord, sandboxDir) {
                                     worktreeFolder(worktreeRecord, sandboxDir)
                                 }
-                                // The chat's own host override wins over the sandbox's target; a remote/Termux
-                                // target gets TerminalAccess' clear refusal rather than silently using this phone.
+                                // The chat's own host override wins over the sandbox's target (#153): Termux and
+                                // paired computers get a shell there; a removed host gets a clear refusal, never this phone.
                                 val targetHostId = chat.executionHostId ?: sandbox.executionHostId
                                     ?: TerminalAccess.BUILT_IN_HOST_ID
                                 val targetHostName = if (targetHostId == TerminalAccess.BUILT_IN_HOST_ID) {
@@ -340,6 +340,9 @@ internal fun ProjectWorkspace(
                                         target = TerminalTarget(
                                             hostId = targetHostId,
                                             hostName = targetHostName,
+                                            hostKind = hosts.firstOrNull { it.id == targetHostId }?.kind?.let { kind ->
+                                                runCatching { app.stillwater.ai.harness.HostKind.valueOf(kind) }.getOrNull()
+                                            },
                                             sandboxId = sandbox.id,
                                             workingDir = workingDir,
                                             label = sandbox.name,

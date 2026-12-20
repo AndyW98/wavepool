@@ -56,17 +56,18 @@ data class TerminalScreenModel(
     }
 
     /** Echoes [input] as `$ command` lines and clears the input; null for blank input. */
-    fun submit(): TerminalSubmission? {
+    fun submit(echo: Boolean = true): TerminalSubmission? {
         val command = input
-        if (command.isBlank()) return null
-        val echo = "\$ " + command.lineSequence().joinToString("\n\$ ")
-        val next = withTranscript(
-            transcript + echo,
-            droppedLines,
-            shellOpenIndex,
-        ).copy(
+        // A real terminal (no local echo) takes a bare Enter too: it answers prompts and redraws the shell's prompt.
+        if (command.isBlank() && echo) return null
+        val base = if (echo) {
+            withTranscript(transcript + ("\$ " + command.lineSequence().joinToString("\n\$ ")), droppedLines, shellOpenIndex)
+        } else {
+            this
+        }
+        val next = base.copy(
             input = "",
-            history = (history + command).takeLast(limits.maxHistory.coerceAtLeast(1)),
+            history = (if (command.isBlank()) history else history + command).takeLast(limits.maxHistory.coerceAtLeast(1)),
             historyCursor = null,
             historyDraft = "",
         )
@@ -93,7 +94,15 @@ data class TerminalScreenModel(
         }
         val added = output.lines.takeLast(minOf(fresh, output.lines.size))
         val missed = (fresh - added.size).coerceAtLeast(0)
-        val next = withTranscript(transcript + added, droppedLines + missed, shellOpenIndex)
+        // The line that was still open may have grown (or been redrawn) before it ended: show its final text.
+        val before = output.lines.getOrNull(output.lines.size - added.size - 1)
+        val openIndex = shellOpenIndex
+        val shown = if (before != null && openIndex != null && openIndex in transcript.indices && transcript[openIndex] != before) {
+            transcript.toMutableList().also { it[openIndex] = before }
+        } else {
+            transcript
+        }
+        val next = withTranscript(shown + added, droppedLines + missed, shellOpenIndex)
         return next.copy(
             shellTotal = total,
             shellOpenIndex = if (output.openLine && next.transcript.isNotEmpty()) next.transcript.lastIndex else null,
