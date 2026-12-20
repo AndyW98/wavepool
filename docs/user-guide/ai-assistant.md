@@ -565,6 +565,8 @@ never to guess.
 
 **Turn it on.**
 
+![Settings → AI → Phone control while the Accessibility switch is still off](../assets/screens/phone-settings-phone-control.png){ .screen }
+
 1. In **Settings → AI → Phone control**, read what it does, then tap **Accessibility settings** and turn on
    **Wave Pool phone control**. Android explains what an accessibility service can do and asks you to confirm.
 2. On Android 13 and later, Android may say the setting is **restricted**, because Wave Pool is installed from an APK
