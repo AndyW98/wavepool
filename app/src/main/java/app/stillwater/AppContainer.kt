@@ -456,7 +456,16 @@ class AppContainer(context: Context) {
     }
     /** #78/#77: hosts set up on this device, registered in [harnesses] while they exist. */
     val executionHosts by lazy {
-        app.stillwater.ai.harness.ExecutionHosts(db.harness(), db.ai(), sandboxes, aiKeyStore, harnesses, http)
+        app.stillwater.ai.harness.ExecutionHosts(
+            db.harness(), db.ai(), sandboxes, aiKeyStore, harnesses, http,
+            startTermux = { id -> termux.restart(id, onlyIfDown = true) },
+        )
+    }
+    /** #77: Settings → AI → Hosts → Set up Termux, and starting a Termux host's server again. */
+    val termux: app.stillwater.ai.harness.termux.TermuxSetup by lazy {
+        app.stillwater.ai.harness.termux.TermuxSetup(
+            app.stillwater.ai.harness.termux.AndroidTermuxBridge(appContext), executionHosts, http,
+        )
     }
     val aiAgent = AiAgent(
         aiActions, aiApprovals,

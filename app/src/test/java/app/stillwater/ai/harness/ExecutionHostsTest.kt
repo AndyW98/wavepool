@@ -47,6 +47,7 @@ class ExecutionHostsTest {
     private var version = "1.19.6"
     private var config = OpenCodePermissions.RECOMMENDED_JSON
     private var authRequired = true
+    private var doc = javaClass.getResource("/opencode/doc-paths.json")!!.readText()
 
     /** Reversible, so a test can see what was stored and that it is bound to the host. */
     private val keys = object : AiKeyStore {
@@ -73,6 +74,7 @@ class ExecutionHostsTest {
                 if (authRequired && !authorized) return MockResponse.Builder().code(401).build()
                 return when (path) {
                     "/global/health" -> json("""{"healthy":true,"version":"$version"}""")
+                    "/doc" -> json(doc)
                     "/api/agent" -> json(OpenCodeFixtures.agentsAnswer(OpenCodeFixtures.rules(config)))
                     else -> MockResponse.Builder().code(404).build()
                 }
@@ -105,8 +107,13 @@ class ExecutionHostsTest {
     }
 
     @Test fun `a host is saved only after it answers as a supported OpenCode that enforces the rules`() = runBlocking {
-        version = "1.18.0"
-        assertTrue((hosts.add(termux()) as ExecutionHosts.AddResult.Failed).message.contains("isn’t a version Wave Pool supports"))
+        val full = doc
+        doc = doc.replace("\"/api/session/{sessionID}/event\"", "\"/api/session/{sessionID}/events\"")
+        assertTrue((hosts.add(termux()) as ExecutionHosts.AddResult.Failed).message.contains("doesn’t have what Wave Pool uses"))
+        doc = full
+        version = "2.0.0" // a version Wave Pool hasn't seen is fine when its API has everything
+        assertEquals("2.0.0", (hosts.add(termux()) as ExecutionHosts.AddResult.Added).version)
+        db.harness().deleteAllHosts()
         version = "1.19.6"
         config = """{"permission":{"*":"ask","bash":"allow"}}"""
         assertTrue((hosts.add(termux()) as ExecutionHosts.AddResult.Failed).message.contains("doesn’t enforce"))

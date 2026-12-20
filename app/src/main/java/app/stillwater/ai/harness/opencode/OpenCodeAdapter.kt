@@ -38,10 +38,20 @@ class OpenCodeHost(
         return workspaceRoot.trimEnd('/') + "/" + folder
     }
 
+    /** What [OpenCodeApi.missingOperations] found for the version last seen: re-read when the version changes. */
+    @Volatile private var apiChecked: Map<String, List<String>> = emptyMap()
+
     override suspend fun probe(): HostProbe {
         val version = api.version()
         if (!api.requiresPassword()) {
             return HostProbe.Unreachable("OpenCode answers without a password. Start it with OPENCODE_SERVER_PASSWORD set.")
+        }
+        val missing = apiChecked[version] ?: api.missingOperations().also { apiChecked = mapOf(version to it) }
+        if (missing.isNotEmpty()) {
+            return HostProbe.Unreachable(
+                "OpenCode $version doesn’t have what Wave Pool uses (${missing.take(3).joinToString()}" +
+                    "${if (missing.size > 3) " and ${missing.size - 3} more" else ""}). Update OpenCode.",
+            )
         }
         val rules = api.agentRules(workspaceRoot)
         return HostProbe.Reachable(
@@ -75,14 +85,11 @@ object OpenCodeAdapter : HarnessAdapter {
     override val protocol = PROTOCOL
     override val hostKinds = setOf(HostKind.TERMUX, HostKind.REMOTE)
 
-    /** Versions checked against a real server. Others are refused until someone checks them (see docs/developer/harnesses.md). */
-    val TESTED_VERSIONS = Regex("""1\.19\.\d+""")
-
-    /** How the setup guide names [TESTED_VERSIONS], and the npm version range that installs one. */
-    const val SUPPORTED_LABEL = "1.19"
-    const val SUPPORTED_NPM = "1.19"
-
-    override fun supportsVersion(version: String) = TESTED_VERSIONS.matches(version.trim())
+    /**
+     * Any version that reports one: whether a server speaks the API this adapter needs is detected from its OpenAPI
+     * document when it's probed ([OpenCodeApi.missingOperations]), not from its version number.
+     */
+    override fun supportsVersion(version: String) = version.isNotBlank()
 
     override suspend fun start(host: ExecutionHost, request: SessionRequest): HarnessStart =
         open(host, request, create = true) { api -> api.createSession(request.workingDir) }

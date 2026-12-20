@@ -28,6 +28,11 @@ class ExecutionHosts(
     private val registry: HarnessRegistry,
     private val http: OkHttpClient,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Starts a Termux host's server when it isn't answering (#77), returning why it couldn't; null where Wave Pool
+     * can't run commands in Termux.
+     */
+    private val startTermux: (suspend (hostId: String) -> String?)? = null,
 ) {
     private val registered = mutableSetOf<String>()
 
@@ -42,9 +47,20 @@ class ExecutionHosts(
      * a host added or removed a moment ago counts.
      */
     suspend fun resolve(target: ExecutionTarget, settings: app.stillwater.ai.sandbox.SandboxSettings): HarnessResolution {
-        sync(dao.hosts())
-        return registry.resolve(target, settings)
+        val hosts = dao.hosts()
+        sync(hosts)
+        val first = registry.resolve(target, settings)
+        val start = startTermux ?: return first
+        if (first !is HarnessResolution.Unavailable || first.reason != UnavailableReason.HOST_UNREACHABLE) return first
+        if (hosts.none { it.id == target.hostId && it.kind == HostKind.TERMUX.name }) return first
+        // Android stops Termux in the background now and then: start OpenCode again once, then look again.
+        val failed = start(target.hostId) ?: return registry.resolve(target, settings)
+        return first.copy(message = "${first.message} Starting it in Termux didn’t work: $failed")
     }
+
+    /** Host [id]'s server password, for starting its server again (#77). */
+    suspend fun passwordOf(id: String): String? =
+        dao.host(id)?.passwordCipher?.let { useAiKey { keys.decrypt(it, keyId(id)) } }
 
     /** Registers [hosts] and unregisters any host registered before that isn't among them. */
     fun sync(hosts: List<ExecutionHostEntity>) = synchronized(registered) {
@@ -94,7 +110,7 @@ class ExecutionHosts(
         }
         val version = capabilities.harnesses[OpenCodeAdapter.ID].orEmpty()
         if (!OpenCodeAdapter.supportsVersion(version)) {
-            return AddResult.Failed("OpenCode $version isn’t a version Wave Pool supports. Install a supported version (see the setup guide).")
+            return AddResult.Failed("OpenCode didn’t report its version.")
         }
         val missing = BASELINE - capabilities.enforces
         if (missing.isNotEmpty()) {

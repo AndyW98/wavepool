@@ -271,6 +271,21 @@ class ShellRenderTest {
         }
     }
 
+    // #77: Set up Termux, with Termux installed and Wave Pool allowed to run commands in it.
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneSettingsTermux() {
+        val application = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        org.robolectric.Shadows.shadowOf(application.packageManager).installPackage(
+            android.content.pm.PackageInfo().apply { packageName = app.stillwater.ai.harness.termux.TermuxBridge.PACKAGE },
+        )
+        org.robolectric.Shadows.shadowOf(application).grantPermissions(app.stillwater.ai.harness.termux.TermuxBridge.PERMISSION)
+        render("phone-settings-termux", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Set up Termux") {
+            c.aiSettings.setEnabled(true)
+            it.open(Screen.Settings(SettingsPage.Ai))
+            compose.onNodeWithText("Set up Termux").performScrollTo()
+        }
+    }
+
     private suspend fun saveHost() = c.db.harness().saveHost(
         app.stillwater.ai.harness.ExecutionHostEntity(
             "host-1", "REMOTE", "Homelab", "https://homelab.local:4096/", "/home/owner/wavepool",

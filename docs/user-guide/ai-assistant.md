@@ -598,14 +598,17 @@ Instead of the built-in tools on this phone, a sandbox or a single chat can run 
 [OpenCode](https://opencode.ai) on another computer you own (a desktop or homelab server), or in Termux on this
 phone. OpenCode then works in a folder for that sandbox on that machine, with its own model and sign-in.
 
+For Termux on this phone, use [Set up Termux](#set-up-termux) below: Wave Pool installs and starts OpenCode there for
+you. For another computer:
+
 1. Set up OpenCode on the host. **Settings → AI → Hosts → How to set up a host** lists the steps and has the
    `opencode.json` to copy: it lets OpenCode read files and ask before every edit, and turns off its shell,
    subagents, web tools and anything outside the folder. Start the server with a password.
-2. Tap **Add host**. Choose **Another computer** or **Termux on this phone**, then enter a name, the OpenCode
-   address, the workspace folder on the host and the server password. For another computer, tap **Read
-   certificate**, compare the fingerprint with the one on the host and tick **It matches**: Wave Pool then talks only
-   to a server with that certificate. **Add** checks the server first: it must ask for its password, run a version
-   Wave Pool supports (OpenCode 1.19) and keep to the rules above.
+2. Tap **Add host**, choose **Another computer** and enter a name, the OpenCode address, the workspace folder on the
+   host and the server password. Tap **Read certificate**, compare the fingerprint with the one on the host and tick
+   **It matches**: Wave Pool then talks only to a server with that certificate. **Add** checks the server first: it
+   must ask for its password, have everything Wave Pool uses in its API (any OpenCode version that does is fine) and
+   keep to the rules above. (**Termux on this phone** is here too, for a server you set up in Termux yourself.)
 3. Choose where chats run under **Runs on**: for a sandbox in its settings, or for one chat at the top of the chat
    (**Sandbox default** follows the sandbox).
 
@@ -628,9 +631,53 @@ In a chat that runs in OpenCode:
 **Check** shows a host's OpenCode version and what it enforces. **Remove** forgets the host's address and
 password; sandboxes and chats that ran there run on this phone again. Nothing on the host is deleted.
 
+To update OpenCode on another computer, install the latest version there (`npm install -g opencode-ai@latest`),
+restart the server and tap **Check**. Wave Pool doesn't stick to one version: it checks that the server's API still
+has everything it uses, and says what's missing if it doesn't.
+
+#### Set up Termux
+
+[Termux](https://termux.dev) gives this phone a Linux command line. OpenCode has no Android build, so Wave Pool
+installs a small Debian Linux inside Termux and runs OpenCode there. Under **Settings → AI → Hosts → Termux on this
+phone**:
+
+1. **Get Termux** if it isn't installed. Use the F-Droid version: the Play Store one is out of date.
+2. Termux only takes commands from other apps when you allow it. Open Termux and run the command shown (tap **Copy
+   command**):
+
+    ```sh
+    mkdir -p ~/.termux && echo 'allow-external-apps = true' >> ~/.termux/termux.properties && termux-reload-settings
+    ```
+
+3. Tap **Allow** to let Wave Pool run commands in Termux. If you refused before, Android no longer asks: tap **App
+   info**, then **Permissions** → **Additional permissions** → **Run commands in Termux environment**.
+4. Tap **Set up Termux**. Wave Pool installs proot-distro, a Debian Linux of its own (called `wavepool`, so it never
+   touches a Linux you installed), Node.js, git and the latest OpenCode, then makes the workspace folder
+   (`/root/wavepool` in that Linux) with the recommended `opencode.json`. This downloads a few hundred megabytes and
+   can take a while: keep Wave Pool open. The button shows the step it's on.
+5. Tap **Sign in**: Termux opens and OpenCode asks which model provider to use and for its sign-in. If Termux doesn't
+   start it by itself, run the command shown there. Then come back to Wave Pool.
+6. Tap **Start OpenCode**. Wave Pool starts the server with a new random password (you never need to type it) and
+   adds it as a host. Choose it under **Runs on** as above.
+
+Wave Pool only ever runs these fixed setup steps in Termux. The assistant can't run commands there, and nothing you
+type in a chat reaches Termux except as a message to OpenCode.
+
+A Termux host has two more buttons:
+
+- **Restart** starts OpenCode again. Android sometimes stops Termux in the background; when a chat finds OpenCode
+  isn't answering, Wave Pool starts it again by itself before it gives up.
+- **Update OpenCode** installs the latest OpenCode in Termux and restarts it.
+
+To remove everything, tap **Remove**, then in Termux run `proot-distro remove wavepool` (this deletes that Linux and
+the workspace folder in it).
+
+![Settings, AI, Hosts with Set up Termux ready to start](../assets/screens/phone-settings-termux.png){ .screen }
+
 !!! note "Not yet tried on a phone"
-    OpenCode has no Android build, so Termux needs a Linux installed with `proot-distro` first. Neither that route
-    nor a host over a real network has been tried on a device yet.
+    Set up Termux has been checked here with a stand-in Termux and the scripts against a real OpenCode server, but
+    not yet on a phone: Termux's permission, the downloads inside Termux and Android keeping OpenCode running need a
+    real device. Neither has a host over a real network.
 
 ### Create, rename and delete sandboxes
 

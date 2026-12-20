@@ -17,10 +17,13 @@
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Set up Termux (#77): fixed setup scripts only (ai/harness/termux/TermuxScripts.kt), granted by the owner. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <package android:name="com.termux" />
     </queries>
 
     <application
@@ -32,6 +35,9 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.WavePool">
+        <receiver
+            android:name=".ai.harness.termux.TermuxResultReceiver"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

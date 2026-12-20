@@ -30,7 +30,8 @@ class OpenCodeException(message: String, val status: Int? = null) : IOException(
 
 /**
  * The parts of OpenCode's HTTP API (`opencode serve`) Wave Pool uses, checked against OpenCode 1.19.6's OpenAPI
- * document (`GET /doc`) and a running server. The server's password (`OPENCODE_SERVER_PASSWORD`) goes in a Basic
+ * document (`GET /doc`) and a running server. Other versions are accepted when their `/doc` lists every
+ * [REQUIRED_OPERATIONS] entry ([missingOperations]). The server's password (`OPENCODE_SERVER_PASSWORD`) goes in a Basic
  * header with the user name `opencode`; requests never follow redirects, so the header can't leak to another host.
  *
  * [baseUrl] must be HTTPS, except for a server on this device (127.0.0.1, `localhost`, `::1`). The HTTPS identity is
@@ -56,6 +57,17 @@ class OpenCodeApi(
 
     /** Whether the server refuses requests without the password (it must, before Wave Pool uses it). */
     suspend fun requiresPassword(): Boolean = call(request(url(listOf("api", "health")), authenticated = false)).status == 401
+
+    /**
+     * The operations Wave Pool uses that this server's OpenAPI document (`GET /doc`) doesn't list, as `METHOD path`.
+     * Empty means the server speaks the API this adapter needs, whatever its version number.
+     */
+    suspend fun missingOperations(): List<String> {
+        val paths = ((get(listOf("doc")) as? JsonObject)?.get("paths") as? JsonObject)
+            ?: throw OpenCodeException("OpenCode didn’t describe its API (GET /doc).")
+        return REQUIRED_OPERATIONS.filter { (method, path) -> (paths[path] as? JsonObject)?.containsKey(method) != true }
+            .map { (method, path) -> "${method.uppercase()} $path" }
+    }
 
     /** `GET /api/agent` for [directory]: the [OpenCodePermissions.AGENT] agent's rules in evaluation order. */
     suspend fun agentRules(directory: String): List<OpenCodePermissions.Rule>? {
@@ -243,6 +255,25 @@ class OpenCodeApi(
 
     companion object {
         val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]")
+
+        /** Every operation this class calls, as OpenCode's OpenAPI document names them (method, path template). */
+        val REQUIRED_OPERATIONS = listOf(
+            "get" to "/global/health",
+            "get" to "/api/health",
+            "get" to "/api/agent",
+            "post" to "/api/pty",
+            "delete" to "/api/pty/{ptyID}",
+            "post" to "/api/session",
+            "get" to "/api/session/{sessionID}",
+            "post" to "/api/session/{sessionID}/prompt",
+            "get" to "/api/session/{sessionID}/permission",
+            "post" to "/api/session/{sessionID}/permission/{requestID}/reply",
+            "get" to "/api/session/active",
+            "post" to "/api/session/{sessionID}/interrupt",
+            "get" to "/api/fs/list",
+            "get" to "/api/fs/read/*",
+            "get" to "/api/session/{sessionID}/event",
+        )
         private const val AGENT_ATTEMPTS = 5
         internal var AGENT_RETRY_MILLIS = 1_000L
         private val JSON = "application/json".toMediaType()

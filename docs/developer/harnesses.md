@@ -127,8 +127,8 @@ folder, pinned certificate fingerprint (remote only) and the server password, en
 
 - `problem(setup)` checks a setup before anything is sent: a remote host needs `https://` and a confirmed SHA-256
   fingerprint; Termux needs `127.0.0.1`/`localhost`; the folder must be absolute.
-- `add(setup)` probes the server and saves the host only if it demands its password, runs a supported OpenCode
-  version and enforces `BASELINE` (approval routing and the folder boundary; stricter sandboxes are checked per chat).
+- `add(setup)` probes the server and saves the host only if it demands its password, has every operation the adapter
+  uses (see [Versions](#versions)) and enforces `BASELINE` (approval routing and the folder boundary; stricter sandboxes are checked per chat).
 - `remove(id)` forgets its sessions and password, moves the sandboxes and chats that ran there back to This phone and
   unregisters it. **Delete all AI data** deletes every host and session (`AiDao.wipeAll`), and the key store is
   destroyed.
@@ -139,9 +139,40 @@ certificate fails the handshake, before the password or a prompt is sent. Lint's
 there is expected. `PinnedTlsTest` checks it with real self-signed certificates (okhttp-tls).
 
 Settings → AI → **Hosts** (`HostsSection`) adds, checks and removes hosts and shows the setup steps (#130) with the
-recommended `opencode.json` to copy. OpenCode publishes no Android build on npm (its platform packages are Linux
-glibc, macOS and Windows), so the Termux steps go through `proot-distro`. **That route hasn't been tried on a
-device**, and neither has a remote host over a real network: both need checking on a phone.
+recommended `opencode.json` to copy. A remote host over a real network hasn't been tried yet.
+
+### Set up Termux (#77)
+
+OpenCode publishes no Android build on npm (its platform packages are Linux glibc/musl, macOS and Windows), so
+`ai/harness/termux/` installs it in a proot-distro container inside Termux and drives Termux through its
+`RUN_COMMAND` service (constants from Termux's `TermuxConstants`, behaviour from its wiki page "RUN_COMMAND Intent"):
+
+- `TermuxBridge` is the port; `AndroidTermuxBridge` starts `com.termux.app.RunCommandService` with Termux's bash,
+  `-c <script>`, stdin and a mutable one-shot `PendingIntent` to `TermuxResultReceiver` (not exported), which reads
+  the `result` bundle (`stdout`, `stderr`, `exitCode`, `err`/`errmsg`). Termux allows this only with Wave Pool's
+  `com.termux.permission.RUN_COMMAND` (a dangerous permission, asked at runtime) and `allow-external-apps = true` in
+  `~/.termux/termux.properties`, which the owner sets. The manifest declares the permission and
+  `<queries><package android:name="com.termux"/>` (package visibility, Android 11+).
+- The bridge only runs `TermuxScript` entries (`TermuxScripts.kt`): install proot-distro and the `wavepool`
+  container (`debian`, no tag), install Node.js, npm, git and `opencode-ai@latest` in it, make
+  `/root/wavepool` with the recommended `opencode.json` (on stdin), the sign-in terminal (`opencode auth login`,
+  foreground), and start the server. Nothing is pinned to a version. No other command can be sent, and the
+  assistant's tools have no way to reach the bridge.
+- `START_SERVER` reads the password from stdin, stops the container's sessions (`proot-distro kill wavepool`), saves
+  the password to a file only root in the container can read and starts `opencode serve --port 4096` with
+  `proot-distro login --detach` (without `--detach`, proot-distro kills the session's processes when the command
+  exits). The password never appears on a command line.
+- `TermuxSetup` runs the steps (`install`, `signIn`, `finish`), makes the password (32 random bytes), waits for the
+  server and adds it through `ExecutionHosts.add`. `restart`/`update` serve the host's **Restart** and **Update
+  OpenCode** buttons. `ExecutionHosts.resolve` calls `restart(id, onlyIfDown = true)` once when a Termux host is
+  unreachable, then resolves again, so a chat survives Android stopping Termux.
+
+Checked here: the proot-distro 5.11 commands and options (`list -q`, `install --name`, `login --detach`, stdin
+through `login`, `kill`) on a Linux host, and `MAKE_WORKSPACE` and `START_SERVER` (with a stand-in proot-distro)
+against a real OpenCode 1.19.6: the password file is mode 600, the server refuses requests without the password, and
+a restart replaces the password. `TermuxSetupTest` covers the flow with a fake bridge; `ShellRenderTest.
+phoneSettingsTermux` renders the card. **Not checked:** anything on a phone (the permission, `pkg` and `apt` inside
+Termux, OpenCode's Linux arm64 binary under proot, Android keeping the server alive).
 
 ## OpenCode (#75)
 
@@ -205,8 +236,15 @@ running, the tool looks unapproved and `HarnessRun` stops the session (fail clos
 Prompts use a message id derived from the request id (`msg_wp…`); OpenCode admits an id once, so a retried send does
 no new work. `cancel()` calls `POST /api/session/{id}/interrupt`.
 
-Only versions matching `OpenCodeAdapter.TESTED_VERSIONS` (1.19.x) are accepted. To support another version, run the
-live check with it and widen the pattern.
+### Versions
+
+Wave Pool doesn't pin an OpenCode version. `OpenCodeHost.probe()` reads the server's OpenAPI document (`GET /doc`)
+and refuses a server whose document lacks any of `OpenCodeApi.REQUIRED_OPERATIONS` (each method and path the adapter
+calls), naming what's missing; it re-reads it when the version changes. The permission rules are still read for each
+folder as above, so a new version that changes them is caught there. Response shapes were recorded from 1.19.6
+(`src/test/resources/opencode/`, `doc-paths.json` is its `/doc` paths); run the live check with another version
+(`OPENCODE_VERSION=…`) to check it end to end. 1.18.35's `/doc` lists the same paths, but its server didn't answer
+`/global/health` here, so it shows as unreachable.
 
 ### Live check
 

@@ -88,7 +88,12 @@ internal fun HostsSection() {
                     })
                     TextButton(onClick = { removing = host }) { Text("Remove", color = Sw.Danger) }
                 }
+                if (host.kind == HostKind.TERMUX.name) TermuxHostActions(host.id) { checks[host.id] = it }
             }
+        }
+        if (hosts.none { it.kind == HostKind.TERMUX.name }) {
+            HorizontalDivider(color = Sw.Hairline)
+            TermuxSetupCard()
         }
         HorizontalDivider(color = Sw.Hairline)
         TextButton(onClick = { adding = true }) { Text("Add host") }
@@ -250,9 +255,7 @@ private fun HostSetupGuide() {
 }
 
 internal val HOST_SETUP_STEPS = listOf(
-    "Install OpenCode ${OpenCodeAdapter.SUPPORTED_LABEL} with npm: npm install -g opencode-ai@${OpenCodeAdapter.SUPPORTED_NPM}. " +
-        "OpenCode has no Android build, so in Termux install a Linux first (pkg install proot-distro, then " +
-        "proot-distro install debian) and run every step inside it. The Termux route hasn't been tried on a phone yet.",
+    "Install OpenCode with npm: npm install -g opencode-ai. For Termux on this phone, use Set up Termux above instead.",
     "Make a workspace folder, run git init in it and save the opencode.json below there. It lets OpenCode read and ask " +
         "before edits, and turns off its shell, subagents, web tools and anything outside the folder.",
     "Sign OpenCode in to a model provider on the host: opencode auth login.",
@@ -261,6 +264,7 @@ internal val HOST_SETUP_STEPS = listOf(
     "For another computer, put an HTTPS reverse proxy in front of that port and note its certificate's SHA-256 " +
         "fingerprint (openssl x509 -noout -fingerprint -sha256 -in cert.pem). Compare it when you add the host.",
     "Add the host here, then choose it under Runs on for a sandbox or a chat.",
-    "To update, install the new version and press Check: Wave Pool refuses versions it hasn't been tested with. " +
-        "To remove, press Remove here, then run npm uninstall -g opencode-ai on the host.",
+    "To update, run npm install -g opencode-ai@latest, restart the server and press Check: Wave Pool checks that " +
+        "the new version still has everything it uses. To remove, press Remove here, then run npm uninstall -g " +
+        "opencode-ai on the host.",
 )

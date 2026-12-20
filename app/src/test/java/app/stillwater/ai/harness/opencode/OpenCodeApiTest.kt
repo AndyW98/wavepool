@@ -27,11 +27,13 @@ class OpenCodeApiTest {
     private val requests = mutableListOf<RecordedRequest>()
     private var config = OpenCodePermissions.RECOMMENDED_JSON
     private var authRequired = true
+    private var doc = ""
     private val dir = "/home/owner/wavepool/sandbox-1"
 
     private fun res(name: String) = javaClass.getResource("/opencode/$name")!!.readText()
 
     @Before fun start() {
+        doc = res("doc-paths.json") // every path and method of OpenCode 1.19.6's GET /doc
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 synchronized(requests) { requests += request }
@@ -40,6 +42,7 @@ class OpenCodeApiTest {
                 if (authRequired && !authorized && path != "/global/health") return MockResponse.Builder().code(401).build()
                 return when {
                     path == "/global/health" -> json(res("health.json"))
+                    path == "/doc" -> json(doc)
                     path == "/api/health" -> json("""{"healthy":true}""")
                     path == "/api/agent" -> json(OpenCodeFixtures.agentsAnswer(OpenCodeFixtures.rules(config)))
                     path == "/api/session" && request.method == "POST" -> json(res("create.json"))
@@ -130,9 +133,15 @@ class OpenCodeApiTest {
         assertTrue(requests.any { it.method == "DELETE" && it.url.encodedPath == "/api/pty/pty_1" })
     }
 
-    @Test fun `only tested OpenCode versions are accepted`() {
+    @Test fun `any version is accepted when its API has what Wave Pool uses`() = runBlocking {
         assertTrue(OpenCodeAdapter.supportsVersion("1.19.6"))
-        assertFalse(OpenCodeAdapter.supportsVersion("1.20.0"))
-        assertFalse(OpenCodeAdapter.supportsVersion("2.6.4"))
+        assertTrue(OpenCodeAdapter.supportsVersion("2.6.4"))
+        assertFalse(OpenCodeAdapter.supportsVersion(" "))
+        assertEquals(emptyList<String>(), api().missingOperations())
+        // A version whose API lost the permission reply can't be used, whatever its number.
+        doc = doc.replace("\"/api/session/{sessionID}/permission/{requestID}/reply\"", "\"/api/session/{sessionID}/permission/{requestID}/answer\"")
+        assertEquals(listOf("POST /api/session/{sessionID}/permission/{requestID}/reply"), api().missingOperations())
+        val probe = host().probe() as HostProbe.Unreachable
+        assertTrue(probe.reason, "POST /api/session/{sessionID}/permission/{requestID}/reply" in probe.reason)
     }
 }
