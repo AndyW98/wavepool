@@ -687,8 +687,8 @@ see it. A manual terminal therefore works while no harness exists, and harness e
   optional chat id; it shows the notice and host/cwd/permissions before a **Start terminal** button, then a
   monospace selectable output area and an input row with Run, history and copy/clear/stop buttons.
 - **Limitations.** No PTY: no prompt, colours, cursor keys or Ctrl-C; `resize` is accepted and reported as a no-op
-  note. Remote and Termux host terminals are not implemented in this slice. The changed-files diff viewer (#91)
-  isn't built yet; the shell works in the sandbox/worktree folder, so files it changes will show there once it is.
+  note. Remote and Termux host terminals are not implemented in this slice. The changed-files diff viewer (#104,
+  below) shows the shell's edits in the sandbox/worktree folder; #91 mounts both panels in code mode.
   Needs checking on a real device: starting `/system/bin/sh` from the app process, interactive stdin over the pipe,
   output and exit observation, capping under noisy commands, killing a shell with a child process, and deleting a
   sandbox folder while its shell session is closing.
@@ -766,6 +766,68 @@ manager and the assistant's sandbox file tools.
   Android device; `WorktreesTest` uses a fake `GitRunner`, `WorktreeRulesTest` covers the rules,
   `WorktreeStoreTest` the Room cascades, `WorktreesPanelModelTest` the panel model and `MigrationTest`
   checks 28 → 29.
+
+### Changed-files diff viewer (#104)
+
+Code mode's **Changed files** panel (`ui/ai/ChangedFilesPanel.kt`) shows a read-only Git diff for the chat's
+active worktree (when it has one) or its sandbox folder. It is standalone with a pure `ChangedFilesModel.kt`;
+#91 mounts it in the code workspace. Nothing in it stages, discards or edits files, and inspecting a diff never
+touches `ChatSession` or the chat's draft.
+
+- **Data model and parsers (`ai/diff`).** `ChangedFile` (`path`, `oldPath`, `status` from `ChangeStatus`:
+  added/modified/deleted/renamed/copied/type changed/conflict, `staged`/`unstaged`, `untracked`, optional
+  `additions`/`deletions`) and `GitStatus` (branch, detached, oid, upstream, ahead/behind, files). A path changed
+  on both sides appears once per side with that side's status; untracked files are unstaged `ADDED`. The parsers
+  in `GitStatusParser` handle `git status --porcelain=v2 --branch -uall -z` (NUL-separated records and paths, so
+  spaces need no unquoting; a rename/copy source is the following NUL token) and the older
+  `--porcelain -uall -z` fallback. `DiffParser` parses unified diffs, `--no-index` added files, combined conflict
+  diffs (`diff --cc`, `@@@`), renames/copies, mode changes, binary markers and `\ No newline at end of file`,
+  preserving paths with spaces (including git's trailing tab on `---`/`+++`) and C-quoted paths. Malformed input
+  is kept as metadata or ignored, never thrown.
+- **Limits and safe fallbacks.** Diffs are capped at 200 KiB or 5,000 lines per file (`MAX_DIFF_CHARS` /
+  `MAX_DIFF_LINES`); `AppContainer.diffs` gives the diff `ProcessGitRunner` a slightly larger output cap so an
+  oversized diff arrives over the cap and becomes the `Large` fallback rather than being silently cut off
+  mid-hunk. Binary diffs (or `GIT binary patch`) become the `Binary` fallback; neither ever renders raw content.
+- **Side-by-side model.** `sideBySideRows(hunk)` pairs a change block's deletions with its additions row by row
+  (null on the shorter side), puts context lines on both sides and spans meta lines. `unifiedItems`,
+  `sideBySideItems` and `hunkStartIndexes` drive the list and hunk navigation.
+- **`Diffs` (`ai/diff/Diffs.kt`, `AppContainer.diffs`).** Takes the `GitRunner` port, `Worktrees` and the
+  sandbox-folder resolver (`Sandboxes::folderForChat`). For a chat it resolves the active worktree folder first
+  (`Worktrees.activeFolder(chatId, sandboxFolder) ?: sandboxFolder`), requires the folder itself to be the
+  repository root (`rev-parse --show-toplevel`, compared canonically; a folder inside a larger repository is
+  refused so a diff can't reach outside the sandbox), then loads status (porcelain v2, falling back to v1 plus
+  `symbolic-ref`/`branch --show-current`; detached HEAD is reported) and filters `.worktrees/…` entries. Missing
+  Git, a missing folder or a non-repository returns a typed `Unavailable` with a message; a Git failure is
+  `Failed`. Git is always invoked with fixed separate arguments, never a shell.
+- **Per-file diffs.** Staged entries run
+  `git diff --cached --no-ext-diff --no-color --unified=3 --find-renames -- <path>`; unstaged entries run
+  `git diff --no-ext-diff --no-color --unified=3 -- <path>`; untracked files run
+  `git diff --no-index --no-color --unified=3 -- /dev/null <path>` (exit code 1 means they differ, not an error);
+  conflicted files use the plain working-tree diff because `--cached` only prints `* Unmerged path`, showing the
+  combined conflict diff. The whitespace toggle adds `--ignore-all-space` to every kind. Paths must be safe
+  relative repository paths (no absolute, `.`/`..`, control characters or empty segments) and pass a canonical
+  containment check inside the folder, so a symlink can't escape it.
+- **Panel (`ChangedFilesPanel.kt`, model `ChangedFilesModel.kt`).** The header shows the scope line (worktree and
+  base branch, or sandbox folder and branch/detached HEAD, plus "Local host (this phone)"), **Refresh**, summary
+  counts by status, an Unstaged/Staged `SwSegmented` selector with counts, **Ignore whitespace** and **Side by
+  side** chips (side-by-side is enabled at 600 dp and wider, with an explanation below it on phones). The list
+  shows a status badge, renamed `old → new` paths, an untracked marker and stats when present. The diff shows
+  line numbers, monospace syntax highlighting reusing `chatCodeTokens`, added/deleted backgrounds and markers
+  from `Sw.*` tokens only, hunk headers with Previous/Next hunk buttons that scroll the list, and a file
+  additions/removals header. Phones show the list above the diff; wide screens show them side by side. Loading,
+  "No uncommitted changes", not a Git repository / Git unavailable, refresh error, large and binary states have
+  explicit readable text.
+- **Refresh.** The panel reloads on `refreshKey` changes (so #91 can pass an agent task's steps), when it becomes
+  RESUMED again, every 4 s while RESUMED (so terminal or file-editor changes appear without harness events) and
+  on **Refresh**. Each new trigger cancels the previous load, so loads don't overlap; the selected file's diff
+  reloads with the new status. State lives in the composable and stops when it leaves composition.
+- **Limitations and device validation.** Local sandbox/worktree Git only: external harness execution hosts
+  (OpenCode, Termux, paired remote hosts) don't show host-side diffs in this slice. Read-only: no staging or
+  discarding. The file list shows no per-file `--numstat` stats (only the diff header's counts). Needs checking
+  on a device with Git: real porcelain v2 and the v1 fallback, `--no-index` untracked files, combined conflict
+  diffs, worktree scope, large/binary fallbacks, and the panel's layout, TalkBack labels, hunk scrolling and
+  side-by-side breakpoint once #91 mounts it. Pure tests: `DiffParserTest`, `GitStatusParserTest`,
+  `ChangedFilesTest` (fake `GitRunner`) and `ChangedFilesModelTest`.
 
 ## Isolate a part (on-device separation)
 

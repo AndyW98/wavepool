@@ -144,6 +144,18 @@ class AppContainer(context: Context) {
         git = app.stillwater.ai.worktree.ProcessGitRunner(),
         sandboxFolder = { sandboxId -> sandboxes.folderForChat(sandboxId) },
     )
+    /**
+     * #104: read-only changed-files and per-file diffs for the local sandbox folder or the chat's active worktree.
+     * Uses the same Git port as worktrees with a slightly larger output cap so an oversized diff becomes a
+     * "too large" fallback rather than being cut off mid-hunk. External execution hosts aren't covered in this slice.
+     */
+    val diffs = app.stillwater.ai.diff.Diffs(
+        git = app.stillwater.ai.worktree.ProcessGitRunner(
+            maxOutputChars = app.stillwater.ai.diff.DiffParser.MAX_DIFF_CHARS + 32 * 1024,
+        ),
+        worktrees = worktrees,
+        sandboxFolder = sandboxes::folderForChat,
+    )
     /** One lock per sandbox folder, taken by the assistant's file tools and the file manager's Sandboxes view. */
     internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()
     internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request, sandboxLocks)
