@@ -5,6 +5,11 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -92,7 +97,7 @@ class ChatHomeUiTest {
         seed(aiOn = true)
         val vm = show()
         awaitText("Trip planning")
-        compose.onNodeWithText("Assistant").assertExists()
+        compose.onNodeWithContentDescription("Chat details").assertExists()
         compose.onNodeWithText("All files").assertDoesNotExist()
         compose.onNodeWithText("Recipes").assertDoesNotExist()
         assertEquals(Screen.Chat, vm.screen.value)
@@ -181,19 +186,37 @@ class ChatHomeUiTest {
         awaitText("Done")
     }
 
+    @Test fun `voice and attachment controls share the message composer`() {
+        seed(aiOn = true)
+        c.aiSettings.setSpeech(app.stillwater.ai.speech.SpeechSettings(
+            input = app.stillwater.ai.speech.SpeechBackend.ANDROID,
+            output = app.stillwater.ai.speech.SpeechBackend.ANDROID,
+        ))
+        show()
+        awaitText("Trip planning")
+        val inComposer = hasAnyAncestor(hasTestTag("chat-composer"))
+        for (label in listOf("Dictate", "Read aloud", "Voice mode", "Attach files in context")) {
+            compose.onNode(hasContentDescription(label) and inComposer).assertExists()
+        }
+        compose.onNode(hasContentDescription("Read aloud") and inComposer).assertIsNotEnabled()
+        compose.onNode(hasText("Message") and inComposer).assertExists()
+    }
+
     @Test fun `Files and Settings return to the chat with its draft`() {
         seed(aiOn = true)
         val vm = show()
         awaitText("Trip planning")
         compose.onNodeWithText("Message").performTextInput("Half a thought")
 
-        // #90: Files is in the header's Tools menu.
-        click("Tools")
-        compose.onNodeWithText("Files").performSemanticsAction(SemanticsActions.OnClick)
+        click("Files and browser")
+        compose.onNodeWithText("File scope").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Library and peers").performSemanticsAction(SemanticsActions.OnClick)
         awaitText("All files")
         compose.onNodeWithText("Half a thought").assertDoesNotExist()
         assertFalse(backLeavesApp())
         systemBack()
+        awaitText("Restore chat")
+        compose.onNodeWithText("Restore chat").performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Half a thought")
         compose.onNodeWithText("Trip planning").assertExists()
         assertEquals(Screen.Chat, vm.screen.value)
@@ -252,8 +275,10 @@ class ChatHomeUiTest {
         seed(aiOn = true)
         val vm = show(WindowWidthSizeClass.Expanded)
         awaitText("Trip planning")
-        // The rail has Settings and Downloads; the header has only the Tools menu. The sandbox sidebar is docked.
-        compose.onNodeWithContentDescription("Tools").assertExists()
+        // Settings and Downloads are on the rail. The compact header opens the workspace.
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Files and browser").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithContentDescription("Sandboxes").assertExists()
         compose.onNodeWithContentDescription("Close sandboxes").assertDoesNotExist()
         compose.onNodeWithContentDescription("Default sandbox").assertExists()

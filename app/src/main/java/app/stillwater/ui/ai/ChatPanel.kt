@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Close
@@ -37,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -288,11 +291,11 @@ private fun ChatContents(
         androidx.compose.ui.platform.LocalDensity.current,
     ) > 0
     LaunchedEffect(workspaceBrowser?.requested, activeBrowserSandbox?.id, chatId, imeOpen) {
-        if (canOpenWorkspace && workspaceBrowser?.requested == true && !imeOpen &&
+        if (canOpenWorkspace && workspaceBrowser.requested && !imeOpen &&
             currentSandbox != null && activeBrowserSandbox?.id == currentSandbox.id
         ) {
             markWorkspaceOpen()
-            if (chatId != null && chatId !in browserTabs) browserTabs = browserTabs + chatId
+            if (chatId !in browserTabs) browserTabs = browserTabs + chatId
         }
     }
     var handledRestoreRequest by rememberSaveable { mutableStateOf(workspaceRestoreRequest) }
@@ -309,8 +312,9 @@ private fun ChatContents(
     }
     BackHandler(enabled = showProject, onBack = restoreChat)
 
-    Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-        Row(
+    val compactHeader = !showProject && chat != null && selected != null && !showChats
+    Column(modifier.padding(horizontal = if (compactHeader) 12.dp else 18.dp, vertical = if (compactHeader) 4.dp else 12.dp)) {
+        if (!compactHeader && !showProject) Row(
             Modifier.workspaceSwipe(reveal = true, enabled = canOpenWorkspace && !showProject, onSwipe = revealWorkspace),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -358,10 +362,10 @@ private fun ChatContents(
             }
             actions()
         }
-        if (canOpenWorkspace && !showProject) {
+        if (canOpenWorkspace && !showProject && !compactHeader) {
             TextButton(onClick = revealWorkspace) { Text("Files and browser") }
         }
-        HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
+        if (!compactHeader && !showProject) HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
             val projectStateKey = "project-${chat.id}"
             if (showProject) {
@@ -377,7 +381,8 @@ private fun ChatContents(
                 ChatConversation(
                     vm, selected, chat, connections, connection, inheritedConnection, onDeviceOnly, target,
                     Modifier.weight(1f), onOpenSettings,
-                    fullScreen = focused,
+                    fullScreen = focused, compactHeader = compactHeader,
+                    onOpenSidebar = onOpenSidebar, onRevealWorkspace = revealWorkspace.takeIf { canOpenWorkspace },
                 ) {
                     chatState.removeState(chat.id)
                     chatState.removeState(projectStateKey)
@@ -401,6 +406,7 @@ private fun ChatContents(
     if (history) ChatHistoryDialog(vm, chat?.id, onDismiss = { history = false })
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatConversation(
     vm: ChatViewModel,
@@ -416,6 +422,9 @@ private fun ChatConversation(
     onOpenSettings: () -> Unit,
     /** The chat home or a focused chat, rather than the companion beside a file: room for more detail (#93). */
     fullScreen: Boolean,
+    compactHeader: Boolean,
+    onOpenSidebar: (() -> Unit)?,
+    onRevealWorkspace: (() -> Unit)?,
     onChatDeleted: () -> Unit,
 ) {
     val messages by session.messages.collectAsStateWithLifecycle(emptyList())
@@ -503,38 +512,82 @@ private fun ChatConversation(
             list.scrollToItem(transcript.lastIndex)
         }
     }
+    var details by rememberSaveable(chat.id) { mutableStateOf(false) }
+    var sandboxSettings by rememberSaveable(chat.id) { mutableStateOf<String?>(null) }
+    val hosts by vm.hostList.collectAsStateWithLifecycle(emptyList())
+    val modelSettings: @Composable () -> Unit = {
+        if (connections.isNotEmpty()) {
+            SwSelect(
+                connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
+                picker, { picker = it }, enabled = !busy && !voiceActive,
+            ) {
+                SwMenuItem(
+                    "Use sandbox default",
+                    supporting = inheritedConnection?.let { "${it.name} · ${it.model}" },
+                    selected = chat.connectionId == null,
+                    onClick = { picker = false; vm.setConnection(chat.id, null) },
+                )
+                connections.forEach { choice ->
+                    val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
+                    SwMenuItem(
+                        "${choice.name} · ${choice.model}",
+                        supporting = if (!allowed) "This sandbox allows on-device models only"
+                        else connectionCapabilities(choice),
+                        selected = choice.id == chat.connectionId,
+                        enabled = allowed,
+                        onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
+                    )
+                }
+            }
+            if (onDeviceOnly && connection == null) {
+                Text(OnDeviceOnly.NO_LOCAL_MODEL, style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
+            }
+        } else {
+            TextButton(onClick = onOpenSettings) { Text("Add a connection in Settings → AI.", style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+    val sandboxControls: @Composable () -> Unit = {
+        ChatSandboxBar(
+            chat, sandboxes, enabled = !busy && !voiceActive, hasDraft = text.isNotBlank(),
+            onNewChatIn = { id, carry -> vm.newChatIn(id, chat.id, carry) },
+            onNewSandbox = { carry -> newSandbox = carry },
+            onContinue = { vm.continueInNewChat(chat.id, carryDraft = true) },
+            onOpenSettings = { sandboxSettings = chatSandbox(chat, sandboxes)?.id },
+        )
+        if (!readOnly) ChatRunsOn(
+            chat, chatSandbox(chat, sandboxes), hosts, enabled = !busy && !voiceActive,
+            onPick = { vm.setExecutionTarget(chat.id, it) },
+        )
+    }
     Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        val reveal = onRevealWorkspace
+        Row(
+            Modifier.heightIn(min = 48.dp)
+                .workspaceSwipe(reveal = true, enabled = compactHeader && reveal != null) { reveal?.invoke() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (compactHeader && onOpenSidebar != null) {
+                ChatIconTooltip(SANDBOXES) {
+                    IconButton(onClick = onOpenSidebar) { Icon(Icons.Outlined.Menu, SANDBOXES, tint = Sw.TextDim) }
+                }
+            }
+            Column(
+                Modifier.weight(1f).then(
+                    if (compactHeader) Modifier.heightIn(min = 48.dp).clickable { details = true }
+                        .semantics { contentDescription = "Chat details" } else Modifier,
+                ),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                if (connections.isNotEmpty()) {
-                    SwSelect(
-                        connection?.name ?: if (onDeviceOnly) "No on-device model" else "Choose connection",
-                        picker, { picker = it }, enabled = !busy && !voiceActive,
-                    ) {
-                        SwMenuItem(
-                            "Use sandbox default",
-                            supporting = inheritedConnection?.let { "${it.name} · ${it.model}" },
-                            selected = chat.connectionId == null,
-                            onClick = { picker = false; vm.setConnection(chat.id, null) },
-                        )
-                        connections.forEach { choice ->
-                            val allowed = OnDeviceOnly.allows(onDeviceOnly, choice)
-                            SwMenuItem(
-                                "${choice.name} · ${choice.model}",
-                                supporting = if (!allowed) "This sandbox allows on-device models only"
-                                else connectionCapabilities(choice),
-                                selected = choice.id == chat.connectionId,
-                                enabled = allowed,
-                                onClick = { picker = false; vm.setConnection(chat.id, choice.id) },
-                            )
-                        }
-                    }
-                    if (onDeviceOnly && connection == null) {
-                        Text(OnDeviceOnly.NO_LOCAL_MODEL, style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
-                    }
+                if (compactHeader) {
+                    Text(
+                        listOfNotNull(chatSandbox(chat, sandboxes)?.name, connection?.model)
+                            .joinToString(" · ").ifEmpty { "Chat details" },
+                        color = Sw.TextDim, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 } else {
-                    TextButton(onClick = onOpenSettings) { Text("Add a connection in Settings → AI.", style = MaterialTheme.typography.bodySmall) }
+                    modelSettings()
                 }
             }
             if (connection != null) {
@@ -544,6 +597,13 @@ private fun ChatConversation(
                 }
                 ContextWheel(estimated, connection.contextWindowTokens, frames.size + if (selectedPage == null) 0 else 1,
                     requestContext?.takeIf { it.connectionId == connection.id && it.model == connection.model }?.counts)
+            }
+            if (compactHeader && reveal != null) {
+                ChatIconTooltip("Files and browser") {
+                    IconButton(onClick = reveal) {
+                        Icon(Icons.Outlined.FolderOpen, "Files and browser")
+                    }
+                }
             }
             Box {
                 IconButton(enabled = !busy && !voiceActive, onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Chat options") }
@@ -560,19 +620,27 @@ private fun ChatConversation(
                 }
             }
         }
-        var sandboxSettings by rememberSaveable(chat.id) { mutableStateOf<String?>(null) }
-        ChatSandboxBar(
-            chat, sandboxes, enabled = !busy && !voiceActive, hasDraft = text.isNotBlank(),
-            onNewChatIn = { id, carry -> vm.newChatIn(id, chat.id, carry) },
-            onNewSandbox = { carry -> newSandbox = carry },
-            onContinue = { vm.continueInNewChat(chat.id, carryDraft = true) },
-            onOpenSettings = { sandboxSettings = chatSandbox(chat, sandboxes)?.id },
-        )
-        val hosts by vm.hostList.collectAsStateWithLifecycle(emptyList())
-        if (!readOnly) ChatRunsOn(
-            chat, chatSandbox(chat, sandboxes), hosts, enabled = !busy && !voiceActive,
-            onPick = { vm.setExecutionTarget(chat.id, it) },
-        )
+        if (!compactHeader || readOnly) sandboxControls()
+        if (compactHeader) HorizontalDivider(color = Sw.Hairline)
+        if (details) {
+            ModalBottomSheet(
+                onDismissRequest = { details = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = Sw.Sidebar, contentColor = Sw.Text,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
+                        start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Chat details", style = MaterialTheme.typography.titleMedium)
+                    modelSettings()
+                    sandboxControls()
+                    TextButton(onClick = { details = false }) { Text("Done") }
+                }
+            }
+        }
         sandboxSettings?.let { id -> SandboxSettingsDialog(id) { sandboxSettings = null } }
         call?.let { active ->
             // #93: the call stays in sight above the conversation; a call in another chat can be opened or ended here.
@@ -681,19 +749,48 @@ private fun ChatConversation(
             sendVoiceTurn = { words -> sendMessage(words, clearDraft = false) },
             stopTurn = { vm.stop(session) },
             onActiveChanged = { voiceActive = it },
-        )
-        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                text, { text = it }, Modifier.weight(1f), enabled = !busy && !voiceActive && connection != null && !readOnly,
-                placeholder = { Text("Message", color = Sw.TextMuted) }, maxLines = 4, shape = RoundedCornerShape(18.dp),
-            )
-            if (busy) {
-                TextButton(onClick = { vm.stop(session) }) { Text("Stop") }
-            } else {
-                Button(enabled = !readOnly && !voiceActive && connection != null && (text.isNotBlank() || stagedPage != null || frames.isNotEmpty()) && (selectedPage == null || stagedPage != null), onClick = {
-                    sendMessage(text, clearDraft = true)
-                }) { Text("Send") }
+        ) { voiceActions ->
+            val transparent = androidx.compose.ui.graphics.Color.Transparent
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("chat-composer"),
+                color = Sw.Card,
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Sw.BorderStrong),
+            ) {
+                Column {
+                    TextField(
+                        text, { text = it }, Modifier.fillMaxWidth(),
+                        enabled = !busy && !voiceActive && connection != null && !readOnly,
+                        placeholder = { Text("Message", color = Sw.TextMuted) }, maxLines = 4,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = transparent, unfocusedContainerColor = transparent,
+                            disabledContainerColor = transparent, focusedIndicatorColor = transparent,
+                            unfocusedIndicatorColor = transparent, disabledIndicatorColor = transparent,
+                        ),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ChatIconTooltip("Attach files in context") {
+                            IconButton(enabled = !readOnly && !busy && !voiceActive, onClick = { collection = true }) {
+                                Icon(Icons.Outlined.AttachFile, "Attach files in context", Modifier.size(20.dp))
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        voiceActions()
+                        if (busy) {
+                            TextButton(onClick = { vm.stop(session) }) { Text("Stop") }
+                        } else {
+                            Button(
+                                enabled = !readOnly && !voiceActive && connection != null &&
+                                    (text.isNotBlank() || stagedPage != null || frames.isNotEmpty()) &&
+                                    (selectedPage == null || stagedPage != null),
+                                onClick = { sendMessage(text, clearDraft = true) },
+                            ) { Text("Send") }
+                        }
+                    }
+                }
             }
         }
     }

@@ -354,7 +354,7 @@ class ShellRenderTest {
                     compose.onAllNodesWithContentDescription("Read aloud").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithContentDescription("Dictate").assertExists()
-            compose.onNodeWithText("Voice mode").assertExists()
+            compose.onNodeWithContentDescription("Voice mode").assertExists()
             compose.onNodeWithContentDescription("Read aloud").assertExists()
             compose.onNodeWithText("Chats").performClick()
             compose.onNodeWithText("Search chats").performTextInput("itinerary")

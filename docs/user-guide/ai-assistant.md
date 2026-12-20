@@ -228,7 +228,7 @@ sending a new message, or **Stop speaking** in voice mode stops the speech at on
 
 ### Voice mode
 
-With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** under the chat to
+With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** in the message composer to
 talk with the assistant hands-free (allow microphone access when prompted). Wave Pool listens, sends what
 you said, reads the reply aloud as it streams in, and keeps listening. It works with any connection; with
 **On this device** for both speech directions and an on-device chat connection it works without a network.
@@ -452,7 +452,8 @@ opens or collapses the assistant pane, which has its own collapse button (→|) 
 
 ## Browse the web
 
-While the assistant is on, choose **Tools → Browser** on the chat home or in the library (or
+While the assistant is on, choose **Files and browser → Browser** in chat or **Tools → Browser**
+in the library (or
 **Assistant options → Open browser** in any chat) to start a session on your home page, with you in
 control. The browser takes the place of the screen you were on. It opens in the open chat's sandbox
 (from **Tools**, in the sandbox you chose last for a new chat, named under **Browser** in the menu), and its name
@@ -769,11 +770,17 @@ Trash, files still being added, and files on your other devices can't be copied 
 linked file (one kept where it was, with **Copy into the library** off) is copied from where it is, as long as Wave Pool
 can still read it there.
 
-### Switch between Chat and Project
+### Open files and browser from chat
 
-Use the **Project mode** switch in the Assistant header to browse the current chat's sandbox
-files, activity and settings. The same thread stays active, including any pending approval.
-Return the switch to **Chat**, or use Android Back from the top of Project, to pick up your draft.
+Swipe down on the chat header or tap **Files and browser** to reveal the workspace.
+**Files** opens the chat’s sandbox folder. **File scope** offers the library and peers or Downloads.
+**Browser** opens the browser for the same sandbox. The workspace remembers the last tab for each
+chat. Swipe up on the chat bar, tap **Restore chat**, or use Android Back to return to the draft.
+
+A pending permission request opens a sheet over the workspace. **Later** dismisses the sheet and
+leaves the request pending. Use **Review** in the pending bar to open it again. Use
+**Open chat** to see the conversation before deciding. A request always shows the sandbox it
+affects and uses the same permission decision as the in-chat card.
 
 ### Approve an environment change
 

@@ -66,7 +66,7 @@ internal fun ApprovalCard(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
             .semantics { liveRegion = LiveRegionMode.Assertive },
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Permission required", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Text(approval.action.description, style = MaterialTheme.typography.bodyMedium)
             val tool = LiveTask.labelFor(approval.action.id)

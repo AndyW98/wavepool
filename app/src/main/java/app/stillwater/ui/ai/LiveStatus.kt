@@ -160,7 +160,7 @@ internal fun LiveTaskCard(
         color = Sw.Sidebar, contentColor = Sw.Text, shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
             Row(
                 Modifier.fillMaxWidth()
                     .clickable(enabled = task.steps.isNotEmpty(), role = Role.Button) { expanded = !expanded }

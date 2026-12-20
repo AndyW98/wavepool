@@ -351,6 +351,15 @@ fun StillwaterRoot(
         }
     }
 
+    val showWorkspaceApprovals = aiEnabled && !locked && !fullscreen && (
+        homeWorkspace || companionWorkspace || showBrowser ||
+            (!chatVisible && (screen == Screen.Library || screen is Screen.Sandbox ||
+                screen is Screen.SandboxFile || screen is Screen.SandboxActivity || screen == Screen.Downloads))
+        )
+    val approvalInset = if (
+        showWorkspaceApprovals && liveTasks.values.any { it.phase == app.stillwater.ai.agent.TaskPhase.WAITING_FOR_APPROVAL }
+    ) 48.dp else 0.dp
+
     // Surface sets the default content colour; without it, text outside other surfaces is black.
     Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) {
         val dockWidth = (maxWidth - 76.dp).coerceAtLeast(0.dp) * .35f
@@ -492,17 +501,7 @@ fun StillwaterRoot(
                     Spacer(Modifier.width(dockWidth))
                 }
             }
-            WorkspaceApprovals(
-                visible = aiEnabled && !locked && !fullscreen && (
-                    homeWorkspace || companionWorkspace || showBrowser ||
-                        (!chatVisible && (screen == Screen.Library || screen is Screen.Sandbox ||
-                            screen is Screen.SandboxFile || screen is Screen.SandboxActivity || screen == Screen.Downloads))
-                    ),
-                onOpenChat = { id ->
-                    restoreWorkspaceChat++
-                    openAssistant(id)
-                },
-            )
+            Spacer(Modifier.height(approvalInset))
             if (showChat && browsing && chatCollapsed && !dockChat && !(showStrip && stripTask != null)) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -516,7 +515,7 @@ fun StillwaterRoot(
             }
         }
         if (dockChat || phoneSheet) {
-            Box(Modifier.matchParentSize().safeDrawingPadding().imePadding()) {
+            Box(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(bottom = approvalInset)) {
                 if (!dockChat && !chatFocused) {
                     Spacer(Modifier.matchParentSize().background(Sw.Rail.copy(alpha = .65f)).clickable(onClick = closeChat))
                 }
@@ -541,7 +540,19 @@ fun StillwaterRoot(
                 )
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
+        Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().imePadding()) {
+            WorkspaceApprovals(
+                visible = showWorkspaceApprovals,
+                onOpenChat = { id ->
+                    restoreWorkspaceChat++
+                    openAssistant(id)
+                },
+            )
+        }
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp + approvalInset),
+        )
     } }
     DownloadPrompt(vm)
 }

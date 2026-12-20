@@ -72,10 +72,15 @@ class ToolsMenuUiTest {
         compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() == present
     }
 
-    private fun click(description: String) =
+    private fun click(description: String) {
+        awaitDescription(description)
         compose.onNodeWithContentDescription(description).performSemanticsAction(SemanticsActions.OnClick)
+    }
 
-    private fun clickText(text: String) = compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
+    private fun clickText(text: String) {
+        awaitText(text)
+        compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
+    }
 
     private fun systemBack() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
@@ -100,8 +105,10 @@ class ToolsMenuUiTest {
 
     @Test fun `the Tools button is a 48dp button that says whether its menu is open`() {
         seed(aiOn = true)
-        show(BrowserFixture())
+        val vm = show(BrowserFixture())
         awaitText("Trip planning")
+        compose.runOnIdle { vm.openLibrary() }
+        awaitText("All files")
         val button = compose.onNodeWithContentDescription("Tools").assertHasClickAction()
         // The touch target (what TalkBack and a finger get), not just the 40dp visual.
         val touch = button.fetchSemanticsNode().touchBoundsInRoot
@@ -111,7 +118,7 @@ class ToolsMenuUiTest {
         assertEquals("Collapsed", button.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
         click("Tools")
         assertEquals("Expanded", button.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
-        compose.onNodeWithText("Files").assertHasClickAction().assertIsNotSelected()
+        compose.onNodeWithText("Files").assertHasClickAction().assertIsSelected()
         compose.onNodeWithText("Browser").assertHasClickAction().assertIsNotSelected()
     }
 
@@ -119,8 +126,9 @@ class ToolsMenuUiTest {
         seed(aiOn = true)
         val vm = show(BrowserFixture())
         awaitText("Trip planning")
-        click("Tools")
-        clickText("Files")
+        click("Files and browser")
+        clickText("File scope")
+        clickText("Library and peers")
         awaitText("All files")
         assertEquals(Screen.Library, vm.screen.value)
         // On the library Files is the current tool.
@@ -129,6 +137,7 @@ class ToolsMenuUiTest {
         clickText("Files")
         assertFalse(backLeavesApp())
         systemBack()
+        clickText("Restore chat")
         awaitText("Trip planning")
         assertEquals(Screen.Chat, vm.screen.value)
         assertBackOpensSandboxes()
@@ -152,7 +161,7 @@ class ToolsMenuUiTest {
         val fixture = BrowserFixture()
         val vm = show(fixture)
         awaitText("Trip planning")
-        click("Tools")
+        click("Files and browser")
         clickText("Browser")
         awaitDescription("Hide browser")
         compose.onNodeWithText("Hand back").assertExists()
@@ -163,11 +172,7 @@ class ToolsMenuUiTest {
         awaitText("Trip planning")
         compose.runOnIdle { assertFalse("hiding keeps the session", fixture.page.destroyed) }
 
-        click("Tools")
-        compose.waitUntil(15_000) {
-            compose.onAllNodes(hasText("Browser") and hasText("Open in the Default sandbox")).fetchSemanticsNodes().isNotEmpty()
-        }
-        clickText("Browser")
+        click("Files and browser")
         awaitDescription("Hide browser")
         compose.runOnIdle { assertEquals("the same session comes back", 1, fixture.created.size) }
         // System Back hides the browser, then opens the sandbox sidebar from chat.
@@ -186,10 +191,16 @@ class ToolsMenuUiTest {
         }
         seed(aiOn = true)
         val fixture = BrowserFixture()
-        show(fixture)
+        val vm = show(fixture)
         awaitText("Trip planning")
-        click("Tools")
+        click("Files and browser")
+        clickText("Browser")
         val why = "Network is off in the Default sandbox, so its browser can't open. Turn on Network for it in Settings → AI → Sandboxes."
+        awaitText(why)
+        clickText("Restore chat")
+        compose.runOnIdle { vm.openLibrary() }
+        awaitText("All files")
+        click("Tools")
         compose.waitUntil(15_000) {
             compose.onAllNodes(hasText("Browser") and hasText(why) and isNotEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
@@ -200,17 +211,20 @@ class ToolsMenuUiTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun `on a tablet the chat home and the library both have the menu`() {
+    @Test fun `on a tablet the chat opens its workspace and the library has the tools menu`() {
         seed(aiOn = true)
         val vm = show(BrowserFixture(), WindowWidthSizeClass.Expanded)
         awaitText("Trip planning")
-        click("Tools")
-        clickText("Files")
+        click("Files and browser")
+        clickText("File scope")
+        clickText("Library and peers")
         awaitText("All files")
         assertEquals(Screen.Library, vm.screen.value)
         compose.onNodeWithContentDescription("Tools").assertExists()
         // The rail's Chat goes home.
         click("Chat")
+        awaitText("Restore chat")
+        clickText("Restore chat")
         awaitText("Trip planning")
         assertEquals(Screen.Chat, vm.screen.value)
     }

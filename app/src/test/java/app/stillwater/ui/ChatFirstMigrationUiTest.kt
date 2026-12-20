@@ -8,8 +8,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +15,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
@@ -103,6 +104,14 @@ class ChatFirstMigrationUiTest {
     private fun backToHome(vm: AppViewModel, home: Screen) {
         repeat(4) { if (vm.screen.value != home) systemBack() }
         awaitScreen(vm) { it == home }
+        if (home == Screen.Chat) {
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText("Restore chat").fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodesWithContentDescription("Chat details").fetchSemanticsNodes().isNotEmpty()
+            }
+            if (compose.onAllNodesWithText("Restore chat").fetchSemanticsNodes().isNotEmpty()) clickText("Restore chat")
+            awaitDescription("Chat details")
+        }
         if (home == Screen.Chat && !backLeavesApp()) {
             systemBack()
             awaitDescription("Close sandboxes")
@@ -132,7 +141,7 @@ class ChatFirstMigrationUiTest {
         awaitText("Trip planning")
         compose.onNodeWithText("Message").performTextInput("Continue the trip plan")
 
-        clickText("Files and browser")
+        click("Files and browser")
         awaitText("Sandbox files")
         clickText("details")
         awaitText("itinerary.md")
@@ -141,7 +150,7 @@ class ChatFirstMigrationUiTest {
 
         clickText("Restore chat")
         awaitText("Continue the trip plan")
-        clickText("Files and browser")
+        click("Files and browser")
         awaitText("itinerary.md")
         systemBack()
         awaitText("Sandbox files")
@@ -150,12 +159,27 @@ class ChatFirstMigrationUiTest {
         awaitText("Trip planning")
     }
 
+    @Test fun `swiping on the chat header reveals files and swiping the chat bar restores chat`() {
+        seed(aiOn = true)
+        show(WindowWidthSizeClass.Compact)
+        awaitDescription("Chat details")
+        compose.onNodeWithContentDescription("Chat details").performTouchInput {
+            swipe(center, center + Offset(0f, 120f))
+        }
+        awaitText("Sandbox files")
+        compose.onNodeWithText("Restore chat").performTouchInput {
+            swipe(center, center - Offset(0f, 120f))
+        }
+        awaitDescription("Chat details")
+        compose.onNodeWithText("Message").assertExists()
+    }
+
     @Test fun `workspace switches directly between files and its sandbox browser`() {
         seed(aiOn = true)
         val fixture = BrowserFixture()
         show(WindowWidthSizeClass.Compact, fixture)
         awaitText("Trip planning")
-        clickText("Files and browser")
+        click("Files and browser")
         awaitText("Sandbox files")
         clickText("Browser")
         awaitDescription("Hide browser")
@@ -177,20 +201,19 @@ class ChatFirstMigrationUiTest {
         val vm = show(WindowWidthSizeClass.Compact, fixture)
         awaitText("Trip planning")
 
-        // Files: the old Library tab, now Tools › Files.
-        click("Tools"); clickText("Files")
+        // The library is a scope of the Files workspace.
+        click("Files and browser"); clickText("File scope"); clickText("Library and peers")
         awaitScreen(vm) { it == Screen.Library }
         awaitText("All files")
         backToHome(vm, Screen.Chat)
 
-        // Downloads: in the library's header (two taps from the chat on a phone).
-        click("Tools"); clickText("Files")
-        click("Downloads")
+        // Downloads is also in the Files scope menu.
+        click("Files and browser"); clickText("File scope"); clickText("Downloads")
         awaitScreen(vm) { it == Screen.Downloads }
         backToHome(vm, Screen.Chat)
 
         // A peer: the library's drawer, where its avatar is a named button.
-        click("Tools"); clickText("Files")
+        click("Files and browser"); clickText("File scope"); clickText("Library and peers")
         click("Sources and folders")
         click("Living-room Tablet")
         compose.waitUntil(15_000) { vm.selected.value == peer }
@@ -204,8 +227,8 @@ class ChatFirstMigrationUiTest {
         awaitScreen(vm) { it == Screen.Chat }
         click("Close sandboxes")
 
-        // Browser: the old centre tab, now Tools › Browser.
-        click("Tools"); clickText("Browser")
+        // Browser sits alongside Files.
+        click("Files and browser"); clickText("Browser")
         awaitDescription("Hide browser")
         compose.runOnIdle { assertEquals(1, fixture.created.size) }
         assertFalse(backLeavesApp())
@@ -266,7 +289,7 @@ class ChatFirstMigrationUiTest {
         awaitScreen(vm) { it is Screen.Settings }
         backToHome(vm, Screen.Chat)
 
-        click("Tools"); clickText("Browser")
+        click("Files and browser"); clickText("Browser")
         awaitDescription("Hide browser")
         systemBack()
         awaitText("Trip planning")
@@ -328,7 +351,7 @@ class ChatFirstMigrationUiTest {
 
         compose.runOnIdle { width.value = WindowWidthSizeClass.Medium }
         awaitText("Typed while unfolded")
-        compose.onNode(hasText("Trip planning") and !hasClickAction()).assertExists()
+        compose.onNodeWithContentDescription("Chat details").assertExists()
         assertTrue(backLeavesApp())
     }
 
@@ -378,7 +401,7 @@ class ChatFirstMigrationUiTest {
         click("Chat")
         awaitScreen(vm) { it == Screen.Chat }
 
-        click("Tools"); clickText("Browser")
+        click("Files and browser"); clickText("Browser")
         awaitDescription("Hide browser")
         systemBack()
         awaitText("Trip planning")
