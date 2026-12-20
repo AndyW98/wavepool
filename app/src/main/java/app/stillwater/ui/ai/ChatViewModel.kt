@@ -61,6 +61,11 @@ internal class ChatViewModel(
     private val harnessSessions: app.stillwater.ai.harness.HarnessDao? = null,
     /** #78: the hosts set up on this device, for a chat's **Runs on**; null offers This phone only. */
     private val executionHosts: app.stillwater.ai.harness.ExecutionHosts? = null,
+    /**
+     * #105: the owner's own terminal shells, keyed by sandbox and chat. Exposed for the code workspace panel (#91)
+     * to pass to `TerminalPanel`; nothing in the assistant's replies or tools calls it. Null where none are wired.
+     */
+    val terminals: app.stillwater.ai.terminal.Terminals? = null,
     private val describeTarget: suspend (ChatTarget?) -> String,
 ) : ViewModel(scope) {
     val chats = dao.observeChats()
