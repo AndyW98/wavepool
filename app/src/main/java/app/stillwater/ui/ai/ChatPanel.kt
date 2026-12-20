@@ -132,6 +132,8 @@ internal fun ChatPanel(
             harnessSessions = container.db.harness(),
             executionHosts = container.executionHosts,
             worktrees = container.worktrees,
+            // #91: Code mode's Terminal tab mounts `TerminalPanel` with these owner-operated shells (#105).
+            terminals = container.terminals,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },
@@ -372,7 +374,7 @@ private fun ChatContents(
             if (showProject) {
                 chatState.SaveableStateProvider(projectStateKey) {
                     ProjectWorkspace(
-                        chat, selected, currentSandbox,
+                        chat, selected, currentSandbox, vm,
                         checkNotNull(projectNavigation), checkNotNull(workspaceBrowser),
                         browserTab, selectWorkspaceTab, onStartBrowser = { selectWorkspaceTab(true) },
                         onRestoreChat = restoreChat, modifier = Modifier.weight(1f),
