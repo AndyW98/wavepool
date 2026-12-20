@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.0](https://github.com/AndyW98/wavepool/compare/v1.2.0...v1.3.0) (2026-12-20)
+
+### Features
+
+* **ai:** set up OpenCode in Termux from Settings ([bf6708d](https://github.com/AndyW98/wavepool/commit/bf6708d0f6a2b503af20eb8173219f81da129404))
+
 ## [1.2.0](https://github.com/AndyW98/wavepool/compare/v1.1.0...v1.2.0) (2026-12-19)
 
 ### Features
