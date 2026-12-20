@@ -26,7 +26,7 @@ in-app browser, run models on the phone and work with your files.
 | **Organize** | Folders, favourites, tags, sort and filter, grid or list, multi-select, duplicate detection, watched folders. |
 | **Downloads** | A queue with pause/resume and Wi-Fi-only, subscriptions that add new uploads automatically, and **Share → Add to Wave Pool** from any app. |
 | **Keep it safe** | Backup & restore as one .zip file, a storage overview, and an optional app lock. |
-| **Make it yours** | Seven colour themes, from dark slate to AMOLED black or a light Daylight theme. |
+| **Make it yours** | Eleven colour themes, from the default Minimal Pro to AMOLED black, or a light Minimal Pro or Daylight theme. |
 | **Your devices** | Other installs you've added in Settings appear in the left rail with an online dot. Their videos stream and their PDFs open over your Wi-Fi; nothing is copied unless you tap **Download to this device**. Search all of them at once, and optionally keep a device sharing in the background. |
 
 ## What it isn't
