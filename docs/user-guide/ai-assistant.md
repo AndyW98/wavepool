@@ -621,6 +621,45 @@ and is read-only: it can't send, nothing in it runs, and nothing falls back to D
 **Continue in a new chat** to start a new chat in the sandbox you chose last for a new chat (else Default), with
 your unsent message if there was one.
 
+### Parallel tasks with Git worktrees
+
+When a sandbox folder is a Git repository and `git` is available on this device, you can run several
+tasks in the same sandbox at once. **Start a parallel task** (from the worktrees panel) opens a new chat
+in the same sandbox — the chat you were in never moves — and gives it its own Git worktree: a hidden
+folder `.worktrees/<chat id>` inside the sandbox folder and a branch named `wavepool/<chat id>`, made
+from the branch the sandbox folder currently has checked out. The new chat's assistant tools and Python
+then work in that worktree folder instead of the sandbox folder itself, so two tasks can edit the same
+repository without overwriting each other. The original chat stays as it was, with its own worktree if
+it had one.
+
+The panel shows the current chat's branch, its folder and its merge status, and lists the other
+parallel tasks in the same sandbox with their branch, folder and whether another chat is running or
+waiting for an approval. Merge status is:
+
+| Status | Meaning |
+| --- | --- |
+| **Clean** | The branch has changes that merge into the base branch without conflicts. |
+| **Conflict** | Merging the branch into the base branch would conflict; resolve it in the worktree first. |
+| **Merged** | The branch's commits are already in the base branch, or you merged it here. |
+| **Not checked** | An older `git` can't probe conflicts; **Refresh** checks again. |
+| **Unavailable** | Git, the branch or the base branch couldn't be read. |
+
+**Refresh** checks the branch against its base branch again. **Merge** asks first, then merges the branch
+into the base branch in the sandbox folder (the sandbox folder must be on that base branch); it refuses
+a worktree with uncommitted changes or a known conflict, and it undoes a merge that fails. **Remove**
+asks first too, then deletes the worktree folder (including uncommitted work in it) and keeps the
+branch. Removing a worktree never deletes the branch automatically.
+
+Worktrees are **not a security boundary**: they are ordinary folders inside the same sandbox folder, so
+the sandbox's settings, approvals, activity log and size limit still apply to every action in them. The
+sandbox file manager hides `.worktrees/`. Worktrees need the sandbox folder itself to be the Git
+repository root; a folder inside a larger repository is refused. On a device without `git`, worktrees
+show as unavailable with a message and the rest of the chat still works. Deleting a chat or sandbox
+removes its worktree row from Wave Pool, but leaves the folder and branch on disk until you use
+**Remove** (or **Delete all AI data**, which removes the whole sandbox folder); worktrees are not in
+library backups. Creating worktrees on OpenCode, Termux or remote hosts isn't supported in this version:
+those hosts use their own workspace folder and the worktree actions apply to the local sandbox folder.
+
 ### Run a sandbox's chats in OpenCode
 
 Instead of the built-in tools on this phone, a sandbox or a single chat can run in
@@ -899,5 +938,5 @@ library backups and peer sharing.
 Turn off **AI assistant** to hide the chat and cancel active requests. Connections, saved keys,
 approvals and chats are kept unless you select **Also delete all AI data** in the confirmation.
 While the assistant is on, **Delete all AI data** in Settings removes the saved conversations,
-connections, keys, approvals, custom instructions, sandboxes with their files and activity logs, and plugins. Markdown files you've saved or shared
+connections, keys, approvals, custom instructions, sandboxes with their files (including worktrees) and activity logs, and plugins. Markdown files you've saved or shared
 are managed by their destination apps.

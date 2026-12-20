@@ -60,6 +60,11 @@ app/src/main/java/app/stillwater/
                       (the one sandbox check on every tool call, wired in AiAgent; unknown tools fail closed), SandboxActivityLog
                       (ai_sandbox_activity: per-sandbox log, recorded in AiAgent, redacted there); settings UI in
                       ui/settings/SandboxesSection; ai/workspace keeps files in the sandbox folder
+  ai/worktree         parallel tasks' Git worktrees (#84): WorktreeEntity/WorktreeDao (ai_worktrees, schema v29),
+                      Worktrees manager, GitRunner/ProcessGitRunner port and WorktreeRules path/branch checks;
+                      folders are <sandbox>/.worktrees/<chatId> (hidden, inside the sandbox; not a security
+                      boundary). ChatSession resolves a chat's worktree folder for native tools; UI panel is
+                      ui/ai/WorktreesPanel.kt (mounted later by #91)
   ai/harness          harness adapters and execution hosts (#74): HarnessAdapter/HarnessSession/HarnessEvent, ExecutionHost
                       + HostCapabilities, HarnessRegistry.resolve (fail closed), HarnessApprovalGate/HarnessRun (approvals
                       through SandboxPolicy, resume cursor); NativeWavepoolHarness on AndroidExecutionHost is the default;

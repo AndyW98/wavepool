@@ -24,6 +24,9 @@ import app.stillwater.ai.sandbox.SandboxPolicy
 import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.ai.sandbox.SandboxSwitch
 import app.stillwater.ai.sandbox.Sandboxes
+import app.stillwater.ai.worktree.WorktreeEntity
+import app.stillwater.ai.worktree.WorktreeState
+import app.stillwater.ai.worktree.Worktrees
 import app.stillwater.data.db.StillwaterDatabase
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.flowOf
@@ -180,6 +183,34 @@ class SandboxSwitchingTest {
         assertEquals("list_sandbox_files", inWork.action)
         assertEquals(app.stillwater.ai.sandbox.ActivityOutcome.DONE, inWork.outcome)
         assertEquals("default-chat", db.sandboxActivity().all(Sandboxes.DEFAULT_ID).single().chatId)
+    }
+
+    @Test fun `a chat with an active worktree runs tools in the worktree folder inside its sandbox`() = runBlocking<Unit> {
+        val work = sandboxes.create("Work")
+        sandboxes.setCodeExecution(work.id, SandboxSwitch.ON)
+        db.ai().createChat(AiChatEntity("chat", "Chat", connection.id, 1, 1, sandboxId = work.id))
+        val sandboxFolder = File(temp.root, "sandboxes").resolve(work.folder).apply { mkdirs() }
+        val worktreeFolder = File(sandboxFolder, ".worktrees/chat").apply { mkdirs() }
+        db.worktrees().upsert(
+            WorktreeEntity("chat", work.id, "wavepool/chat", "main", ".worktrees/chat", 1, 1, state = WorktreeState.ACTIVE),
+        )
+        val worktrees = Worktrees(db.worktrees(), sandboxFolder = { id -> sandboxes.folderForChat(id) })
+        val code = Tool("list_sandbox_files")
+        val agent = AiAgent(AiActionRegistry(listOf(code)), AiApprovals(db.ai()))
+        val session = ChatSession(
+            "chat", db.ai(), agent, sandboxes::settingsForChat, AiClient(settings) { Scripted(listOf(code.id)) }, this,
+            sandboxes::folderForChat,
+            worktreeFolderFor = { chatId, folder -> worktrees.activeFolder(chatId, folder) },
+        )
+
+        withTimeout(10_000) { checkNotNull(session.send("Go")).join() }
+
+        assertEquals(listOf(worktreeFolder.canonicalFile), code.folders.map { it?.canonicalFile })
+        val used = checkNotNull(code.folders.single())
+        assertTrue("tools stay inside the sandbox folder", used.canonicalPath.startsWith(sandboxFolder.canonicalPath + File.separator))
+        // The sandbox's settings still apply to the worktree folder, and the base folder is untouched.
+        assertEquals(work.id, db.ai().getChat("chat")?.sandboxId)
+        assertFalse(File(sandboxFolder, "tool-output").exists())
     }
 
     @Test fun `a sandbox deleted mid-reply leaves the rest of the reply with nothing`() = runBlocking<Unit> {

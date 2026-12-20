@@ -129,6 +129,12 @@ class ChatSession(
      * read-only: no reply starts, so no model request and no tool runs.
      */
     private val sandboxRemoved: suspend (String?) -> Boolean = { false },
+    /**
+     * #84: a chat's Git worktree folder when it has an active one, given the chat's sandbox folder; null keeps the
+     * sandbox folder itself. The worktree is a hidden folder inside the sandbox folder and is not a security
+     * boundary: the sandbox's settings and approvals still apply, and the worktree only changes where files go.
+     */
+    private val worktreeFolderFor: suspend (chatId: String, sandboxFolder: File?) -> File? = { _, _ -> null },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -674,10 +680,14 @@ class ChatSession(
         return sandboxFor(chat.sandboxId)
     }
 
-    /** Resolved for every tool call, like [sandbox]: the chat may have switched sandbox since the last one. */
+    /**
+     * Resolved for every tool call, like [sandbox]: the chat may have switched sandbox since the last one. A chat
+     * with an active worktree (#84) works in the worktree folder, still inside its sandbox folder.
+     */
     private suspend fun sandboxFolder(): File? {
         val chat = dao.getChat(chatId) ?: return null
-        return folderFor(chat.sandboxId)
+        val sandboxFolder = folderFor(chat.sandboxId)
+        return worktreeFolderFor(chatId, sandboxFolder) ?: sandboxFolder
     }
 
     /** Resolved for every browser call, like [sandboxFolder]; none once the chat or its sandbox is deleted. */

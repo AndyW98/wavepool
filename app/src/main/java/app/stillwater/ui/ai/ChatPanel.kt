@@ -131,6 +131,7 @@ internal fun ChatPanel(
             resolveTarget = container.executionHosts::resolve,
             harnessSessions = container.db.harness(),
             executionHosts = container.executionHosts,
+            worktrees = container.worktrees,
             collectionTitle = { id ->
                 container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
             },

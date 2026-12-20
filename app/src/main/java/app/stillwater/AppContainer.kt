@@ -135,6 +135,15 @@ class AppContainer(context: Context) {
     ).also { terminals -> aiSettings.onDisabled { terminals.closeAll() } }
     /** Each sandbox's activity log (#20); records nothing while AI is off. */
     val sandboxActivity = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { aiSettings.enabled.value })
+    /**
+     * #84: Git worktrees for parallel chat tasks. Worktrees live under `<sandbox>/.worktrees/<chatId>`; git runs
+     * on this device, so a device without git reports worktrees as unavailable. Not a security boundary.
+     */
+    val worktrees = app.stillwater.ai.worktree.Worktrees(
+        dao = db.worktrees(),
+        git = app.stillwater.ai.worktree.ProcessGitRunner(),
+        sandboxFolder = { sandboxId -> sandboxes.folderForChat(sandboxId) },
+    )
     /** One lock per sandbox folder, taken by the assistant's file tools and the file manager's Sandboxes view. */
     internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()
     internal val aiWorkspace = AiWorkspace(WebViewPythonRunner(appContext, aiSettings), SandboxHttp()::request, sandboxLocks)

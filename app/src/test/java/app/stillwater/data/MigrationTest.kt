@@ -437,7 +437,49 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v28 chats survive and the worktrees table starts empty and goes with its chat or sandbox`() {
+        helper.createDatabase(DB, 28).apply {
+            execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('default', 'Default', 'default', 0, 0)")
+            execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('work', 'Work', 'work', 0, 0)")
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, sandboxId) VALUES ('chat', 'Chat', 0, 0, 'default')")
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, sandboxId) VALUES ('work-chat', 'Work chat', 0, 0, 'work')")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
+            db.query("SELECT COUNT(*) FROM ai_worktrees").use { c ->
+                c.moveToFirst(); assertEquals("new worktrees table is empty after migration", 0, c.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM ai_chats").use { c ->
+                c.moveToFirst(); assertEquals(2, c.getInt(0))
+            }
+            db.query("SELECT title FROM ai_chats WHERE id = 'chat'").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals("Chat", c.getString(0))
+            }
+            // Column defaults keep a new worktree record active and unchecked until the manager refreshes it.
+            db.execSQL("INSERT INTO ai_worktrees (chatId, sandboxId, branch, baseBranch, path, createdAt, updatedAt) VALUES ('chat', 'default', 'wavepool/chat', 'main', '.worktrees/chat', 0, 0)")
+            db.query("SELECT state, mergeStatus FROM ai_worktrees WHERE chatId = 'chat'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("ACTIVE", c.getString(0)); assertEquals("UNKNOWN", c.getString(1))
+            }
+            db.execSQL("PRAGMA foreign_keys = ON")
+            // Deleting a chat cascades to its worktree row.
+            db.execSQL("DELETE FROM ai_chats WHERE id = 'chat'")
+            db.query("SELECT COUNT(*) FROM ai_worktrees WHERE chatId = 'chat'").use { c ->
+                c.moveToFirst(); assertEquals(0, c.getInt(0))
+            }
+            // Deleting a sandbox cascades to its chats and their worktrees.
+            db.execSQL("INSERT INTO ai_worktrees (chatId, sandboxId, branch, baseBranch, path, createdAt, updatedAt) VALUES ('work-chat', 'work', 'wavepool/work-chat', 'main', '.worktrees/work-chat', 0, 0)")
+            db.execSQL("DELETE FROM ai_sandboxes WHERE id = 'work'")
+            db.query("SELECT COUNT(*) FROM ai_chats WHERE id = 'work-chat'").use { c ->
+                c.moveToFirst(); assertEquals(0, c.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM ai_worktrees WHERE chatId = 'work-chat'").use { c ->
+                c.moveToFirst(); assertEquals(0, c.getInt(0))
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 28 }
+        const val LATEST = 29 }
 }
