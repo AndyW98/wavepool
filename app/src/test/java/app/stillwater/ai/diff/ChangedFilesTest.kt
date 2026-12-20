@@ -257,6 +257,28 @@ class ChangedFilesTest {
         assertTrue((failed as FileDiffOutcome.Failed).reason.contains("bad paths"))
     }
 
+    @Test fun `renamed and copied entries validate the old path and ask git for copies`() = runBlocking {
+        val scope = DiffScope(folder = sandbox)
+        git.handler = { _, _ -> GitResult(0, stdout = MODIFIED_DIFF) }
+        val copied = ChangedFile(path = "src/New.kt", oldPath = "src/Old.kt", status = ChangeStatus.COPIED, staged = true)
+        val copiedOutcome = diffs.loadDiff(scope, copied)
+        assertTrue(copiedOutcome is FileDiffOutcome.Loaded)
+        assertEquals(
+            listOf(
+                "diff", "--cached", "--no-ext-diff", "--no-color", "--unified=3", "--find-copies",
+                "--", "src/Old.kt", "src/New.kt",
+            ),
+            git.calls.last().args,
+        )
+
+        git.calls.clear()
+        val unsafe = ChangedFile(path = "safe.txt", oldPath = "../escape", status = ChangeStatus.RENAMED, staged = true)
+        val refused = diffs.loadDiff(scope, unsafe)
+        assertTrue(refused is FileDiffOutcome.Failed)
+        assertEquals(Diffs.BAD_PATH, (refused as FileDiffOutcome.Failed).reason)
+        assertTrue("git must not run for an unsafe old path", git.calls.isEmpty())
+    }
+
     @Test fun `conflict files use the plain combined working-tree diff`() = runBlocking {
         val scope = DiffScope(folder = sandbox)
         val combined = listOf(

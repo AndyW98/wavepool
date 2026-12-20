@@ -664,7 +664,8 @@ see it. A manual terminal therefore works while no harness exists, and harness e
   only backend in this slice: it starts `/system/bin/sh` directly with `ProcessBuilder` (no command string to inject
   into, merged stdout/stderr, `TERM=dumb`) in the sandbox folder from an injected `folderOf` resolver (in
   `AppContainer`, `sandboxes::folderForChat`). A `TerminalTarget.workingDir` override (an active worktree, #91) is
-  canonicalised and must be an existing folder; `TerminalAccess.resolveWorkingDir` refuses rather than guessing.
+  canonicalised, must be an existing folder and must stay inside the sandbox folder;
+  `TerminalAccess.resolveWorkingDir` refuses rather than guessing.
   Output is kept in a `TerminalBuffer` capped at 2,000 lines and about 200 KiB (and 4,096 characters per line), and
   the reader runs in the app scope so closing a panel doesn't kill a running command. Closing stops the process
   (`close()` sends SIGTERM and kills it after two seconds); the shell is line-oriented with no prompt, because
@@ -810,7 +811,9 @@ diff never touches `ChatSession` or the chat's draft.
   conflicted files use the plain working-tree diff because `--cached` only prints `* Unmerged path`, showing the
   combined conflict diff. The whitespace toggle adds `--ignore-all-space` to every kind. Paths must be safe
   relative repository paths (no absolute, `.`/`..`, control characters or empty segments) and pass a canonical
-  containment check inside the folder, so a symlink can't escape it.
+  containment check inside the folder, so a symlink can't escape it. For a renamed or copied entry both its old
+  and new paths are passed as pathspecs (the old path is re-validated by the same safe-path and
+  canonical-containment checks) so Git emits rename/copy headers.
 - **Panel (`ChangedFilesPanel.kt`, model `ChangedFilesModel.kt`).** The header shows the scope line (worktree and
   base branch, or sandbox folder and branch/detached HEAD, plus "Local host (this phone)"), **Refresh**, summary
   counts by status, an Unstaged/Staged `SwSegmented` selector with counts, **Ignore whitespace** and **Side by

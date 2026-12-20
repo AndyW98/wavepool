@@ -655,10 +655,9 @@ the sandbox's settings, approvals, activity log and size limit still apply to ev
 sandbox file manager hides `.worktrees/`. Worktrees need the sandbox folder itself to be the Git
 repository root; a folder inside a larger repository is refused. On a device without `git`, worktrees
 show as unavailable with a message and the rest of the chat still works. Deleting a chat or sandbox
-removes its worktree row from Wave Pool, but leaves the folder and branch on disk until you use
-**Remove**: deleting a chat or sandbox removes its worktree row, so **Remove** is no longer available for it;
-remove the worktree first if you want its folder and branch deleted (**Delete all AI data** removes the whole
-sandbox folder). Worktrees are not in library backups. Creating worktrees on OpenCode, Termux or remote hosts
+removes its worktree row from Wave Pool but leaves the folder and branch on disk; **Remove** is no longer
+available for it then, so remove the worktree first if you want its folder deleted (**Delete all AI data**
+removes the whole sandbox folder). Worktrees are not in library backups. Creating worktrees on OpenCode, Termux or remote hosts
 isn't supported in this version: those hosts use their own workspace folder, the phone's `git` is used, and the
 worktree actions apply to the local sandbox folder.
 
@@ -844,7 +843,7 @@ affects and uses the same permission decision as the in-chat card.
 
 In **Code** mode’s **Changes** tab, the changed-files panel shows a read-only Git diff for the chat's worktree
 (if it has one) or its sandbox folder. It works for edits made by the assistant, the terminal, or another app
-that changes this folder on this phone, as long as the folder is a Git repository on this phone and Git is installed;
+that changes this folder, as long as it is a Git repository on this phone and Git is installed;
 nothing extra needs to be sent by the agent. If the folder isn't a Git repository or Git isn't available, the
 panel says so instead of failing.
 

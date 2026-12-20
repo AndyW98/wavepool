@@ -42,12 +42,14 @@ that Iteration 12 covers.
   presented in Standard's Browser tab; Code's Files keeps a worktree scope note and Activity link; Changes
   mounts `ChangedFilesPanel`, Tasks mounts `WorktreesPanel` (`worktreesUiState` from `vm.chats`,
   `vm.worktreesFor(sandbox)`, `vm.liveTasks` and `vm.worktreeMessage`, probing Git availability and refreshing
-  the current worktree when the tab opens), and Terminal mounts `TerminalPanel` on the built-in host with the
-  active worktree folder. The chat header's **⋮** menu also has **Open terminal**, which reveals the workspace
+  the current worktree when the tab opens), and Terminal mounts `TerminalPanel` on the chat's or sandbox's
+  execution host (built-in only; a remote/Termux target shows the refusal) with the active worktree folder.
+  The chat header's **⋮** menu also has **Open terminal**, which reveals the workspace
   on Code mode's Terminal tab. `WorkspaceModesTest` covers the pure model; the integration tests were not run
   locally in this worktree (the build host is a Raspberry Pi), so CI and device validation are still needed.
 
 Device checks still needed: real `git worktree add`/`remove`/`merge`/`merge-tree` on a device with git
+(including ProcessGitRunner's timeout/stream-close path when a child holds the pipe),
 (Termux or a repository in the sandbox folder), an older git without `merge-tree --write-tree`, real
 `git status --porcelain=v2 -z`/v1 fallback, `--no-index` untracked and combined conflict diffs, large/binary
 fallbacks, both panels' layout, TalkBack labels, hunk scrolling and dialogs now that #91 mounts them, the

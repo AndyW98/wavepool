@@ -66,7 +66,7 @@ internal fun diffArgs(file: ChangedFile, ignoreWhitespace: Boolean): List<String
     add("--no-color")
     add("--unified=3")
     if (!file.untracked && file.status != ChangeStatus.CONFLICT && file.staged && !file.unstaged) {
-        add("--find-renames")
+        add(if (file.status == ChangeStatus.COPIED) "--find-copies" else "--find-renames")
     }
     if (ignoreWhitespace) add("--ignore-all-space")
     add("--")

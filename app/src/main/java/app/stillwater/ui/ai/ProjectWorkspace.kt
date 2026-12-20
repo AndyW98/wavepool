@@ -171,6 +171,8 @@ internal fun ProjectWorkspace(
             val folder = container.sandboxes.folderForChat(sandbox.id)
             worktreeSupported = folder != null && try {
                 container.worktrees.available(folder)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
                 false
             }
