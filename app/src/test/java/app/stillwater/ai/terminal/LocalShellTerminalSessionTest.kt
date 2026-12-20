@@ -169,7 +169,7 @@ class LocalShellTerminalSessionTest {
 
     @Test fun `backend opens a shell in the sandbox folder and refuses unsupported hosts and missing folders`() = runBlocking {
         val sandbox = temp.newFolder("sandbox")
-        val worktree = temp.newFolder("worktree")
+        val worktree = File(sandbox, ".worktrees/chat").apply { mkdirs() }
         val launched = mutableListOf<Pair<List<String>, File>>()
         val backend = LocalShellTerminalBackend(
             folderOf = { id -> if (id == "default") sandbox else null },
