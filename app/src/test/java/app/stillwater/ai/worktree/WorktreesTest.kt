@@ -52,13 +52,13 @@ class WorktreesTest {
         git.handler = { _, args -> if (args.firstOrNull() == "rev-parse") GitResult(128, stderr = "not a git repository") else GitResult(0) }
         val missing = worktrees.inspect(sandbox)
         assertTrue(missing is RepoInspection.Unavailable)
-        assertEquals(Worktrees.NOT_A_REPOSITORY, missing.reason)
+        assertEquals(Worktrees.NOT_A_REPOSITORY, (missing as RepoInspection.Unavailable).reason)
 
         val parent = temp.newFolder("parent")
         git.handler = repoHandler(topLevel = parent)
         val nested = worktrees.inspect(sandbox)
         assertTrue(nested is RepoInspection.Unavailable)
-        assertEquals(Worktrees.REPOSITORY_NOT_SANDBOX, nested.reason)
+        assertEquals(Worktrees.REPOSITORY_NOT_SANDBOX, (nested as RepoInspection.Unavailable).reason)
         assertFalse(worktrees.available(sandbox))
     }
 
@@ -68,7 +68,7 @@ class WorktreesTest {
         val inspection = worktrees.inspect(sandbox)
 
         assertTrue(inspection is RepoInspection.Unavailable)
-        assertEquals(ProcessGitRunner.UNAVAILABLE, inspection.reason)
+        assertEquals(ProcessGitRunner.UNAVAILABLE, (inspection as RepoInspection.Unavailable).reason)
         assertFalse(worktrees.available(sandbox))
     }
 
@@ -386,7 +386,7 @@ class WorktreesTest {
         assertEquals("removed records are not probed", WorktreeMergeStatus.UNKNOWN, dao.get("gone")?.mergeStatus)
     }
 
-    private fun seed(chatId: String) = WorktreeEntity(
+    private suspend fun seed(chatId: String) = WorktreeEntity(
         chatId = chatId,
         sandboxId = SANDBOX,
         branch = "wavepool/$chatId",

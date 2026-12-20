@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import app.stillwater.ai.terminal.TerminalAccess
+import app.stillwater.ai.terminal.TerminalBackend
 import app.stillwater.ai.terminal.TerminalHandle
 import app.stillwater.ai.terminal.TerminalLimits
 import app.stillwater.ai.terminal.TerminalOpen
