@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AlertDialog
@@ -32,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -82,10 +86,14 @@ internal fun ChatSpeechControls(
     sendVoiceTurn: (String) -> Job,
     stopTurn: () -> Unit,
     onActiveChanged: (Boolean) -> Unit,
+    composer: @Composable (voiceActions: @Composable RowScope.() -> Unit) -> Unit,
 ) {
     val c = appContainer()
     val speech by c.aiSettings.speech.collectAsStateWithLifecycle()
-    if (speech.input == SpeechBackend.OFF && speech.output == SpeechBackend.OFF) return
+    if (speech.input == SpeechBackend.OFF && speech.output == SpeechBackend.OFF) {
+        composer {}
+        return
+    }
     val inputConnection = speech.inputConnectionId?.let { id -> connections.firstOrNull { it.id == id } }
         ?: connection.takeIf { speech.inputConnectionId == null }
     val outputConnection = speech.outputConnectionId?.let { id -> connections.firstOrNull { it.id == id } }
@@ -284,25 +292,46 @@ internal fun ChatSpeechControls(
             onFinishTalking = c.aiSpeech::finishListening,
             onStop = { currentJob?.cancel() },
         )
-    } else {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
-            if (speech.input != SpeechBackend.OFF) {
-                SpeechButton(Icons.Rounded.Mic, "Dictate", enabled = !busy) { request(SpeechAction.DICTATE) }
+    }
+    error?.let { Text(it, color = Sw.Danger) }
+
+    val dictating = currentAction == SpeechAction.DICTATE && status != null
+    val reading = currentAction == SpeechAction.READ && status != null
+    composer {
+        if (speech.input != SpeechBackend.OFF) {
+            SpeechButton(
+                if (dictating) Icons.Rounded.Mic else Icons.Outlined.Mic,
+                if (dictating) "Stop dictation" else "Dictate",
+                enabled = dictating || (!busy && status == null && talk == null),
+                active = dictating,
+            ) {
+                if (dictating) currentJob?.cancel() else request(SpeechAction.DICTATE)
             }
-            if (speech.output != SpeechBackend.OFF && !reply.isNullOrBlank()) {
-                SpeechButton(Icons.AutoMirrored.Rounded.VolumeUp, "Read aloud", enabled = true) { start(SpeechAction.READ) }
+        }
+        if (speech.output != SpeechBackend.OFF) {
+            SpeechButton(
+                if (reading) Icons.Rounded.Stop else Icons.AutoMirrored.Outlined.VolumeUp,
+                if (reading) "Stop reading aloud" else "Read aloud",
+                enabled = reading || (!reply.isNullOrBlank() && status == null && talk == null),
+                active = reading,
+            ) {
+                if (reading) currentJob?.cancel() else start(SpeechAction.READ)
             }
-            if (speech.input != SpeechBackend.OFF && speech.output != SpeechBackend.OFF) {
-                // One call at a time: a call in another chat is ended from its strip first.
-                FilledTonalButton(enabled = !busy && connection != null && call == null, onClick = { request(SpeechAction.VOICE) }) {
-                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Voice mode")
-                }
+        }
+        if (speech.input != SpeechBackend.OFF && speech.output != SpeechBackend.OFF) {
+            SpeechButton(
+                if (talk != null) Icons.Rounded.GraphicEq else Icons.Outlined.GraphicEq,
+                if (talk != null) "End voice mode" else "Voice mode",
+                enabled = talk != null || (!busy && connection != null && call == null && status == null),
+                active = talk != null,
+            ) {
+                if (talk != null) {
+                    currentJob?.cancel()
+                    c.voiceCalls.end()
+                } else request(SpeechAction.VOICE)
             }
         }
     }
-    error?.let { Text(it, color = Sw.Danger) }
 }
 
 /** Dictation or a read in progress: what is happening and how to finish or stop it. */
@@ -403,14 +432,21 @@ internal fun VoiceModeBar(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SpeechButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SpeechButton(icon: ImageVector, label: String, enabled: Boolean, active: Boolean, onClick: () -> Unit) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        IconButton(onClick = onClick, enabled = enabled) {
-            Icon(icon, contentDescription = label)
+        IconButton(
+            onClick = onClick, enabled = enabled,
+            modifier = Modifier.semantics { if (active) stateDescription = "Active" },
+        ) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp), tint = when {
+                active -> Sw.Accent
+                enabled -> Sw.Text
+                else -> Sw.TextMuted
+            })
         }
     }
 }

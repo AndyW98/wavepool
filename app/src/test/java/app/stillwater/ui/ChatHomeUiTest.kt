@@ -5,6 +5,11 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,6 +25,7 @@ import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ui.shell.StillwaterRoot
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -87,15 +93,113 @@ class ChatHomeUiTest {
         assertTrue(backLeavesApp())
     }
 
-    @Test fun `with AI on the app opens to the chat last open and back leaves the app`() {
+    @Test fun `with AI on the app opens to the chat last open, back opens the sidebar, then leaves the app`() {
         seed(aiOn = true)
         val vm = show()
         awaitText("Trip planning")
-        compose.onNodeWithText("Assistant").assertExists()
+        compose.onNodeWithContentDescription("Chat details").assertExists()
         compose.onNodeWithText("All files").assertDoesNotExist()
         compose.onNodeWithText("Recipes").assertDoesNotExist()
         assertEquals(Screen.Chat, vm.screen.value)
+        // #137: Back on the chat opens the sandbox sidebar; with it open (it's the root) Back leaves the app.
+        assertFalse(backLeavesApp())
+        systemBack()
+        awaitText("Recipes")
         assertTrue(backLeavesApp())
+        // The scrim closes it again.
+        click("Close sandboxes")
+        awaitGone("Recipes")
+        assertFalse(backLeavesApp())
+    }
+
+    @Test fun `tapping a chat in the sidebar opens it, closes the sidebar and keeps the other chat's draft`() {
+        seed(aiOn = true)
+        show()
+        awaitText("Trip planning")
+        compose.onNodeWithText("Message").performTextInput("Draft for the trip")
+        click("Sandboxes")
+        awaitText("Recipes")
+        compose.onNodeWithText("Recipes").performSemanticsAction(SemanticsActions.OnClick)
+        awaitGone("Draft for the trip")
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Close sandboxes").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Recipes").assertExists()
+        click("Sandboxes")
+        awaitText("Trip planning")
+        compose.onAllNodesWithText("Trip planning")[0].performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Draft for the trip")
+    }
+
+    @Test fun `selecting a sandbox never moves a chat, and New chat goes into it`() {
+        seed(aiOn = true)
+        val work = runBlocking { c.sandboxes.create("Work") }
+        fun chats() = runBlocking { c.db.ai().observeChats().first() }
+        show()
+        awaitText("Trip planning")
+        click("Sandboxes")
+        awaitText("Recipes")
+        click("Work sandbox")
+        awaitText("No chats in Work yet.")
+        compose.onNodeWithText("Recipes").assertDoesNotExist()
+        assertEquals(work.id, c.aiSettings.lastSandboxId)
+        // Both chats are still in Default.
+        assertTrue(chats().all { it.sandboxId == null })
+        click("New chat in Work")
+        compose.waitForIdle()
+        compose.waitUntil(15_000) {
+            chats().any { it.sandboxId == work.id }
+        }
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Close sandboxes").fetchSemanticsNodes().isEmpty() }
+        assertTrue(chats().filter { it.id in setOf("older", "newer") }.all { it.sandboxId == null })
+    }
+
+    @Test fun `plus creates a sandbox and selects it`() {
+        seed(aiOn = true)
+        show()
+        awaitText("Trip planning")
+        click("Sandboxes")
+        click("New sandbox")
+        awaitText("Create")
+        compose.onNodeWithText("Name").performTextInput("Garden")
+        compose.onNodeWithText("Create").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("No chats in Garden yet.")
+        compose.onNodeWithContentDescription("Garden sandbox").assertExists()
+    }
+
+    @Test fun `long-press, its TalkBack action and the panel button open the sandbox settings`() {
+        seed(aiOn = true)
+        show()
+        awaitText("Trip planning")
+        click("Sandboxes")
+        awaitText("Recipes")
+        compose.onNodeWithContentDescription("Default sandbox").performSemanticsAction(SemanticsActions.OnLongClick)
+        awaitText("Sandbox settings")
+        compose.onNodeWithText("Done").performSemanticsAction(SemanticsActions.OnClick)
+        awaitGone("Done")
+        val actions = compose.onNodeWithContentDescription("Default sandbox")
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val openSettings = actions.single { it.label == "Sandbox settings" }
+        compose.runOnIdle { assertTrue(openSettings.action()) }
+        awaitText("Done")
+        compose.onNodeWithText("Done").performSemanticsAction(SemanticsActions.OnClick)
+        awaitGone("Done")
+        click("Default sandbox settings")
+        awaitText("Done")
+    }
+
+    @Test fun `voice and attachment controls share the message composer`() {
+        seed(aiOn = true)
+        c.aiSettings.setSpeech(app.stillwater.ai.speech.SpeechSettings(
+            input = app.stillwater.ai.speech.SpeechBackend.ANDROID,
+            output = app.stillwater.ai.speech.SpeechBackend.ANDROID,
+        ))
+        show()
+        awaitText("Trip planning")
+        val inComposer = hasAnyAncestor(hasTestTag("chat-composer"))
+        for (label in listOf("Dictate", "Read aloud", "Voice mode", "Attach files in context")) {
+            compose.onNode(hasContentDescription(label) and inComposer).assertExists()
+        }
+        compose.onNode(hasContentDescription("Read aloud") and inComposer).assertIsNotEnabled()
+        compose.onNode(hasText("Message") and inComposer).assertExists()
     }
 
     @Test fun `Files and Settings return to the chat with its draft`() {
@@ -104,17 +208,21 @@ class ChatHomeUiTest {
         awaitText("Trip planning")
         compose.onNodeWithText("Message").performTextInput("Half a thought")
 
-        // #90: Files is in the header's Tools menu.
-        click("Tools")
-        compose.onNodeWithText("Files").performSemanticsAction(SemanticsActions.OnClick)
+        click("Files and browser")
+        compose.onNodeWithText("File scope").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Library and peers").performSemanticsAction(SemanticsActions.OnClick)
         awaitText("All files")
         compose.onNodeWithText("Half a thought").assertDoesNotExist()
         assertFalse(backLeavesApp())
         systemBack()
+        awaitText("Restore chat")
+        compose.onNodeWithText("Restore chat").performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Half a thought")
         compose.onNodeWithText("Trip planning").assertExists()
         assertEquals(Screen.Chat, vm.screen.value)
 
+        // #137: Settings sits at the foot of the sidebar's rail; Back returns to the chat with the sidebar open.
+        click("Sandboxes")
         click("Settings")
         compose.waitUntil(15_000) { vm.screen.value is Screen.Settings }
         systemBack()
@@ -167,8 +275,13 @@ class ChatHomeUiTest {
         seed(aiOn = true)
         val vm = show(WindowWidthSizeClass.Expanded)
         awaitText("Trip planning")
-        // The rail has Settings and Downloads; the header has only the Tools menu.
-        compose.onNodeWithContentDescription("Tools").assertExists()
+        // Settings and Downloads are on the rail. The compact header opens the workspace.
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Files and browser").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Sandboxes").assertExists()
+        compose.onNodeWithContentDescription("Close sandboxes").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Default sandbox").assertExists()
         assertEquals(1, compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().size)
         click("Downloads")
         compose.waitUntil(15_000) { vm.screen.value == Screen.Downloads }

@@ -117,6 +117,9 @@ import app.stillwater.ui.appContainer
 import app.stillwater.ui.ai.ChatAction
 import app.stillwater.ui.ai.ChatPanel
 import app.stillwater.ui.ai.ChatTarget
+import app.stillwater.ui.ai.ChatWorkspaceBrowser
+import app.stillwater.ui.ai.ProjectNavigation
+import app.stillwater.ui.ai.WorkspaceApprovals
 import app.stillwater.ui.browser.BrowserPane
 import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.SectionLabel
@@ -147,6 +150,9 @@ fun StillwaterRoot(
     var chatFocused by rememberSaveable { mutableStateOf(false) }
     var chatTarget by remember { mutableStateOf<ChatTarget?>(null) }
     var browserSelected by rememberSaveable { mutableStateOf(false) }
+    var homeWorkspace by remember { mutableStateOf(false) }
+    var companionWorkspace by remember { mutableStateOf(false) }
+    var restoreWorkspaceChat by rememberSaveable { mutableStateOf(0) }
     var chatCollapsed by rememberSaveable { mutableStateOf(false) }
     val page by browser.active.collectAsStateWithLifecycle()
     val request by browser.visibilityRequests.collectAsStateWithLifecycle()
@@ -214,7 +220,8 @@ fun StillwaterRoot(
     // Where a browser session can show in place of the screen (the Tools menu's Browser, #90).
     val browserHost = browserSupported && browserScreen && !fullscreen && !locked
     val browsing = browserHost && page != null
-    val showBrowser = browsing && browserSelected && !chatFocused
+    val browserInChat = screen == Screen.Chat && appContainer().aiSettings.lastChatId != null
+    val showBrowser = browsing && browserSelected && !chatFocused && !browserInChat && !companionWorkspace
     val phoneSheet = showChat && !dockChat && !fullscreen && (!chatCollapsed || !browsing)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val fileState = rememberSaveableStateHolder()
@@ -237,7 +244,7 @@ fun StillwaterRoot(
             browser.startForOwner(entity.browserSandbox(), homePage)?.let {
                 chatFocused = false
                 browserSelected = true
-                chatCollapsed = showChat && !dockChat
+                chatCollapsed = showChat && !dockChat && !companionWorkspace
             }
         }
     }
@@ -267,12 +274,20 @@ fun StillwaterRoot(
     }
     val toolsMenu: @Composable () -> Unit = { ToolsMenuButton(tools, openTool) }
     val hideBrowser = { browser.hide(); browserSelected = false }
+    val projectNavigation = ProjectNavigation(
+        openText = { sandboxId, path -> vm.open(Screen.SandboxFile(sandboxId, path)) },
+        openActivity = { vm.open(Screen.SandboxActivity(it)) },
+        openLibrary = vm::openLibrary,
+        openDownloads = { vm.open(Screen.Downloads) },
+        showMessage = vm::showMessage,
+    )
+    val chatWorkspaceBrowser = ChatWorkspaceBrowser(browser, browsing && browserSelected, hideBrowser)
     LaunchedEffect(request, browsing) {
         if (browsing && request != handledRequest) {
             handledRequest = request
             chatFocused = false
             browserSelected = true
-            chatCollapsed = !dockChat
+            chatCollapsed = !dockChat && !companionWorkspace
         }
     }
     LaunchedEffect(page, showBrowser, phoneSheet, request, handledRequest, lifecycle) {
@@ -336,6 +351,15 @@ fun StillwaterRoot(
         }
     }
 
+    val showWorkspaceApprovals = aiEnabled && !locked && !fullscreen && (
+        homeWorkspace || companionWorkspace || showBrowser ||
+            (!chatVisible && (screen == Screen.Library || screen is Screen.Sandbox ||
+                screen is Screen.SandboxFile || screen is Screen.SandboxActivity || screen == Screen.Downloads))
+        )
+    val approvalInset = if (
+        showWorkspaceApprovals && liveTasks.values.any { it.phase == app.stillwater.ai.agent.TaskPhase.WAITING_FOR_APPROVAL }
+    ) 48.dp else 0.dp
+
     // Surface sets the default content colour; without it, text outside other surfaces is black.
     Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) {
         val dockWidth = (maxWidth - 76.dp).coerceAtLeast(0.dp) * .35f
@@ -362,6 +386,10 @@ fun StillwaterRoot(
                                             HomeChat(
                                                 vm, wide = wide, browserSupported = browserSupported, onOpenBrowser = openBrowser,
                                                 toolsMenu = toolsMenu,
+                                                projectNavigation = projectNavigation,
+                                                workspaceBrowser = chatWorkspaceBrowser,
+                                                workspaceRestoreRequest = restoreWorkspaceChat,
+                                                onWorkspaceVisible = { homeWorkspace = it },
                                             )
                                         }
                                         Screen.Library -> if (wide) {
@@ -473,6 +501,7 @@ fun StillwaterRoot(
                     Spacer(Modifier.width(dockWidth))
                 }
             }
+            Spacer(Modifier.height(approvalInset))
             if (showChat && browsing && chatCollapsed && !dockChat && !(showStrip && stripTask != null)) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -486,7 +515,7 @@ fun StillwaterRoot(
             }
         }
         if (dockChat || phoneSheet) {
-            Box(Modifier.matchParentSize().safeDrawingPadding().imePadding()) {
+            Box(Modifier.matchParentSize().safeDrawingPadding().imePadding().padding(bottom = approvalInset)) {
                 if (!dockChat && !chatFocused) {
                     Spacer(Modifier.matchParentSize().background(Sw.Rail.copy(alpha = .65f)).clickable(onClick = closeChat))
                 }
@@ -504,18 +533,35 @@ fun StillwaterRoot(
                     onDismiss = closeChat,
                     browserSupported = browserSupported, onOpenBrowser = openBrowser,
                     onOpenSettings = { vm.open(Screen.Settings(app.stillwater.ui.settings.SettingsPage.Ai)) },
+                    projectNavigation = projectNavigation,
+                    workspaceBrowser = chatWorkspaceBrowser.copy(requested = companionWorkspace && chatWorkspaceBrowser.requested),
+                    workspaceRestoreRequest = restoreWorkspaceChat,
+                    onWorkspaceVisible = { companionWorkspace = it },
                 )
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
+        Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().imePadding()) {
+            WorkspaceApprovals(
+                visible = showWorkspaceApprovals,
+                onOpenChat = { id ->
+                    restoreWorkspaceChat++
+                    openAssistant(id)
+                },
+            )
+        }
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp + approvalInset),
+        )
     } }
     DownloadPrompt(vm)
 }
 
 /**
  * The chat home (#89): the assistant full screen, without a file in context. Its header has the Tools menu (#90: Files,
- * Browser) and, on phones, Settings; on wider screens the rail has Settings and Downloads. Shares the companion chat's
- * view model, so the open chat and its draft follow between them.
+ * Browser) and, on phones, the Sandboxes button that opens the sandbox sidebar (#137), whose rail has Settings; on
+ * wider screens the sidebar is docked and the app's rail has Settings and Downloads. Shares the companion chat's view
+ * model, so the open chat and its draft follow between them.
  */
 @Composable
 private fun HomeChat(
@@ -524,23 +570,24 @@ private fun HomeChat(
     browserSupported: Boolean,
     onOpenBrowser: (String?) -> Unit,
     toolsMenu: @Composable () -> Unit,
+    projectNavigation: ProjectNavigation,
+    workspaceBrowser: ChatWorkspaceBrowser,
+    workspaceRestoreRequest: Int,
+    onWorkspaceVisible: (Boolean) -> Unit,
 ) {
     ChatPanel(
         target = null, modifier = Modifier.fillMaxSize(), docked = false, focused = true,
         onFocus = null, onDismiss = null,
         browserSupported = browserSupported, onOpenBrowser = onOpenBrowser,
         onOpenSettings = { vm.open(Screen.Settings(app.stillwater.ui.settings.SettingsPage.Ai)) },
-        projectNavigation = app.stillwater.ui.ai.ProjectNavigation(
-            openText = { sandboxId, path -> vm.open(Screen.SandboxFile(sandboxId, path)) },
-            openActivity = { vm.open(Screen.SandboxActivity(it)) },
-            showMessage = vm::showMessage,
-        ),
-        actions = {
-            toolsMenu()
-            if (!wide) {
-                IconButton(onClick = { vm.open(Screen.Settings()) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Sw.TextDim) }
-            }
-        },
+        projectNavigation = projectNavigation,
+        workspaceBrowser = workspaceBrowser,
+        workspaceRestoreRequest = workspaceRestoreRequest,
+        onWorkspaceVisible = onWorkspaceVisible,
+        // #137: the sandbox sidebar, docked when there's room; on phones Settings sits at the foot of its rail.
+        sidebar = if (wide) app.stillwater.ui.ai.SidebarPlacement.DOCKED else app.stillwater.ui.ai.SidebarPlacement.OVERLAY,
+        onOpenAppSettings = if (wide) null else { { vm.open(Screen.Settings()) } },
+        actions = { toolsMenu() },
     )
 }
 

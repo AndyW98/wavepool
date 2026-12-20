@@ -22,7 +22,7 @@ Run a single class or test:
 | Link extraction | `YtDlpJsonTest`, `QualityTest`, `SmartLinkAcquirerTest`, `PageScanningExtractorTest`, `YtDlpUpdatePolicyTest` | Parsing real yt-dlp output (fixtures in `src/test/resources/ytdlp/`). Relative thumbnails. Playlists. Quality caps offered only for real stream heights. Format selectors validated against yt-dlp. Routing between direct, yt-dlp and the fallback parser. Site thumbnails. Progress throttling. Streaming playlists routed to yt-dlp. Page scanning: one video, several, a lone embed, yt-dlp errors kept, stream fallback on download. Daily update policy. |
 | Themes | `ThemeStoreTest` | Persistence, unknown-id fallback, unique palette ids. |
 | Storage | `LibraryStorageTest` | Folder layout, moves, extension sanitizing, path-escape guard. |
-| Database & library | `LocalLibraryTest`, `MigrationTest` | Folder filters and search (wildcards matched literally). Moving files with rows. Deleting never touches referenced files. Unique folder names. Migration v1 → latest keeps data; v8 → v9 moves every row into `local_files` + `video_details` with tags, positions and peer catalogs intact. |
+| Database & library | `LocalLibraryTest`, `MigrationTest` | Folder filters and search (wildcards matched literally). Moving files with rows. Deleting never touches referenced files. Unique folder names. Migration v1 → latest keeps data; v8 → v9 moves every row into `local_files` + `video_details` with tags, positions and peer catalogs intact; v27 → v28 binds chats without a sandbox to Default and keeps every other chat's sandbox. |
 | Sources | `LocalLibrarySourceTest`, `PeerStreamingIntegrationTest` | Playback URIs. A real server on a socket, with browse, range-request stream and explicit download. **Viewing never creates a local copy.** Offline peers list nothing. |
 | Peers | `PeerManagerTest`, `LibraryServerTest`, `ByteRangeTest`, `LocalServedLibraryTest` | **Only allowlisted devices become sources.** Health check rejects a different install id at the same address. 206/416 range handling. Only ready files are served: videos on the `/videos` routes (others 404 there), every kind on `/files`. |
 | Playback | `ResumePolicyTest`, `PlaybackStoreTest`, `PlayerPrefsTest` | Resume rules, watched at the end, peer keys, card progress, play-next order, prefs. |
@@ -240,6 +240,10 @@ Before a release, check by hand:
   ends the session. With **Ask each time**, check that the first visit to each site asks once per
   session, that a link to a new site stays put until approved, and that **Always allow on this
   site** stops the question in later sessions of that sandbox only.
+- Session binding (#136): upgrade an install with chats from before database 28 and check they open in Default
+  with their old settings. Start **New chat in another sandbox…** while a reply is running and check that reply
+  carries on in its own sandbox (folder, browser sign-ins). Kill the app during a reply, reopen it and check the
+  chat is still in its sandbox.
 
 Verified on device only: the Android Keystore master key behind the AI key store (`TinkAiKeyStore`).
 Robolectric has no Keystore, so tests exercise the same class through an in-memory Tink keyset.

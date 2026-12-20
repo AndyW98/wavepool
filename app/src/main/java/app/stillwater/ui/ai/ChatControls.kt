@@ -177,7 +177,9 @@ internal fun ChatHistoryDialog(vm: ChatViewModel, selectedId: String?, onDismiss
                                     Text(chat.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         color = if (chat.id == selectedId) Sw.Accent else Sw.Text)
                                     // The sandbox only matters to tell chats apart once there is more than one.
-                                    if (sandboxes.size > 1) chatSandbox(chat, sandboxes)?.let {
+                                    if (sandboxRemoved(chat, sandboxes)) {
+                                        Text(SANDBOX_REMOVED, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+                                    } else if (sandboxes.size > 1) chatSandbox(chat, sandboxes)?.let {
                                         Text(it.name, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
                                     }
                                 }

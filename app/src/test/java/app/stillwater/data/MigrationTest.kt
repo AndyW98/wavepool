@@ -30,7 +30,7 @@ class MigrationTest {
             )
             close()
         }
-        val db = helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9)
+        val db = helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations())
         db.query("SELECT title, folderId FROM local_files").use { c ->
             c.moveToFirst()
             assertEquals("Beach", c.getString(0))
@@ -166,7 +166,7 @@ class MigrationTest {
                 VALUES ('chat', 'Chat', 'local', 0, 0)""")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("""SELECT model, contextWindowTokens, connectionId FROM ai_connections
                        JOIN ai_chats ON ai_chats.connectionId = ai_connections.id""").use { c ->
                 assertTrue(c.moveToFirst())
@@ -183,7 +183,7 @@ class MigrationTest {
             execSQL("INSERT INTO music_labels (id, kind, name, hidden) VALUES (99, 'GROUP', 'Recital', 0)")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT name FROM folders").use { c -> assertTrue(c.moveToFirst()); assertEquals("Scores", c.getString(0)) }
             db.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name LIKE '%music_labels'").use { c ->
                 c.moveToFirst(); assertEquals(0, c.getInt(0))
@@ -203,7 +203,7 @@ class MigrationTest {
             execSQL("INSERT INTO file_music_labels (fileId, labelId) VALUES ('s1', 1)")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT id, role FROM local_files ORDER BY id").use { c ->
                 val rows = buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) }
                 assertEquals(listOf("b1" to "BOOK", "n1" to null, "o1" to "OTHER", "s1" to "OTHER"), rows)
@@ -226,7 +226,7 @@ class MigrationTest {
             execSQL("INSERT INTO concert_pieces (concertId, fileId, position, ordered) VALUES (1, 's1', 0, 1)")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT id, role FROM local_files ORDER BY id").use { c ->
                 val rows = buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) }
                 assertEquals("sheet music becomes other in 18 → 19", listOf("n1" to null, "p1" to "OTHER", "s1" to "OTHER"), rows)
@@ -242,7 +242,7 @@ class MigrationTest {
             execSQL("INSERT INTO ai_approvals (actionId, tier) VALUES ('search_library', 'NEVER')")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT tier FROM ai_approvals WHERE actionId = 'search_library'").use { c ->
                 assertTrue(c.moveToFirst()); assertEquals("NEVER", c.getString(0))
             }
@@ -255,7 +255,7 @@ class MigrationTest {
             execSQL("INSERT INTO folders (id, name, createdAt) VALUES (1, 'Trips', 0)")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT name FROM folders").use { c -> assertTrue(c.moveToFirst()); assertEquals("Trips", c.getString(0)) }
             for (t in listOf("file_versions", "remote_file_versions", "file_hashes", "file_links")) {
                 db.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToFirst(); assertEquals(t, 0, c.getInt(0)) }
@@ -268,7 +268,7 @@ class MigrationTest {
             execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt) VALUES ('chat', 'Saved', 0, 0)")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT title, pinned, collectionJson FROM ai_chats").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals("Saved", c.getString(0))
@@ -278,7 +278,7 @@ class MigrationTest {
         }
     }
 
-    @Test fun `v19 chats survive, belong to the Default sandbox, and go with a deleted sandbox`() {
+    @Test fun `v19 chats survive, are bound to the Default sandbox, and go with a deleted sandbox`() {
         helper.createDatabase(DB, 19).apply {
             execSQL(
                 """INSERT INTO ai_connections (id, name, providerType, baseUrl, model, encryptedKey, canSeeImages, canUseTools, isDefault, createdAt)
@@ -288,17 +288,19 @@ class MigrationTest {
             execSQL("INSERT INTO ai_messages (id, chatId, role, content, toolCallJson, createdAt) VALUES ('m1', 'chat', 'USER', 'hi', NULL, 0)")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT title, connectionId, pinned, sandboxId FROM ai_chats").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals("Saved", c.getString(0)); assertEquals("c1", c.getString(1)); assertEquals(1, c.getInt(2))
-                assertTrue("null means the Default sandbox", c.isNull(3))
+                assertEquals("bound to Default explicitly (#136)", "default", c.getString(3))
             }
             db.query("SELECT COUNT(*) FROM ai_messages").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
-            db.query("SELECT COUNT(*) FROM ai_sandboxes").use { c -> c.moveToFirst(); assertEquals("Default is created on first use", 0, c.getInt(0)) }
+            db.query("SELECT id FROM ai_sandboxes").use { c ->
+                assertEquals("the Default row the chat now points at", 1, c.count); c.moveToFirst(); assertEquals("default", c.getString(0))
+            }
             // Column defaults keep a new sandbox's settings off.
             db.execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('s1', 'Work', 's1', 0, 0)")
-            db.query("SELECT network, libraryAccess, codeExecution, browser FROM ai_sandboxes").use { c ->
+            db.query("SELECT network, libraryAccess, codeExecution, browser FROM ai_sandboxes WHERE id = 's1'").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals("OFF", c.getString(0)); assertEquals("NONE", c.getString(1))
                 assertEquals("OFF", c.getString(2)); assertEquals(0, c.getInt(3))
@@ -317,7 +319,7 @@ class MigrationTest {
             execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('s1', 'Work', 's1', 0, 0)")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT name FROM ai_sandboxes").use { c -> c.moveToFirst(); assertEquals("Work", c.getString(0)) }
             db.query("SELECT COUNT(*) FROM ai_sandbox_activity").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
             db.execSQL("PRAGMA foreign_keys = ON")
@@ -336,7 +338,7 @@ class MigrationTest {
                 VALUES ('s1', 'Work', 's1', 0, 0, 'ASK', 'READ_ONLY', 'ON', 1)""")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT network, libraryAccess, codeExecution, browser, onDeviceOnly FROM ai_sandboxes").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals("ASK", c.getString(0))
@@ -353,7 +355,7 @@ class MigrationTest {
             execSQL("INSERT INTO ai_site_rules (host, capability, tier) VALUES ('example.com', 'browser.browse', 'NEVER')")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT sandboxId, host, capability, tier FROM ai_site_rules").use { c ->
                 assertTrue(c.moveToFirst())
                 assertEquals("default", c.getString(0))
@@ -375,7 +377,7 @@ class MigrationTest {
                 VALUES ('chat', 'Work chat', 0, 0, 'work')""")
             close()
         }
-        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+        helper.runMigrationsAndValidate(DB, LATEST, true, *StillwaterDatabase.migrations()).use { db ->
             db.query("SELECT network, defaultConnectionId FROM ai_sandboxes WHERE id = 'work'").use { row ->
                 assertTrue(row.moveToFirst())
                 assertEquals("ASK", row.getString(0))
@@ -388,7 +390,54 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v27 chats with no sandbox are bound to Default and the others keep theirs`() {
+        helper.createDatabase(DB, 27).apply {
+            execSQL("""INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt, network, codeExecution)
+                VALUES ('default', 'Default', 'default', 0, 0, 'ON', 'ASK')""")
+            execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('work', 'Work', 'work', 0, 0)")
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, sandboxId) VALUES ('legacy', 'Old', 0, 0, NULL)")
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, sandboxId) VALUES ('work-chat', 'Work', 0, 0, 'work')")
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, sandboxId) VALUES ('default-chat', 'D', 0, 0, 'default')")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, 28, true, *StillwaterDatabase.migrations()).use { db ->
+            db.query("SELECT id, sandboxId FROM ai_chats ORDER BY id").use { c ->
+                val rows = buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) }
+                assertEquals(listOf("default-chat" to "default", "legacy" to "default", "work-chat" to "work"), rows)
+            }
+            db.query("SELECT network, codeExecution FROM ai_sandboxes WHERE id = 'default'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("an existing Default keeps its settings", "ON", c.getString(0)); assertEquals("ASK", c.getString(1))
+            }
+            db.query("PRAGMA foreign_key_check").use { c -> assertEquals(0, c.count) }
+        }
+    }
+
+    @Test fun `v27 creates a missing Default with its seeded settings only when chats need it`() {
+        helper.createDatabase(DB, 27).apply {
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt) VALUES ('legacy', 'Old', 0, 0)")
+            close()
+        }
+        val seeded = app.stillwater.ai.sandbox.Sandboxes.seedDefault(pythonEnabled = true, pythonNetwork = false)
+        helper.runMigrationsAndValidate(DB, 28, true, *StillwaterDatabase.migrations { seeded }).use { db ->
+            db.query("SELECT sandboxId FROM ai_chats").use { c -> c.moveToFirst(); assertEquals("default", c.getString(0)) }
+            db.query("SELECT name, folder, network, libraryAccess, codeExecution, browser, onDeviceOnly FROM ai_sandboxes").use { c ->
+                assertEquals(1, c.count); c.moveToFirst()
+                assertEquals("Default", c.getString(0)); assertEquals("default", c.getString(1))
+                assertEquals("ASK", c.getString(2)); assertEquals("READ_WRITE", c.getString(3))
+                assertEquals("ON", c.getString(4)); assertEquals(1, c.getInt(5)); assertEquals(0, c.getInt(6))
+            }
+            db.query("PRAGMA foreign_key_check").use { c -> assertEquals(0, c.count) }
+        }
+        helper.createDatabase("$DB-empty", 27).close()
+        helper.runMigrationsAndValidate("$DB-empty", 28, true, *StillwaterDatabase.migrations()).use { db ->
+            db.query("SELECT COUNT(*) FROM ai_sandboxes").use { c ->
+                c.moveToFirst(); assertEquals("no chats, so Default is still made on first use", 0, c.getInt(0))
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 27 }
+        const val LATEST = 28 }
 }

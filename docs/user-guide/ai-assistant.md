@@ -64,6 +64,12 @@ With the assistant on, Wave Pool opens to the chat. It reopens the conversation 
 with any message you hadn't sent yet, also after Android closed the app in the background. Android
 Back from the chat leaves the app.
 
+While the assistant is replying, running an action or waiting for your approval, you can switch to another app or
+lock the screen: it keeps going. A notification (**The assistant is working on a chat**) shows while it works and
+says when a chat needs your approval; tap it to come back. It goes away as soon as nothing is running. Android can
+still close Wave Pool in extreme cases (very low memory, or a battery saver that stops apps); the chat then shows the
+reply as stopped, as described under [Voice mode](#voice-mode).
+
 <div class="grid-2" markdown>
 <div markdown>
 
@@ -222,7 +228,7 @@ sending a new message, or **Stop speaking** in voice mode stops the speech at on
 
 ### Voice mode
 
-With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** under the chat to
+With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** in the message composer to
 talk with the assistant hands-free (allow microphone access when prompted). Wave Pool listens, sends what
 you said, reads the reply aloud as it streams in, and keeps listening. It works with any connection; with
 **On this device** for both speech directions and an on-device chat connection it works without a network.
@@ -254,8 +260,8 @@ sent as your next message as soon as the reply has finished.
 - **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
   usual and the microphone stays off until you decide. Nothing you say can approve an action.
 - **End voice mode** stops the call and its current task. Locking Wave Pool or turning AI off also ends the call.
-- When Wave Pool goes to the background, it closes voice input and playback. A reply already sent may
-  finish while Android keeps the process alive. Open the chat to see its progress or answer an approval.
+- When Wave Pool goes to the background, it closes voice input and playback. A reply already sent keeps going
+  (see [The chat is home](#the-chat-is-home)). Open the chat to see its progress or answer an approval.
   If Android closes the process during a reply, the chat shows the partial response as stopped. Wave Pool
   leaves completed actions in place. **Continue** appears for a saved text checkpoint outside an action.
   It uses the saved tool results. If Wave Pool closed during an action, check what changed before starting again.
@@ -381,6 +387,13 @@ How much the card shows depends on where you are:
 
 If a reply fails, the card stays and says why, with **Retry**; the cross dismisses it.
 
+A long task can take many steps. So that a model stuck in a loop can't run on unchecked, one reply pauses after
+25 rounds of actions (a round is one turn of the model, which may run several actions at once). The card then
+says **Paused at the step limit**, and **Continue** lets the assistant carry on from where it stopped: it sees
+everything it has done so far, and nothing already done runs again. Each **Continue** allows another 25 rounds.
+Approvals still apply to every action. The cross dismisses the card instead, and you can carry on by sending a
+message.
+
 ![The call strip, the assistant strip and task cards](../assets/screens/phone-live-status.png){ .screen }
 
 When you leave the chat while the assistant works (for **Files**, the browser, a file or **Settings**), a
@@ -439,10 +452,11 @@ opens or collapses the assistant pane, which has its own collapse button (→|) 
 
 ## Browse the web
 
-While the assistant is on, choose **Tools → Browser** on the chat home or in the library (or
+While the assistant is on, choose **Files and browser → Browser** in chat or **Tools → Browser**
+in the library (or
 **Assistant options → Open browser** in any chat) to start a session on your home page, with you in
 control. The browser takes the place of the screen you were on. It opens in the open chat's sandbox
-(from **Tools**, in the sandbox you picked last, named under **Browser** in the menu), and its name
+(from **Tools**, in the sandbox you chose last for a new chat, named under **Browser** in the menu), and its name
 shows in the browser's toolbar: see
 [Each sandbox has its own browser](#each-sandbox-has-its-own-browser). The home page is Google unless you set **Browser home page** in
 **Settings → AI**; leave that field empty to go back to Google. The address bar accepts a URL or
@@ -527,7 +541,8 @@ the **Browser** setting of each sandbox says so until Android System WebView is 
 ## Sandboxes
 
 Every chat belongs to a sandbox: a folder of the assistant's own on this phone, plus settings
-for what the assistant may do in that chat. Open **Sandbox settings** from the chat’s sandbox menu,
+for what the assistant may do in that chat. A chat stays in the sandbox it was started in for as long as it
+exists (see [A chat's sandbox](#a-chats-sandbox)). Open **Sandbox settings** from the chat’s **Sandbox options**,
 or manage all sandboxes in **Settings → AI → Sandboxes** (shown while
 the AI assistant is on). Tap a sandbox to open its settings.
 
@@ -569,7 +584,7 @@ Turn on **On-device model only** for a sandbox whose chats should never leave th
   If the chat was set to a cloud connection, it uses the on-device one instead, and the connection
   menu shows cloud connections as **Not in this sandbox**.
 - If there is no on-device connection, the chat doesn't fall back to the cloud: it says so and can't
-  send until you add one or move the chat to another sandbox.
+  send until you add one, or start a **New chat in another sandbox…**.
 - Speaking to the assistant and reading replies aloud work only with **On this device** speech.
   **OpenAI-compatible audio**, **ElevenLabs (cloud)** and **Android speech services** (which may send audio to their
   provider) are refused with a message saying so.
@@ -581,16 +596,28 @@ next cloud request. It covers the models only: **Network** and **Browser** still
 Python and the assistant's browser may reach the internet. It's off for every existing sandbox,
 including Default.
 
-### Switch a chat's sandbox
+### A chat's sandbox
 
 The top of each chat shows its sandbox, such as **Sandbox: Default**, with a one-line summary of its
 settings underneath (for example *Network ask each time · Library read and write · Code off · Browser asks per site*;
-with **Network** off a sandbox whose **Browser** is on shows *Browser off (no network)*). Tap the
-sandbox name to see every sandbox with its summary and pick another one. The chat moves straight away
-and the new sandbox's settings apply from your next message; the conversation itself stays as it is.
-You can't switch while the assistant is replying. New chats start in the sandbox you picked last
-(Default at first, or again if that sandbox has been deleted). With more than one sandbox, **Chats**
-shows each chat's sandbox under its title.
+with **Network** off a sandbox whose **Browser** is on shows *Browser off (no network)*).
+
+A chat never changes sandbox: it's started in one and stays there, so what it's allowed to do, its folder and its
+browser sign-ins never change under it. To carry on somewhere else, open **Sandbox options** (**⋯** next to the
+sandbox name) and choose **New chat in another sandbox…**, then pick a sandbox (each shows its summary) or
+**New sandbox…**. That starts a new, empty chat there; the chat you were in stays as it is, in its own sandbox. If
+you had typed a message and not sent it, **Bring the unsent message** (on unless you clear it) puts it in the new
+chat's message box. Nothing else comes along: not the conversation, the chat's connection or instructions, nor
+anything approved in the old chat or its sandbox. You can't start one while the assistant is replying.
+
+**New chat** starts in the sandbox you chose last for a new chat (Default at first, or again if that sandbox has
+been deleted). Chats from before this version that had no sandbox are in Default. With more than one sandbox,
+**Chats** shows each chat's sandbox under its title.
+
+A sandbox's chats are deleted with it. If a chat is still open when its sandbox goes, it shows **Sandbox removed**
+and is read-only: it can't send, nothing in it runs, and nothing falls back to Default's settings. Tap
+**Continue in a new chat** to start a new chat in the sandbox you chose last for a new chat (else Default), with
+your unsent message if there was one.
 
 ### Run a sandbox's chats in OpenCode
 
@@ -681,10 +708,10 @@ the workspace folder in it).
 
 ### Create, rename and delete sandboxes
 
-- **Create**: tap **New sandbox…** in the chat's sandbox menu (the chat moves into it), or **New
-  sandbox** at the bottom of **Settings → AI → Sandboxes**. A new sandbox has an empty folder and
-  everything off; open it in Settings to turn on what it needs. **Sandbox settings** in the chat's
-  menu goes there.
+- **Create**: in a chat, open **Sandbox options → New chat in another sandbox… → New sandbox…** (a new chat
+  starts in it; the chat you were in stays where it is), or tap **New sandbox** at the bottom of
+  **Settings → AI → Sandboxes**. A new sandbox has an empty folder and everything off; open it in Settings to turn
+  on what it needs. **Sandbox settings** in the chat's **Sandbox options** goes there.
 - **Rename**: open the sandbox in **Settings → AI → Sandboxes** and tap **Rename**. Default can be
   renamed too.
 - **Delete**: open the sandbox in Settings and tap **Delete sandbox**. Wave Pool asks first and says how
@@ -743,11 +770,17 @@ Trash, files still being added, and files on your other devices can't be copied 
 linked file (one kept where it was, with **Copy into the library** off) is copied from where it is, as long as Wave Pool
 can still read it there.
 
-### Switch between Chat and Project
+### Open files and browser from chat
 
-Use the **Project mode** switch in the Assistant header to browse the current chat's sandbox
-files, activity and settings. The same thread stays active, including any pending approval.
-Return the switch to **Chat**, or use Android Back from the top of Project, to pick up your draft.
+Swipe down on the chat header or tap **Files and browser** to reveal the workspace.
+**Files** opens the chat’s sandbox folder. **File scope** offers the library and peers or Downloads.
+**Browser** opens the browser for the same sandbox. The workspace remembers the last tab for each
+chat. Swipe up on the chat bar, tap **Restore chat**, or use Android Back to return to the draft.
+
+A pending permission request opens a sheet over the workspace. **Later** dismisses the sheet and
+leaves the request pending. Use **Review** in the pending bar to open it again. Use
+**Open chat** to see the conversation before deciding. A request always shows the sandbox it
+affects and uses the same permission decision as the in-chat card.
 
 ### Approve an environment change
 

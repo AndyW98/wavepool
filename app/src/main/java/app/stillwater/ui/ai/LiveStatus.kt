@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,8 +101,14 @@ private fun taskPhaseHeadline(task: LiveTask): String = when (task.phase) {
         ?: TaskPhase.WAITING_FOR_APPROVAL.label
     TaskPhase.FAILED -> "Couldn't finish"
     TaskPhase.DONE -> "Done"
-    TaskPhase.STOPPED -> "Stopped"
+    TaskPhase.STOPPED -> if (task.pausedAfterRounds != null) "Paused at the step limit" else "Stopped"
 }
+
+/** #147: why a reply paused at the step limit, under its card's header. */
+internal fun stepLimitNote(rounds: Int): String =
+    "Paused after $rounds rounds of actions so a long task doesn’t run on unchecked. " +
+        "Continue lets it carry on from where it stopped."
+
 
 /** One line for the card's header and the shell's strip: headline, steps so far and elapsed time. */
 internal fun taskSummary(task: LiveTask, elapsedMs: Long): String = buildList {
@@ -153,7 +160,7 @@ internal fun LiveTaskCard(
         color = Sw.Sidebar, contentColor = Sw.Text, shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
             Row(
                 Modifier.fillMaxWidth()
                     .clickable(enabled = task.steps.isNotEmpty(), role = Role.Button) { expanded = !expanded }
@@ -167,6 +174,7 @@ internal fun LiveTaskCard(
                 when {
                     failed -> Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(16.dp), tint = Sw.Danger)
                     task.phase == TaskPhase.WAITING_FOR_APPROVAL -> Icon(Icons.Rounded.Block, null, Modifier.size(16.dp), tint = Sw.Warning)
+                    task.pausedAfterRounds != null -> Icon(Icons.Rounded.Pause, null, Modifier.size(16.dp), tint = Sw.TextDim)
                     else -> CircularProgressIndicator(Modifier.size(14.dp), color = Sw.Accent, trackColor = Sw.Hairline, strokeWidth = 2.dp)
                 }
                 Text(
@@ -202,7 +210,10 @@ internal fun LiveTaskCard(
                 }
             }
             if (task.recoverable) {
-                Text("Wave Pool closed before this reply finished.")
+                Text(
+                    task.pausedAfterRounds?.let(::stepLimitNote) ?: "Wave Pool closed before this reply finished.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 if (onRetry != null) TextButton(onClick = onRetry) { Text("Continue") }
             }
             if (failed) {

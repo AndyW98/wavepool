@@ -58,7 +58,11 @@ data class AiChatEntity(
     val systemPrompt: String? = null,
     @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
     val collectionJson: String? = null,
-    /** The sandbox this chat belongs to; null means the Default sandbox. Deleting a sandbox deletes its chats. */
+    /**
+     * The sandbox this chat is bound to, written once when the chat is created and never changed (#136). New chats
+     * always get an explicit id ([app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID] for Default) and migration 27 → 28
+     * wrote it into older rows; readers still treat null as Default. Deleting a sandbox deletes its chats.
+     */
     val sandboxId: String? = null,
     /** A null override inherits the sandbox selection. */
     val executionHostId: String? = null,

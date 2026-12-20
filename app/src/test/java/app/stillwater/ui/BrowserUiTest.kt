@@ -223,6 +223,28 @@ class BrowserUiTest {
         compose.runOnIdle { assertTrue(fixture.created.isEmpty()) }
     }
 
+    @Test fun `workspace approval buttons wait before accepting input`() {
+        val action = object : app.stillwater.ai.actions.AiAction {
+            override val id = "request_sandbox_folder"
+            override val description = "Create a sandbox folder"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = false
+            override suspend fun run(argumentsJson: String) = ""
+        }
+        var decision: Decision? = null
+        val approval = PendingApproval(action, """{"path":"notes"}""")
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            StillwaterTheme(Palettes.default) { ApprovalCard(approval, decisionDelayMs = 400) { decision = it } }
+        }
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Allow once").assertIsNotEnabled()
+        compose.onNodeWithText("Deny").assertIsNotEnabled()
+        compose.mainClock.advanceTimeBy(250)
+        compose.onNodeWithText("Deny").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(Decision.DENY, decision)
+    }
+
     @Test fun `a network ask card says why and can always allow the site`() {
         val action = object : BrowserAction {
             override val id = "browser_open"

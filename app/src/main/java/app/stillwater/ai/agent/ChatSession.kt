@@ -124,6 +124,11 @@ class ChatSession(
      * the same session; null keeps them in memory for this session object only.
      */
     private val harnessSessions: HarnessDao? = null,
+    /**
+     * #136: whether a chat's sandbox was removed (see [app.stillwater.ai.sandbox.Sandboxes.isRemoved]). Such a chat is
+     * read-only: no reply starts, so no model request and no tool runs.
+     */
+    private val sandboxRemoved: suspend (String?) -> Boolean = { false },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -300,8 +305,14 @@ class ChatSession(
         val system = turn.system
         var draft: AiMessageEntity? = null
         var completed = false
+        var paused = false
         try {
             val chat = dao.getChat(chatId) ?: return
+            if (sandboxRemoved(chat.sandboxId)) {
+                retryTurn = null
+                _error.value = SANDBOX_REMOVED
+                return
+            }
             val target = sandboxTargetFor(chat.sandboxId)?.withThreadOverrides(chat)
             if (target == null) {
                 _error.value = "This chat’s execution host or harness is unavailable."
@@ -396,6 +407,12 @@ class ChatSession(
                     }
                     is AgentEvent.ContextFitted -> _contextCut.value = event.cut
                     AgentEvent.Done -> completed = true
+                    // #147: every round is recorded and nothing is running, so Continue (retry) can safely send the
+                    // same turn again: the saved tool rounds go back to the model and none of them runs again.
+                    is AgentEvent.Paused -> {
+                        paused = true
+                        retryTurn = turn
+                    }
                     // An action can change state before its tool round is recorded. Never offer a replay of that turn.
                     is AgentEvent.ActionStarted -> {
                         retryTurn = null
@@ -419,7 +436,7 @@ class ChatSession(
             _error.value = "Check the server URL and API key in Settings."
         } finally {
             if (completed) retryTurn = null
-            draft?.let { finishDraft(it, completed) }
+            draft?.let { finishDraft(it, completed || paused) }
         }
     }
 
@@ -727,6 +744,8 @@ class ChatSession(
     }
 
     companion object {
+        /** #136: why a chat whose sandbox was removed doesn't reply. */
+        const val SANDBOX_REMOVED = "This chat’s sandbox was removed. Continue in a new chat."
         internal const val STREAMING = "streaming_checkpoint"
         private const val LEGACY_STREAMING = "streaming"
         internal const val EXECUTING = "executing"

@@ -16,6 +16,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,15 +35,25 @@ import app.stillwater.ai.agent.PendingApproval
 import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.sandbox.SandboxActivityLog
 import app.stillwater.ui.theme.Sw
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
-internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> Unit) = key(approval.requestId) {
+internal fun ApprovalCard(
+    approval: PendingApproval,
+    decisionDelayMs: Long = 0,
+    onDecision: (Decision) -> Unit,
+) = key(approval.requestId) {
     val submitted = remember { mutableStateOf(false) }
+    var decisionEnabled by remember(decisionDelayMs) { mutableStateOf(decisionDelayMs == 0L) }
+    LaunchedEffect(decisionDelayMs) {
+        delay(decisionDelayMs)
+        decisionEnabled = true
+    }
     val decide: (Decision) -> Unit = {
-        if (!submitted.value) {
+        if (decisionEnabled && !submitted.value) {
             submitted.value = true
             onDecision(it)
         }
@@ -53,7 +66,7 @@ internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> U
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
             .semantics { liveRegion = LiveRegionMode.Assertive },
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Permission required", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Text(approval.action.description, style = MaterialTheme.typography.bodyMedium)
             val tool = LiveTask.labelFor(approval.action.id)
@@ -76,10 +89,10 @@ internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> U
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !submitted.value, onClick = { decide(Decision.ALLOW_ONCE) }) { Text(approval.allowLabel) }
-                OutlinedButton(enabled = !submitted.value, onClick = { decide(Decision.DENY) }) { Text("Deny") }
+                Button(enabled = decisionEnabled && !submitted.value, onClick = { decide(Decision.ALLOW_ONCE) }) { Text(approval.allowLabel) }
+                OutlinedButton(enabled = decisionEnabled && !submitted.value, onClick = { decide(Decision.DENY) }) { Text("Deny") }
                 if (approval.canAlwaysAllow && (approval.action !is BrowserAction || approval.host != null)) {
-                    TextButton(enabled = !submitted.value, onClick = { decide(Decision.ALWAYS_ALLOW) }) {
+                    TextButton(enabled = decisionEnabled && !submitted.value, onClick = { decide(Decision.ALWAYS_ALLOW) }) {
                         Text(if (approval.action is BrowserAction) "Always allow on this site" else "Always allow")
                     }
                 }

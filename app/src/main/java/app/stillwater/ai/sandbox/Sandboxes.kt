@@ -19,7 +19,8 @@ import java.util.UUID
  *
  * The Default sandbox (id [DEFAULT_ID]) always exists: [ensureDefault] creates it on first use, including
  * after an upgrade or after "Delete all AI data", and moves the old SharedPreferences workspace into its
- * folder. A chat whose `sandboxId` is null belongs to the Default sandbox. When Default is created its
+ * folder. Chats are bound to their sandbox for life (#136) and store Default's id explicitly; a null `sandboxId`
+ * (only in rows from before database 28) still means Default. When Default is created its
  * settings come from [defaultSettings] (see [seedDefault]), so the assistant keeps what it could do before
  * sandboxes existed; every other new sandbox starts with everything off.
  */
@@ -49,7 +50,14 @@ class Sandboxes(
     /** One sandbox, updated as its name or settings change; null once it is deleted. */
     fun observe(id: String): Flow<SandboxEntity?> = dao.observe(id)
 
-    /** The sandbox a chat belongs to: null or an unknown id means Default. */
+    /**
+     * #136: whether a chat's sandbox no longer exists. Such a chat is read-only: its tools get nothing (see
+     * [settingsForChat]) and it can't send; the owner continues in a new chat. Null and Default are never removed.
+     */
+    suspend fun isRemoved(sandboxId: String?): Boolean =
+        sandboxId != null && sandboxId != DEFAULT_ID && dao.get(sandboxId) == null
+
+    /** The sandbox a chat belongs to: null or an unknown id means Default. For what to show, never for enforcement. */
     suspend fun forChat(sandboxId: String?): SandboxEntity =
         sandboxId?.let { dao.get(it) } ?: ensureDefault()
 
