@@ -20,7 +20,10 @@ opens to the library shown here.
    counts. The **+** next to *Folders* creates one; **⋮** on a folder renames or deletes it.
    With the AI assistant on, **Sandboxes** lists the assistant's sandbox folders; see
    [Browse a sandbox's files](ai-assistant.md#browse-a-sandboxs-files).
-3. **Content.** The folder name, a count, the **search** box, and a grid of files showing a
+3. **Content.** A thin **storage label** at the top says which place you're looking at (**This device ·
+   Library**, **Living-room Tablet · streamed · read-only**, or **Sandbox: Default · files**), then the
+   folder name (tap **All files** in the breadcrumb to go back to everything), a count, the **search** box,
+   and a grid of files showing a
    thumbnail, title, and duration (videos) or page count (PDFs) with size. A badge marks PDFs and
    other files, and **All / Videos / PDFs / Other** chips appear when the folder holds more than
    one kind. Files still being added show a progress bar.
@@ -42,7 +45,8 @@ it's the one showing and whether it's online.
 
 - **☰** (top left) opens the drawer: the same rail as on a tablet (devices, sandboxes with the
   assistant on, **Downloads** and **Settings** at the foot), with the folders next to it.
-- The title shows which source and folder you're looking at.
+- The title shows which device you're looking at; the storage label and breadcrumb under it show
+  where you are (for example **This device · Library** › **All files** › **Trip**).
 - **🔍** (top right) opens search.
 - Folder chips under the top bar switch folders quickly; the last chip is **New folder**.
 - **Add files** is at the bottom right.
@@ -55,9 +59,32 @@ it's the one showing and whether it's online.
 ## Looking at another device
 
 Tap a device in the rail (or in the drawer on a phone). The content area switches to *that*
-device's library, marked **streamed from … · read-only**. You can browse its folders and search
+device's library, labelled **… · streamed · read-only** at the top. You can browse its folders and search
 it, but you can't add, move or delete anything there.
 
 ![Browsing a peer](../assets/screens/tablet-peer.png){ .screen }
 
 More in [Your other devices](devices.md).
+
+## One file browser everywhere
+
+Your library, another device's library and an assistant sandbox all open in the same file browser,
+so files look and behave the same wherever they are: the storage label at the top, the breadcrumb
+and count, search, sort, then the files. Only what you can *do* changes with the place:
+
+| Place | What you can do |
+|---|---|
+| **This device · Library** | Add files, folders, favourites and tags, select several, move, share, open with, delete, copy to a sandbox (assistant on) |
+| **A peer · streamed · read-only** | Browse, search and stream; select several to **Download to this device**. Nothing there can be changed |
+| **Sandbox: … · files** | Open folders (breadcrumbs go back up), search and sort; **⋮** on a file offers open with, share, copy to library and delete; **Activity** |
+
+Actions a place doesn't support aren't shown, so the browser never suggests you can change files you
+can't. Search across **All devices** still lists each device's results under its own heading.
+
+<div class="grid-2" markdown>
+
+![A sandbox in the file browser on a phone](../assets/screens/phone-sandbox-files.png){ .screen }
+
+![A sandbox in the file browser on an unfolded foldable](../assets/screens/foldable-sandbox-files.png){ .screen }
+
+</div>

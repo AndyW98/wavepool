@@ -182,6 +182,8 @@ tasks.withType<Test>().configureEach {
         providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
     }
     if (providers.gradleProperty("stillwater.render").isPresent) {
+        // The render script selects one method per invocation. Exclude other classes before forking.
+        include("**/ShellRenderTest.class")
         // Native graphics can be initialised only once per JVM: one fresh JVM per render.
         forkEvery = 1
     } else {

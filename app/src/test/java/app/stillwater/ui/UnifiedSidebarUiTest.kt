@@ -1,9 +1,16 @@
 package app.stillwater.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ForcedSize
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -12,11 +19,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiProviderType
+import app.stillwater.ai.sandbox.Sandboxes
+import app.stillwater.ui.files.FILE_BROWSER_TAG
 import app.stillwater.ui.shell.LOCAL_FILES
 import app.stillwater.ui.shell.SidebarMode
 import app.stillwater.ui.shell.StillwaterRoot
@@ -170,6 +181,84 @@ class UnifiedSidebarUiTest {
         assertEquals(1, count("Settings"))
         assertEquals(1, count("Work sandbox"))
         assertEquals(0, count("Close sandboxes"))
+    }
+
+    @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
+    @Config(qualifiers = "w1280dp-h1000dp-land-mdpi")
+    @Test fun `phone rotation and folding keep one usable rail and the chat draft`() {
+        seed(aiOn = true)
+        val vm = AppViewModel(c)
+        val browser = BrowserFixture().session
+        val portrait = DpSize(360.dp, 800.dp)
+        val size = mutableStateOf(portrait)
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(size.value)) {
+                StillwaterTheme(Palettes.default) {
+                    StillwaterRoot(vm, WindowSizeClass.calculateFromSize(size.value).widthSizeClass, browser)
+                }
+            }
+        }
+        awaitText("Message")
+        compose.onNodeWithText("Message").performTextInput("Draft across widths")
+        val sizes = listOf(
+            portrait,
+            DpSize(480.dp, 960.dp),
+            DpSize(800.dp, 360.dp),
+            DpSize(673.dp, 841.dp),
+            DpSize(900.dp, 673.dp),
+            DpSize(1280.dp, 800.dp),
+            portrait,
+        )
+        for (viewport in sizes) {
+            compose.runOnIdle { size.value = viewport }
+            val width = WindowSizeClass.calculateFromSize(viewport).widthSizeClass
+            if (sidebarMode(width) == SidebarMode.DRAWER && count("Close sandboxes") == 0) click("Sandboxes")
+            await("Default sandbox")
+            for (label in listOf("Chat", LOCAL_FILES, "Default sandbox", "Downloads", "Settings")) {
+                assertEquals("$label at $viewport", 1, count(label))
+                compose.onNodeWithContentDescription(label).assertHasClickAction()
+            }
+            val downloads = compose.onNodeWithContentDescription("Downloads").fetchSemanticsNode().touchBoundsInRoot
+            val settings = compose.onNodeWithContentDescription("Settings").fetchSemanticsNode().touchBoundsInRoot
+            val minimum = with(compose.density) { 48.dp.toPx() } - 1f
+            assertTrue("Settings touch target at $viewport", settings.width >= minimum && settings.height >= minimum)
+            assertTrue("Downloads and Settings do not overlap at $viewport", downloads.bottom <= settings.top + 1f)
+        }
+        click("Close sandboxes")
+        awaitText("Draft across widths")
+        assertEquals(Screen.Chat, vm.screen.value)
+    }
+
+    @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
+    @Config(qualifiers = "w1280dp-h1000dp-land-mdpi")
+    @Test fun `shared file browser keeps sandbox path and storage label when rotating or folding`() {
+        seed(aiOn = true)
+        runBlocking {
+            c.sandboxes.defaultFolder().resolve("qa").apply { mkdirs() }.resolve("fold-check.md").writeText("Fold QA")
+        }
+        val vm = AppViewModel(c)
+        vm.openLibrary()
+        vm.open(Screen.Sandbox(Sandboxes.DEFAULT_ID, "qa"))
+        val size = mutableStateOf(DpSize(412.dp, 900.dp))
+        val browser = BrowserFixture().session
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(size.value)) {
+                StillwaterTheme(Palettes.default) {
+                    StillwaterRoot(vm, WindowSizeClass.calculateFromSize(size.value).widthSizeClass, browser)
+                }
+            }
+        }
+        for (viewport in listOf(DpSize(412.dp, 900.dp), DpSize(900.dp, 412.dp), DpSize(673.dp, 841.dp), DpSize(1280.dp, 800.dp))) {
+            compose.runOnIdle { size.value = viewport }
+            await("Storage: Sandbox: Default · files")
+            awaitText("fold-check.md")
+            assertEquals("one file browser at $viewport", 1, compose.onAllNodesWithTag(FILE_BROWSER_TAG).fetchSemanticsNodes().size)
+            assertEquals(Screen.Sandbox(Sandboxes.DEFAULT_ID, "qa"), vm.screen.value)
+        }
+        systemBack()
+        await("Storage: This device · Library")
+        assertEquals(1, compose.onAllNodesWithTag(FILE_BROWSER_TAG).fetchSemanticsNodes().size)
+        assertEquals(Screen.Library, vm.screen.value)
     }
 
     @Test fun `the open sidebar and its sandbox survive recreation`() {

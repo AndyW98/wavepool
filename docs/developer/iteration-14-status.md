@@ -1,33 +1,20 @@
-# Iteration 14 status (handoff)
+# Iteration 14 status
 
-Tracker is [#162](https://github.com/AndyW98/wavepool/issues/162). Integration branch: `iteration-14`.
-Still Water is the default palette; Minimal Pro supplies the patterns.
+Tracker is [#162](https://github.com/AndyW98/wavepool/issues/162). The integration branch is
+`iteration-14`. Still Water is the default palette, and existing palette choices are retained.
 
-## Merged into `iteration-14` (each after a full unit + lint run)
+## Integrated
 
-- Still Water default palette again (stored choices still win).
-- #154 Termux from Add host with no address; automated steps with Retry. #153 terminal on OpenCode's PTY for
-  Termux/remote hosts; the phone's own `sh` is labelled "Phone shell (sh)", never Bash.
-- #149 one rail at every width, #159 Settings anchored at the bottom, #152 phone files one tap away.
-- #157 the one New sandbox dialog with every setting under Options (also from the rail's +).
-- #158 globe beside the folder (follows the sandbox's Network rule, like Open browser), #161 round up-arrow send /
-  stop button, #160 context-usage table (estimates marked ~, unmeasured parts "Unknown").
+- #149, #159 and #152 use one sidebar at every width, with Settings at the bottom and one-tap access to local files.
+- #153 and #154 provide an environment-labelled terminal and Termux onboarding from **Add host** without an address.
+- #157 provides the full set of sandbox settings during creation.
+- #158, #161 and #160 update the browser shortcut, composer send button and context-usage breakdown.
+- #155 and #156 add a compact new-chat action and chat menus. A deleted sandbox can leave its chats as read-only history.
+- #151 shares the file browser across this device, peers and sandboxes, with a visible storage label and actions for each source.
+- #150 adds viewport-transition tests for the sidebar and file browser. They cover compact and large phones, Fold portrait and landscape, and tablet dimensions. They verify that the rail stays usable and that resizing preserves the draft, file path and storage label.
 
-## In flight on their own branches (may be WIP; merge after checks)
+## Device review
 
-| Branch | Tickets |
-|---|---|
-| `iteration-14-chat-list` | #155 + beside chat search, #156 long-press and ⋮ chat menus, keep-or-delete chats when deleting a sandbox (may add DB 30→31) |
-| `iteration-14-151-file-browser` | #151 one file browser for phone and sandbox files |
-
-Before merging each: `./gradlew :app:testDebugUnitTest :app:lintDebug` (delete a stale
-`app/build/test-results/testDebugUnitTest` if a run dies with EOFException; read the XML reports) and
-`mkdocs build --strict`.
-
-## Left
-
-1. #150 responsive tests per width class, rotation and fold (`ShellWidths.kt` helpers exist) plus a Fold checklist,
-   also covering the open device checks from Iterations 11–13.
-2. Re-render all docs screenshots in Still Water (`scripts/render-screens.sh`); several still show Minimal Pro and
-   `foldable-library` may miss the sandbox tiles.
-3. Merge `iteration-14` into `main` (owner approved) once green.
+Physical Fold verification and owner sign-off are pending. The [device review](iteration-14-device-review.md)
+covers the Iteration 14 release candidate and outstanding checks from Iterations 11–13, including the environment
+terminal and Termux setup. Local UI results are from Robolectric and do not record device frame timing.

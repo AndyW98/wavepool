@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -143,6 +144,9 @@ class ChatFirstMigrationUiTest {
 
         click("Files and browser")
         awaitText("Sandbox files")
+        // #151: the workspace's Files tab is the same file browser as the library, labelled with the sandbox.
+        compose.onNodeWithTag(app.stillwater.ui.files.FILE_BROWSER_TAG).assertExists()
+        compose.onNodeWithContentDescription("Storage: Sandbox: Default · files").assertExists()
         clickText("details")
         awaitText("itinerary.md")
         compose.onNodeWithText("Continue the trip plan").assertDoesNotExist()

@@ -160,6 +160,16 @@ class AppViewModel(
     fun open(screen: Screen) { _stack.value = _stack.value + screen }
 
     /**
+     * Opens [path] of a sandbox from the file browser's breadcrumbs (#151): back to that folder's screen when it is
+     * already under the current one, else a new screen for it.
+     */
+    fun openSandboxFolder(sandboxId: String, path: String) {
+        val stack = _stack.value
+        val at = stack.indexOfLast { it == Screen.Sandbox(sandboxId, path) }
+        _stack.value = if (at >= 0) stack.take(at + 1) else stack + Screen.Sandbox(sandboxId, path)
+    }
+
+    /**
      * The sandboxes the file manager lists (Default first, as `ai_sandboxes` orders them), only while AI is on:
      * empty when it is off. Default is created on first use, like the assistant does.
      */
