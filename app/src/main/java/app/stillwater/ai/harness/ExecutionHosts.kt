@@ -58,6 +58,12 @@ class ExecutionHosts(
         return first.copy(message = "${first.message} Starting it in Termux didn’t work: $failed")
     }
 
+    /**
+     * Saved host [id] as an [OpenCodeHost] with its password and (for a paired computer) its pinned TLS client, for
+     * the owner's terminal there (#153); null when no host has that id.
+     */
+    suspend fun openCodeHost(id: String): OpenCodeHost? = dao.host(id)?.let { runCatching { hostOf(it) }.getOrNull() }
+
     /** Host [id]'s server password, for starting its server again (#77). */
     suspend fun passwordOf(id: String): String? =
         dao.host(id)?.passwordCipher?.let { useAiKey { keys.decrypt(it, keyId(id)) } }

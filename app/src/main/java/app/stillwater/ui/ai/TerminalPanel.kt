@@ -103,7 +103,7 @@ internal fun TerminalPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Terminal",
+                        info?.title ?: "Terminal",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() },
                     )
@@ -126,20 +126,16 @@ internal fun TerminalPanel(
             }
             Text(TerminalAccess.NOTICE, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
             Text(
-                "Connection: built into Wave Pool on this phone (no remote connection) · " +
-                    "Permissions: ${info.permission.summary()}",
+                "Connection: ${info.connection} · Permissions: ${info.permission.summary()}",
                 style = MaterialTheme.typography.bodySmall,
                 color = Sw.TextDim,
             )
             if (!info.supported || info.refusal != null) {
                 Text(
-                    info.refusal ?: TerminalAccess.unsupported(info.hostName),
+                    info.refusal ?: TerminalAccess.REMOVED_HOST,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Sw.Warning,
                 )
-                if (!TerminalAccess.supportsHost(info.target.hostId)) {
-                    Text(TerminalAccess.NO_REMOTE, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
-                }
                 return@Column
             }
             if (session == null) {
@@ -157,16 +153,12 @@ internal fun TerminalPanel(
 
 @Composable
 private fun StartTerminal(info: TerminalInfo, onStart: () -> Unit) {
-    Text(TerminalAccess.LOCAL_NOTE, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+    val availability = TerminalAccess.availability(info.target.kind, info.hostName)
+    Text(availability.detail, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
     Text(
         "Folder: ${info.cwd} · ${info.permission.summary()}",
         style = MaterialTheme.typography.bodySmall,
         color = Sw.TextDim,
-    )
-    Text(
-        "A plain shell with no prompt, colours or Ctrl-C yet. Stop session ends it.",
-        style = MaterialTheme.typography.bodySmall,
-        color = Sw.TextMuted,
     )
     Button(onClick = onStart) { Text("Start terminal") }
 }
@@ -192,8 +184,9 @@ private fun TerminalSessionBody(
         scroll.scrollTo(Int.MAX_VALUE)
     }
 
+    val interactive = session.interactive
     val send = {
-        val submission = model.submit()
+        val submission = model.submit(echo = !interactive)
         if (submission != null) {
             model = submission.model
             scope.launch { session.write(submission.command + "\n") }
@@ -201,7 +194,7 @@ private fun TerminalSessionBody(
     }
 
     Text(
-        terminalStatusLabel(state, info.hostName, info.cwd),
+        terminalStatusLabel(state, info.hostName, info.cwd) + (session.shell?.let { " · $it" } ?: ""),
         style = MaterialTheme.typography.labelMedium,
         color = if (state is TerminalState.Failed || state is TerminalState.Unsupported) Sw.Warning else Sw.TextDim,
     )
@@ -218,6 +211,9 @@ private fun TerminalSessionBody(
             },
         ) { Text("Copy") }
         TextButton(enabled = model.hasContent, onClick = { model = model.clear() }) { Text("Clear") }
+        if (interactive) {
+            TextButton(enabled = active, onClick = { scope.launch { session.interrupt() } }) { Text("Ctrl-C") }
+        }
         Spacer(Modifier.weight(1f))
         if (!active) {
             TextButton(onClick = onNewSession) { Text("New session") }
@@ -231,10 +227,12 @@ private fun TerminalSessionBody(
     BoxWithConstraints(
         Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag(TERMINAL_OUTPUT_TAG),
     ) {
-        // No PTY yet: report an approximate grid so the model can show the no-op note, and keep the output bounded.
+        // An approximate grid: a PTY on a host takes it (#153); the phone shell only notes it.
         val cols = (maxWidth.value / 8f).toInt().coerceAtLeast(20)
         val rows = (maxHeight.value / 18f).toInt().coerceAtLeast(4)
-        LaunchedEffect(cols, rows, session) { model = model.resize(cols, rows) }
+        LaunchedEffect(cols, rows, session) {
+            model = if (interactive) model.copy(resizeNote = session.resize(cols, rows).note) else model.resize(cols, rows)
+        }
 
         Surface(
             modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 360.dp),
@@ -297,7 +295,7 @@ private fun TerminalSessionBody(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),
         )
-        Button(enabled = active && model.input.isNotBlank(), onClick = { send() }) { Text("Run") }
+        Button(enabled = active && (interactive || model.input.isNotBlank()), onClick = { send() }) { Text("Run") }
     }
     if (!active) {
         Text(

@@ -95,7 +95,7 @@ class TerminalPanelTest {
         compose.onNodeWithText("Host: This phone", substring = true).assertExists()
     }
 
-    @Test fun `a remote host shows a refusal and no start button`() {
+    @Test fun `a removed host shows a refusal and no start button`() {
         compose.setContent {
             StillwaterTheme(Palettes.default) {
                 TerminalPanel(
@@ -106,7 +106,7 @@ class TerminalPanelTest {
             }
         }
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText(TerminalAccess.NO_REMOTE, substring = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(TerminalAccess.REMOVED_HOST, substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Start terminal").assertDoesNotExist()
         assertTrue(backend.opened.isEmpty())

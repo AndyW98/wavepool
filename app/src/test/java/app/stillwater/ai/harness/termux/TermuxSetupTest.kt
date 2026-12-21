@@ -16,6 +16,7 @@ import app.stillwater.ai.sandbox.SandboxSettings
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.data.db.StillwaterDatabase
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -53,6 +54,7 @@ class TermuxSetupTest {
         var installed = true
         var permitted = true
         var failing: TermuxScript? = null
+        @Volatile var failingStart = false
         val ran = mutableListOf<Pair<TermuxScript, String?>>()
         val opened = mutableListOf<TermuxScript>()
 
@@ -61,7 +63,7 @@ class TermuxSetupTest {
         override suspend fun run(script: TermuxScript, stdin: String?): TermuxResult {
             synchronized(ran) { ran += script to stdin }
             if (script == failing) return TermuxResult(100, "", "E: Unable to locate package nodejs\n")
-            if (script == TermuxScript.START_SERVER) serverPassword = stdin!!.removeSuffix("\n")
+            if (script == TermuxScript.START_SERVER && !failingStart) serverPassword = stdin!!.removeSuffix("\n")
             return TermuxResult(0, "", "")
         }
         override fun openTerminal(script: TermuxScript) {
@@ -138,7 +140,7 @@ class TermuxSetupTest {
         val added = setup.finish() as ExecutionHosts.AddResult.Added
         assertEquals("9.9.9", added.version) // any version whose API has what Wave Pool uses
         assertEquals("pw-1\n", bridge.ran.single().second)
-        val host = db.harness().hosts().single()
+        val host = runBlocking { db.harness().hosts() }.single()
         assertEquals(HostKind.TERMUX.name, host.kind)
         assertEquals(TermuxLinux.WORKSPACE, host.workspaceRoot)
         assertEquals("pw-1", hosts.passwordOf(host.id))
@@ -184,5 +186,79 @@ class TermuxSetupTest {
         assertTrue("opencode-ai@latest" in TermuxScript.INSTALL_OPENCODE.body)
         assertTrue("--name ${TermuxLinux.CONTAINER} ${TermuxLinux.IMAGE}" in TermuxScript.INSTALL_LINUX.body)
         assertTrue("--detach" in TermuxScript.START_SERVER.body)
+    }
+
+    // #154: Add host → Termux on this phone.
+
+    private fun onboarding() = TermuxOnboarding(setup, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO))
+
+    private fun TermuxOnboarding.awaitIdle() = runBlocking {
+        kotlinx.coroutines.withTimeout(10_000) { progress.first { it.started && !it.running } }
+    }
+
+    @Test fun `Add host preselects Termux when it's installed and not a host yet`() {
+        assertEquals(HostKind.TERMUX, TermuxOnboarding.defaultKind(termuxInstalled = true, hasTermuxHost = false))
+        assertEquals(HostKind.REMOTE, TermuxOnboarding.defaultKind(termuxInstalled = false, hasTermuxHost = false))
+        assertEquals(HostKind.REMOTE, TermuxOnboarding.defaultKind(termuxInstalled = true, hasTermuxHost = true))
+        val flow = onboarding()
+        assertEquals(TermuxSetup.Readiness.READY, flow.readiness())
+        bridge.permitted = false
+        assertEquals("the bootstrap comes first", TermuxSetup.Readiness.NEEDS_PERMISSION, flow.readiness())
+    }
+
+    @Test fun `onboarding runs every step by itself and adds the host on the fixed address`() {
+        val flow = onboarding()
+        flow.start()
+        val done = flow.awaitIdle()
+        assertTrue("$done", done.done)
+        assertNull(done.error)
+        assertTrue(done.steps.values.all { it == StepState.DONE })
+        assertEquals(
+            listOf(TermuxScript.INSTALL_LINUX, TermuxScript.INSTALL_OPENCODE, TermuxScript.MAKE_WORKSPACE, TermuxScript.START_SERVER),
+            bridge.ran.map { it.first },
+        )
+        val host = runBlocking { db.harness().hosts() }.single()
+        assertEquals(HostKind.TERMUX.name, host.kind)
+        assertEquals(done.hostId, host.id)
+        assertEquals("9.9.9", done.version)
+        // Starting again once done does nothing.
+        flow.start()
+        assertEquals(4, bridge.ran.size)
+    }
+
+    @Test fun `a failed step stops there and Retry carries on from it`() {
+        val flow = onboarding()
+        bridge.failing = TermuxScript.INSTALL_OPENCODE
+        flow.start()
+        val failed = flow.awaitIdle()
+        assertTrue(failed.failed)
+        assertEquals(StepState.DONE, failed.steps[TermuxStep.INSTALL_LINUX])
+        assertEquals(StepState.FAILED, failed.steps[TermuxStep.INSTALL_OPENCODE])
+        assertEquals(StepState.PENDING, failed.steps[TermuxStep.START])
+        assertTrue(failed.error!!, failed.error!!.contains("Unable to locate package nodejs"))
+
+        bridge.failing = null
+        bridge.ran.clear()
+        flow.retry()
+        val done = runBlocking { kotlinx.coroutines.withTimeout(10_000) { flow.progress.first { it.done } } }
+        assertNull(done.error)
+        assertEquals(TermuxScript.INSTALL_OPENCODE, bridge.ran.first().first) // Linux isn't installed again
+    }
+
+    @Test fun `a failed connection check reports why and Retry starts OpenCode again`() {
+        val flow = onboarding()
+        bridge.failingStart = true // START_SERVER "works" but nothing answers
+        flow.start()
+        val failed = flow.awaitIdle()
+        assertTrue(failed.failed)
+        assertEquals(StepState.FAILED, failed.steps[TermuxStep.START])
+        assertTrue(failed.error!!, failed.error!!.contains("didn’t start in Termux"))
+        assertTrue(runBlocking { db.harness().hosts() }.isEmpty())
+
+        bridge.failingStart = false
+        flow.retry()
+        val done = runBlocking { kotlinx.coroutines.withTimeout(10_000) { flow.progress.first { it.done } } }
+        assertTrue(done.steps.values.all { it == StepState.DONE })
+        assertEquals(1, runBlocking { db.harness().hosts() }.size)
     }
 }

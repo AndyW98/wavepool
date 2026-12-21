@@ -23,6 +23,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.sse.EventSources
 
 /** A failed OpenCode request; [message] is shown to the owner. [status] is the HTTP status, when there was one. */
@@ -51,6 +53,12 @@ class OpenCodeApi(
 
     private val client = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
+    /** For PTY WebSockets: no read timeout (a quiet shell is fine), pings so a dropped connection is noticed. */
+    private val socketClient by lazy {
+        client.newBuilder().readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .pingInterval(PTY_PING_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+    }
+
     /** `GET /global/health`: the server's version. */
     suspend fun version(): String =
         (get(listOf("global", "health")) as? JsonObject)?.string("version") ?: throw OpenCodeException("OpenCode didn’t report its version.")
@@ -62,10 +70,10 @@ class OpenCodeApi(
      * The operations Wave Pool uses that this server's OpenAPI document (`GET /doc`) doesn't list, as `METHOD path`.
      * Empty means the server speaks the API this adapter needs, whatever its version number.
      */
-    suspend fun missingOperations(): List<String> {
+    suspend fun missingOperations(required: List<Pair<String, String>> = REQUIRED_OPERATIONS): List<String> {
         val paths = ((get(listOf("doc")) as? JsonObject)?.get("paths") as? JsonObject)
             ?: throw OpenCodeException("OpenCode didn’t describe its API (GET /doc).")
-        return REQUIRED_OPERATIONS.filter { (method, path) -> (paths[path] as? JsonObject)?.containsKey(method) != true }
+        return required.filter { (method, path) -> (paths[path] as? JsonObject)?.containsKey(method) != true }
             .map { (method, path) -> "${method.uppercase()} $path" }
     }
 
@@ -165,6 +173,49 @@ class OpenCodeApi(
         reply.requireSuccess()
         return reply.bytes
     }
+
+    /**
+     * `POST /api/pty` (#153): a terminal on the host in [directory], running the host user's own login shell (OpenCode
+     * picks it, e.g. `/bin/bash -l`). The owner's terminal, never the assistant's: nothing in a harness calls this.
+     */
+    suspend fun createPty(directory: String, title: String): OpenCodePty {
+        val body = """{"cwd":${JsonPrimitive(directory)},"title":${JsonPrimitive(title)}}"""
+        val created = call(request(url(listOf("api", "pty"), location(directory)), body)).json()
+        return OpenCodePty.parse((created as? JsonObject)?.get("data")) ?: throw OpenCodeException("OpenCode didn’t return a terminal.")
+    }
+
+    /** `GET /api/pty/{id}`: the terminal, with its exit code once it ended; null when OpenCode no longer has it. */
+    suspend fun pty(directory: String, ptyId: String): OpenCodePty? {
+        val reply = call(request(url(listOf("api", "pty", segment(ptyId)), location(directory))))
+        if (reply.status == 404) return null
+        return OpenCodePty.parse((reply.json() as? JsonObject)?.get("data"))
+    }
+
+    /** `PUT /api/pty/{id}` with the terminal's size in characters. */
+    suspend fun resizePty(directory: String, ptyId: String, cols: Int, rows: Int) {
+        val body = """{"size":{"rows":${rows.coerceAtLeast(1)},"cols":${cols.coerceAtLeast(1)}}}"""
+        val request = request(url(listOf("api", "pty", segment(ptyId)), location(directory)))
+            .newBuilder().put(body.toRequestBody(JSON)).build()
+        call(request).requireSuccess()
+    }
+
+    /** `DELETE /api/pty/{id}`: ends the shell. Already gone is fine. */
+    suspend fun removePty(directory: String, ptyId: String) {
+        val reply = call(request(url(listOf("api", "pty", segment(ptyId)), location(directory))).newBuilder().delete().build())
+        if (reply.status != 404) reply.requireSuccess()
+    }
+
+    /**
+     * `GET /api/pty/{id}/connect` as a WebSocket, with the password in the same Basic header (checked against OpenCode
+     * 1.19.6). Text frames are output and input; OpenCode also sends a binary frame, `0x00` and `{"cursor":N}`, after
+     * replaying output ([OpenCodePty.cursorOf]). [cursor] replays from that position (null: everything it kept).
+     */
+    suspend fun connectPty(directory: String, ptyId: String, cursor: Long?, listener: WebSocketListener): WebSocket {
+        val query = location(directory) + (cursor?.let { mapOf("cursor" to it.toString()) } ?: emptyMap())
+        return socketClient.newWebSocket(request(url(listOf("api", "pty", segment(ptyId), "connect"), query)), listener)
+    }
+
+    private fun location(directory: String) = mapOf("location[directory]" to directory)
 
     /** `GET /api/session/{id}/event`: the session's durable events from the start, then live ones. */
     fun events(sessionId: String): Flow<JsonObject> = callbackFlow {
@@ -274,6 +325,18 @@ class OpenCodeApi(
             "get" to "/api/fs/read/*",
             "get" to "/api/session/{sessionID}/event",
         )
+        /**
+         * What the terminal (#153) uses besides [REQUIRED_OPERATIONS]. Not required for chats: a host without them still
+         * runs chats, and its terminal says why it can't open.
+         */
+        val TERMINAL_OPERATIONS = listOf(
+            "post" to "/api/pty",
+            "get" to "/api/pty/{ptyID}",
+            "put" to "/api/pty/{ptyID}",
+            "delete" to "/api/pty/{ptyID}",
+            "get" to "/api/pty/{ptyID}/connect",
+        )
+        internal var PTY_PING_MILLIS = 20_000L
         private const val AGENT_ATTEMPTS = 5
         internal var AGENT_RETRY_MILLIS = 1_000L
         private val JSON = "application/json".toMediaType()
@@ -281,5 +344,43 @@ class OpenCodeApi(
         private const val MAX_EVENT_CHARS = 1_000_000
 
         private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+    }
+}
+
+/** One terminal on an OpenCode host (OpenCode's `Pty`). */
+data class OpenCodePty(
+    val id: String,
+    val command: String,
+    val args: List<String>,
+    val cwd: String,
+    val running: Boolean,
+    val exitCode: Int? = null,
+) {
+    /** The shell as the host started it, e.g. `/bin/bash -l`. */
+    val shell: String get() = (listOf(command) + args).joinToString(" ")
+
+    companion object {
+        fun parse(element: JsonElement?): OpenCodePty? {
+            val o = element as? JsonObject ?: return null
+            fun str(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val id = str("id")?.takeIf { it.startsWith("pty") } ?: return null
+            return OpenCodePty(
+                id = id,
+                command = str("command").orEmpty(),
+                args = (o["args"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull {
+                    (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content
+                }.orEmpty(),
+                cwd = str("cwd").orEmpty(),
+                running = str("status") != "exited",
+                exitCode = (o["exitCode"] as? JsonPrimitive)?.content?.toIntOrNull(),
+            )
+        }
+
+        /** The replay position in OpenCode's binary metadata frame (`0x00` then `{"cursor":N}`); null for anything else. */
+        fun cursorOf(frame: ByteArray): Long? {
+            if (frame.isEmpty() || frame[0] != 0.toByte()) return null
+            val json = runCatching { Json.parseToJsonElement(frame.copyOfRange(1, frame.size).decodeToString()) }.getOrNull()
+            return ((json as? JsonObject)?.get("cursor") as? JsonPrimitive)?.content?.toLongOrNull()
+        }
     }
 }
