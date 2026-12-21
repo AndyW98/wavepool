@@ -91,16 +91,38 @@ class SandboxesSectionTest {
         show()
         awaitText("Default")
 
-        compose.onAllNodesWithText("On")[0].performClick()
+        // #157: sections run Files and code, then Network and browser, so Run code's "On" comes first.
+        compose.onAllNodesWithText("On")[1].performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.network == SandboxSwitch.ON }
         compose.onNodeWithText("Read only").performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.libraryAccess == SandboxLibraryAccess.READ_ONLY }
-        compose.onAllNodesWithText("On")[1].performClick()
+        compose.onAllNodesWithText("On")[0].performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.codeExecution == SandboxSwitch.ON }
         compose.onNodeWithContentDescription("Browser").performClick()
         compose.waitUntil(15_000) { sandbox(Sandboxes.DEFAULT_ID)?.browser == false }
 
         awaitText("Network on · Library read only · Code on · Browser off")
+    }
+
+    @Test fun `the settings and the create dialog show the same sections, and options are saved with the sandbox`() {
+        show()
+        awaitText("Default")
+        listOf(SECTION_WHERE, SECTION_FILES, SECTION_NETWORK).forEach { compose.onNodeWithText(it).assertExists() }
+        assertEquals(2, compose.onAllNodesWithText(SECTION_PHONE).fetchSemanticsNodes().size) // heading and control label
+
+        compose.onNodeWithText("New sandbox").performClick()
+        compose.onNodeWithText("Name").performTextInput("Custom")
+        compose.onNodeWithText("▸ Options").performClick()
+        // Both dialogs now show the sections: once in the open settings, once in the create dialog.
+        listOf(SECTION_WHERE, SECTION_FILES, SECTION_NETWORK).forEach {
+            compose.onAllNodesWithText(it).fetchSemanticsNodes().let { n -> assertEquals(2, n.size) }
+        }
+        compose.onAllNodesWithText("Read only")[1].performClick()
+        compose.onNodeWithText("Create").performClick()
+        compose.waitUntil(15_000) { runBlocking { container.sandboxes.all() }.any { it.name == "Custom" } }
+        val made = runBlocking { container.sandboxes.all() }.first { it.name == "Custom" }
+        assertEquals(SandboxLibraryAccess.READ_ONLY, made.libraryAccess)
+        assertEquals(SandboxSwitch.OFF, made.network)
     }
 
     @Test fun `on-device model only is a separate switch that leaves Network alone`() {

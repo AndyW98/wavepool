@@ -663,7 +663,7 @@ the AI assistant is on). Tap a sandbox to open its settings.
 | **On-device model only** | Off / On | Whether chats in the sandbox use only the model on this phone, so nothing in them is sent to a cloud model. See [On-device model only](#on-device-model-only). |
 | **Phone control** | Off / Read screen / Read and act | Whether chats in the sandbox can read the app on your screen. **Read and act** also lets them open apps and tap, type and scroll, asking you each time (see [Acting on your phone](#acting-on-your-phone)). Always starts Off, even in Default. See [Phone control](#phone-control). |
 
-New sandboxes start with everything off (including **On-device model only**). The **Default** sandbox, which holds your existing chats, starts
+New sandboxes start with everything off (including **On-device model only**) unless you choose otherwise under **Options** when you create them. The **Default** sandbox, which holds your existing chats, starts
 with what the assistant could already do: **Your library** set to read and write, **Browser** on,
 **Run code** on only if the old **Python sandbox** switch was on, and **Network** on if the old
 **Python sandbox** and **Sandbox network access** switches were both on, otherwise **Ask each time** (so
@@ -859,10 +859,16 @@ the workspace folder in it).
 
 ### Create, rename and delete sandboxes
 
-- **Create**: in a chat, open **Sandbox options → New chat in another sandbox… → New sandbox…** (a new chat
-  starts in it; the chat you were in stays where it is), or tap **New sandbox** at the bottom of
-  **Settings → AI → Sandboxes**. A new sandbox has an empty folder and everything off; open it in Settings to turn
-  on what it needs. **Sandbox settings** in the chat's **Sandbox options** goes there.
+- **Create**: tap **+** in the sandbox sidebar, open **Sandbox options → New chat in another sandbox… → New sandbox…**
+  in a chat (a new chat starts in it; the chat you were in stays where it is), or tap **New sandbox** at the bottom of
+  **Settings → AI → Sandboxes**. All three open the same **New sandbox** dialog. Type a name and tap **Create** for the
+  quick path: an empty folder, everything off, running on this phone with the app's default model. To choose more
+  first, tap **Options**: it shows every setting in four sections, **Where it runs** (default model, **Runs on**,
+  **On-device model only**), **Files and code** (**Your library**, **Run code**), **Network and browser**
+  (**Network**, **Browser**) and **Phone control**. They are the same controls as **Sandbox settings**, and
+  what you choose is saved together with the sandbox. **Runs on** is greyed out, with the reason, until you have
+  paired a host in **Settings → AI → Hosts**. **Site exceptions** appear in the sandbox's settings once it exists.
+  On a phone the dialog fills the screen height and scrolls; **Create** stays in view.
 - **Rename**: open the sandbox in **Settings → AI → Sandboxes** and tap **Rename**. Default can be
   renamed too.
 - **Delete**: open the sandbox in Settings and tap **Delete sandbox**. Wave Pool asks first and says how

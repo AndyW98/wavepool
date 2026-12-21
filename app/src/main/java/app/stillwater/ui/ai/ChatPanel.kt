@@ -890,8 +890,8 @@ private fun ChatConversation(
         rename = false
     }
     newSandbox?.let { carry ->
-        EditChatTextDialog("New sandbox", "", "Name", "Create", singleLine = true, onDismiss = { newSandbox = null }) {
-            vm.createSandbox(chat.id, it, carryDraft = carry)
+        NewSandboxDialog(onDismiss = { newSandbox = null }) { name, config ->
+            vm.createSandbox(chat.id, name, carryDraft = carry, config = config)
             newSandbox = null
         }
     }

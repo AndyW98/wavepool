@@ -124,13 +124,18 @@ internal fun SandboxSidebar(
         rail?.invoke()
         val panel = Modifier.fillMaxHeight().background(Sw.Sidebar)
             .let { if (placement == SidebarPlacement.DOCKED) it.width(DockedSessionListWidth) else it.weight(1f) }
-        if (creating) SandboxNamePane(panel, onCancel = { onCreatingChange(false) }, onCreate = {
-            vm.addSandbox(it)
-            onCreatingChange(false)
-        }) else if (selected != null) SessionPanel(
-            vm, selected, chats, sandboxes, tasks, openChatId, compact = placement == SidebarPlacement.DOCKED,
-            onChatOpened = onChatOpened, onOpenSettings = { settingsFor = selected.id }, modifier = panel,
-        ) else Box(panel)
+        when {
+            selected != null -> SessionPanel(
+                vm, selected, chats, sandboxes, tasks, openChatId, compact = placement == SidebarPlacement.DOCKED,
+                onChatOpened = onChatOpened, onOpenSettings = { settingsFor = selected.id }, modifier = panel,
+            )
+            else -> Box(panel)
+        }
+    }
+    // #157: the rail's + opens the one create dialog, with every sandbox setting under Options.
+    if (creating) NewSandboxDialog(onDismiss = { onCreatingChange(false) }) { name, config ->
+        vm.addSandbox(name, config)
+        onCreatingChange(false)
     }
     settingsFor?.let { id -> SandboxSettingsDialog(id) { settingsFor = null } }
 }
@@ -189,21 +194,7 @@ internal fun SandboxTile(
     }
 }
 
-@Composable
-private fun SandboxNamePane(modifier: Modifier, onCancel: () -> Unit, onCreate: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    BackHandler(onBack = onCancel)
-    Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(NEW_SANDBOX, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text("Create") }
-        }
-    }
-}
-
-/** The rail's + tile: names a new sandbox in the chat's session panel. */
+/** The rail's + tile: opens the new-sandbox dialog (#157). */
 @Composable
 internal fun AddSandboxTile(onAdd: () -> Unit) {
     Box(
