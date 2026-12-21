@@ -871,10 +871,15 @@ the workspace folder in it).
 
 While the AI assistant is on, the file manager lists your sandboxes under **Sandboxes**, below your
 folders and tags in the sidebar (on a phone, open **☰**; on screens without the sidebar, each sandbox
-is a chip at the end of the folder chips). Tap a sandbox to see its folder:
+is a chip at the end of the folder chips). Tap a sandbox to see its folder. It opens in the same
+[file browser](tour.md#one-file-browser-everywhere) as your library, labelled **Sandbox: <name> · files**
+at the top so you can tell it apart from your library:
 
 - **Folders** come first, then files with their sizes. Tap a folder to open it; **Back** goes up one
-  level. The header shows where you are and how much of the sandbox's 256 MiB is used. Tap
+  level, and the breadcrumb (**Sandbox files** › **trip** › …) jumps straight to any folder above. The
+  header shows where you are and how much of the sandbox's 256 MiB is used. **Search** keeps the names
+  that match in this folder, and the sort menu orders files by **Name A–Z**, **Largest** or **Type**
+  (folders stay first). Tap
   **Refresh** to see files the assistant saved while the folder was open, or **Activity** (the history
   icon) to see the sandbox's [activity log](#sandbox-activity).
 - **Text files** (such as `.md`, `.txt`, `.csv`, `.json` or `.py`) open read-only inside Wave Pool,
@@ -927,10 +932,11 @@ chat-first view; **Code** adds the tabs for changes, parallel tasks and the term
 or tabs never leaves your conversation: the same chat, history, unsent draft, running reply and
 pending approval stay on the thread, and **Restore chat** is always at the bottom.
 
-- **Standard** has **Files** and **Browser**. **Files** opens the chat’s sandbox folder. **File scope**
+- **Standard** has **Files** and **Browser**. **Files** opens the chat’s sandbox folder in the same file
+  browser as the library and the sandbox screen (storage label, breadcrumbs, search and sort). **File scope**
   offers the library and peers or Downloads. **Browser** opens the browser for the same sandbox.
 - **Code** has **Files**, **Changes**, **Tasks** and **Terminal**. **Files** is the same sandbox folder,
-  with **Activity** and, when the chat has a worktree, a line showing its branch and folder. **Changes**
+  with **Activity** and, when the chat has a worktree, a line under the storage label showing its branch and folder. **Changes**
   shows the read-only Git diff (see [See changed files](#see-changed-files)). **Tasks** shows the chat's
   worktree and the other parallel tasks in the sandbox (see
   [Parallel tasks with Git worktrees](#parallel-tasks-with-git-worktrees)). **Terminal** is your own shell
@@ -939,7 +945,7 @@ pending approval stay on the thread, and **Restore chat** is always at the botto
 The workspace remembers the mode and tab for each chat. **Browser** is only offered in Standard, so
 switching to Code hides any page that was showing; returning to Standard's **Browser** tab brings the
 same page back. Swipe up on the chat bar, tap **Restore chat**, or use Android Back to return to the
-draft. Back in a sandbox subfolder goes up one folder first.
+draft. Back in a sandbox subfolder goes up one folder first; the breadcrumb jumps to any folder above.
 
 A pending permission request opens a sheet over the workspace. **Later** dismisses the sheet and
 leaves the request pending. Use **Review** in the pending bar to open it again. Use

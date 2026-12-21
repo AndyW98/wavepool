@@ -1392,6 +1392,26 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
   Expanded widths (side by side with the files); on Compact and Medium, where it would be a sheet over the
   files showing the same file-less chat as the home, it calls `goHome()` instead. Player, reader and note
   keep the companion chat, which is about their file.
+- **One file browser (#151).** `ui/files/` is the shared browser for every place that lists files.
+  `FileBrowserModel.kt` is pure: `FileSourceKind` (LIBRARY, PEER, SANDBOX), `FileCapabilities` (what a source
+  allows: `library(aiOn)`, `PEER`, `sandbox(copyToLibrary)`; `readOnly` when nothing can change), and
+  `FileBrowserSource` (kind, name, capabilities, peer `online`, worktree `scope`) whose `label` is the
+  always-visible storage context ("This device · Library", "<peer> · streamed · read-only" / "· offline",
+  "Sandbox: <name> · files"); `FileBrowserNav` builds breadcrumbs (`sandboxCrumbs(path)`, `libraryCrumbs`),
+  `parent`, and `arrange(entries, EntrySort, query)` (folders first; name, largest or type; name filter).
+  `FileBrowser.kt` draws `FileBrowserFrame` (tag `file-browser`): `StorageContextBar` (tag
+  `file-browser-context`, read as "Storage: <label>", with the worktree note under it), `Breadcrumbs`, the
+  subtitle, `FileSearchField` (inline from 560dp, a search button below that), the source's actions, a
+  `controls` slot and the content; plus `EntrySortControls` and `FileEntryRow`, whose ⋮ only lists the
+  source's capabilities. Mounts: `LibraryPane` (wide and compact, this device or a peer: the FAB, folder
+  chips, selection-bar actions, favourites filter and **All devices** come from the capabilities; the
+  compact app bar keeps the search), `SandboxFolderScreen` (the file manager's `Screen.Sandbox`, with a Back
+  button and `AppViewModel.openSandboxFolder` for crumbs, which pops back to that folder's screen when it is
+  in the stack) and the chat workspace's Standard and Code **Files** (`ProjectWorkspace.SandboxFiles` →
+  `SandboxFolderScreen(showBack = false)`, crumbs set the saved path). Each mount shows one source's rows:
+  library cards come from that source's `LibrarySource`, sandbox entries from `SandboxFiles`, and
+  cross-device search stays `SearchGroup`s (locked decision 4). Tests: `FileBrowserModelTest`,
+  `FileBrowserUiTest`; renders `phone-sandbox-files`, `foldable-sandbox-files`.
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into

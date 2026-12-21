@@ -599,6 +599,25 @@ class ShellRenderTest {
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact)
 
+    /** #151: a sandbox in the same file browser as the library, on a phone and on an unfolded foldable. */
+    private fun renderSandboxFiles(name: String, width: WindowWidthSizeClass) {
+        c.aiSettings.setEnabled(true)
+        val folder = runBlocking { c.sandboxes.defaultFolder() }
+        java.io.File(folder, "trip/photos").mkdirs()
+        java.io.File(folder, "trip/itinerary.md").writeText("# Trip\nDay 1: beach")
+        java.io.File(folder, "budget.csv").writeText("item,cost\nhotel,420")
+        java.io.File(folder, "plan.py").writeText("print('plan')")
+        render(name, width, onlinePeer = false, waitForText = "budget.csv") {
+            it.open(Screen.Sandbox(app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID))
+        }
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneSandboxFiles() = renderSandboxFiles("phone-sandbox-files", WindowWidthSizeClass.Compact)
+
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test fun foldableSandboxFiles() = renderSandboxFiles("foldable-sandbox-files", WindowWidthSizeClass.Medium)
+
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneReaderPageRetry() {
         val pdf = File(c.libraryRoot, "gavotte.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
