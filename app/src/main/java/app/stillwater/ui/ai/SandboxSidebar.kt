@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -239,31 +240,19 @@ private fun SessionPanel(
         }
         HorizontalDivider(color = Sw.Hairline)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) {
-            item(key = "new") {
-                val label = newChatInLabel(sandbox.name)
-                // A new chat in this sandbox, bound to it for life (#136).
-                val newChat = { vm.newChatIn(sandbox.id, fromChatId = null, carryDraft = false); onChatOpened() }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, Sw.BorderStrong, RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button, onClick = newChat)
-                        .clearAndSetSemantics { contentDescription = label; role = Role.Button; onClick { newChat(); true } }
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp), tint = Sw.Accent)
-                    Text(
-                        if (compact) "New chat" else label, Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
             item(key = "search") {
-                OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    placeholder = { Text(if (compact) "Search" else "Search ${sandbox.name} chats", color = Sw.TextMuted, maxLines = 1) },
-                    singleLine = true, shape = RoundedCornerShape(8.dp), textStyle = MaterialTheme.typography.bodyMedium,
-                )
+                // #155: a compact + beside the search: one tap starts a chat in this sandbox, bound to it for life (#136).
+                val newChat = { vm.newChatIn(sandbox.id, fromChatId = null, carryDraft = false); onChatOpened() }
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        query, { query = it }, Modifier.weight(1f),
+                        placeholder = { Text(if (compact) "Search" else "Search ${sandbox.name} chats", color = Sw.TextMuted, maxLines = 1) },
+                        singleLine = true, shape = RoundedCornerShape(8.dp), textStyle = MaterialTheme.typography.bodyMedium,
+                    )
+                    ChatIconTooltip(NEW_CHAT) {
+                        IconButton(onClick = newChat, Modifier.size(48.dp)) { Icon(Icons.Rounded.Add, NEW_CHAT, tint = Sw.Accent) }
+                    }
+                }
             }
             if (listed.isEmpty) item(key = "empty") {
                 Text(
@@ -276,7 +265,7 @@ private fun SessionPanel(
                 item(key = "label-$label") { SectionLabel(label, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) }
                 items(rows, key = { "$label-${it.id}" }) { chat ->
                     SessionRow(
-                        chat, current = chat.id == openChatId, activity = chatActivity(tasks[chat.id]), compact = compact,
+                        vm, chat, current = chat.id == openChatId, activity = chatActivity(tasks[chat.id]), compact = compact,
                         removed = removed, onClick = { vm.select(chat.id); onChatOpened() },
                     )
                 }
@@ -288,8 +277,14 @@ private fun SessionPanel(
     }
 }
 
+/**
+ * One chat in the list (#156). A tap opens it; long-press or the ⋮ button opens the same [ChatOptionsMenu]; TalkBack
+ * gets the menu as a custom action on the row. Running and needs-approval pills stay.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SessionRow(
+    vm: ChatViewModel,
     chat: AiChatEntity,
     current: Boolean,
     activity: ChatActivity?,
@@ -304,24 +299,41 @@ private fun SessionRow(
         ).toString()
     }
     val subline = listOfNotNull(time, activity?.label?.takeIf { compact }, SANDBOX_REMOVED.takeIf { removed }).joinToString(" · ")
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
-            .then(if (current) Modifier.background(Sw.CardHigh) else Modifier)
-            .clickable(onClickLabel = "Open chat", onClick = onClick)
-            .semantics(mergeDescendants = true) { this.selected = current }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .then(if (current) Modifier.background(Sw.CardHigh) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (chat.pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = Sw.TextMuted)
-        Column(Modifier.weight(1f)) {
-            Text(
-                chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
-                color = if (current) Sw.Accent else Sw.Text,
-            )
-            Text(subline, style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .combinedClickable(
+                    onClickLabel = "Open chat", onLongClickLabel = CHAT_OPTIONS, onClick = onClick, onLongClick = { menu = true },
+                )
+                .semantics(mergeDescendants = true) {
+                    this.selected = current
+                    customActions = listOf(CustomAccessibilityAction(CHAT_OPTIONS) { menu = true; true })
+                }
+                .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (chat.pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = Sw.TextMuted)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
+                    color = if (current) Sw.Accent else Sw.Text,
+                )
+                Text(subline, style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (activity != null && !compact) StatusPill(activity)
         }
-        if (activity != null && !compact) StatusPill(activity)
+        Box {
+            IconButton(onClick = { menu = true }, Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.MoreVert, chatOptionsLabel(chat.title), tint = Sw.TextDim)
+            }
+            ChatOptionsMenu(vm, chat, activity != null, menu, onDismiss = { menu = false })
+        }
     }
 }
 
