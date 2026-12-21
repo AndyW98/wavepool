@@ -56,7 +56,7 @@ import app.stillwater.ai.agent.Decision
 import app.stillwater.ai.agent.MessageDetails
 import app.stillwater.ai.agent.PendingApproval
 import app.stillwater.ai.sandbox.settings
-import app.stillwater.ai.agent.estimateContextTokens
+import app.stillwater.ai.agent.estimateContextBreakdown
 import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
@@ -255,6 +255,9 @@ private fun ChatContents(
     // #105/#91: header chat options can open the workspace directly on Code mode's Terminal tab.
     var terminalRequestChatId by rememberSaveable { mutableStateOf<String?>(null) }
     var terminalRequestNonce by rememberSaveable { mutableStateOf(0) }
+    // #158: the header globe opens the workspace on Standard mode's Browser tab, whatever mode it was last in.
+    var browserRequestChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var browserRequestNonce by rememberSaveable { mutableStateOf(0) }
     val chatId = chat?.id
     val canOpenWorkspace = projectNavigation != null && workspaceBrowser != null && chatId != null
     val showProject = canOpenWorkspace && chatId in openWorkspaces
@@ -293,6 +296,19 @@ private fun ChatContents(
             onOpenBrowser?.invoke(currentSandbox.id)
         }
     }
+    val openWorkspaceBrowser: (() -> Unit)? = if (canOpenWorkspace && chatId != null) {
+        {
+            browserRequestChatId = chatId
+            browserRequestNonce++
+            markWorkspaceOpen()
+            selectWorkspaceTab(true)
+        }
+    } else null
+    val globeRefusal: String? = browserEntryRefusal(
+        supported = onOpenBrowser != null,
+        sandboxName = currentSandbox?.name,
+        settings = currentSandbox?.settings,
+    )
     val imeOpen = WindowInsets.ime.getBottom(
         androidx.compose.ui.platform.LocalDensity.current,
     ) > 0
@@ -333,6 +349,7 @@ private fun ChatContents(
             }
             Text("Assistant", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (showChats) TextButton(onClick = { history = true }) { Text("Chats") }
+            if (openWorkspaceBrowser != null) ChatBrowserGlobe(globeRefusal, openWorkspaceBrowser)
             if (onFocus != null) {
                 val focusLabel = if (focused) "Return to companion chat" else "Full-screen chat"
                 ChatIconTooltip(focusLabel) {
@@ -385,6 +402,10 @@ private fun ChatContents(
                         onOpenTerminalRequestHandled = {
                             if (terminalRequestChatId == chat.id) terminalRequestChatId = null
                         },
+                        openBrowserRequest = if (browserRequestChatId == chat.id) browserRequestNonce else 0,
+                        onOpenBrowserRequestHandled = {
+                            if (browserRequestChatId == chat.id) browserRequestChatId = null
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -394,6 +415,7 @@ private fun ChatContents(
                     Modifier.weight(1f), onOpenSettings,
                     fullScreen = focused, compactHeader = compactHeader,
                     onOpenSidebar = onOpenSidebar, onRevealWorkspace = revealWorkspace.takeIf { canOpenWorkspace },
+                    onOpenWorkspaceBrowser = openWorkspaceBrowser, browserRefusal = globeRefusal,
                     onOpenTerminal = if (canOpenWorkspace && chatId != null) {
                         {
                             markWorkspaceOpen()
@@ -445,6 +467,9 @@ private fun ChatConversation(
     onRevealWorkspace: (() -> Unit)?,
     /** #105/#91: opens the workspace on Code mode's Terminal tab; null when the workspace isn't available. */
     onOpenTerminal: (() -> Unit)? = null,
+    /** #158: opens the workspace on its Browser tab; null when the workspace isn't available. */
+    onOpenWorkspaceBrowser: (() -> Unit)? = null,
+    browserRefusal: String? = null,
     onChatDeleted: () -> Unit,
 ) {
     val messages by session.messages.collectAsStateWithLifecycle(emptyList())
@@ -613,10 +638,13 @@ private fun ChatConversation(
             if (connection != null) {
                 val instructionsText by vm.instructions.collectAsStateWithLifecycle()
                 val estimated = remember(messages, text, instructionsText, chat.systemPrompt) {
-                    estimateContextTokens(messages, text, instructionsText, chat.systemPrompt)
+                    estimateContextBreakdown(messages, text, instructionsText, chat.systemPrompt)
                 }
-                ContextWheel(estimated, connection.contextWindowTokens, frames.size + if (selectedPage == null) 0 else 1,
+                ChatContextWheel(estimated, connection.contextWindowTokens, frames.size + if (selectedPage == null) 0 else 1,
                     requestContext?.takeIf { it.connectionId == connection.id && it.model == connection.model }?.counts)
+            }
+            if (compactHeader && onOpenWorkspaceBrowser != null) {
+                ChatBrowserGlobe(browserRefusal, onOpenWorkspaceBrowser)
             }
             if (compactHeader && reveal != null) {
                 ChatIconTooltip("Files and browser") {
@@ -808,7 +836,7 @@ private fun ChatConversation(
                         ),
                     )
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(end = 6.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ChatIconTooltip("Attach files in context") {
@@ -818,16 +846,18 @@ private fun ChatConversation(
                         }
                         Spacer(Modifier.weight(1f))
                         voiceActions()
-                        if (busy) {
-                            TextButton(onClick = { vm.stop(session) }) { Text("Stop") }
-                        } else {
-                            Button(
-                                enabled = !readOnly && !voiceActive && connection != null &&
-                                    (text.isNotBlank() || stagedPage != null || frames.isNotEmpty()) &&
-                                    (selectedPage == null || stagedPage != null),
-                                onClick = { sendMessage(text, clearDraft = true) },
-                            ) { Text("Send") }
-                        }
+                        val canSend = !readOnly && !voiceActive && connection != null &&
+                            (text.isNotBlank() || stagedPage != null || frames.isNotEmpty()) &&
+                            (selectedPage == null || stagedPage != null)
+                        ChatSendButton(
+                            state = when {
+                                busy -> SendState.STOP
+                                canSend -> SendState.SEND
+                                else -> SendState.DISABLED
+                            },
+                            onSend = { sendMessage(text, clearDraft = true) },
+                            onStop = { vm.stop(session) },
+                        )
                     }
                 }
             }
@@ -868,42 +898,6 @@ private fun ChatConversation(
         dismissButton = { TextButton(onClick = { delete = false }) { Text("Cancel") } },
         containerColor = Sw.Sidebar,
     )
-}
-
-@Composable
-private fun ContextWheel(
-    estimated: Long, limit: Int?, stagedImages: Int, last: app.stillwater.ai.agent.AgentEvent.Context?,
-) {
-    var details by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { details = true }) {
-            val ratio = limit?.let { (estimated.toDouble() / it).coerceIn(0.0, 1.0).toFloat() } ?: 0f
-            CircularProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier.size(22.dp).semantics { contentDescription = "Context usage" },
-                color = if (ratio >= 0.9f) Sw.Warning else Sw.Accent,
-                trackColor = Sw.Hairline,
-                strokeWidth = 3.dp,
-            )
-        }
-        SwMenu(expanded = details, onDismissRequest = { details = false }) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                val format = java.text.NumberFormat.getIntegerInstance()
-                Text("Context usage", style = MaterialTheme.typography.titleSmall)
-                Text("Draft and history · about ${format.format(estimated)} text tokens", color = Sw.TextDim)
-                Text("Images for next message · $stagedImages", color = Sw.TextDim)
-                Text(limit?.let { "Context window · ${java.text.NumberFormat.getIntegerInstance().format(it)} tokens" }
-                    ?: "Set the context window in connection settings.", color = Sw.TextDim)
-                if (limit != null && estimated >= limit) Text("The text estimate meets or exceeds this model’s window.", color = Sw.Warning)
-                last?.let {
-                    Text("Last request · ${it.images} images, ${it.tools} available tools", color = Sw.TextDim)
-                    Text(it.reportedTokens?.let { tokens -> "Server reported ${format.format(tokens)} input tokens" }
-                        ?: "Server input token count unavailable", color = Sw.TextDim)
-                }
-                Text("The estimate excludes image costs and tool definitions.", color = Sw.TextMuted)
-            }
-        }
-    }
 }
 
 @Composable
