@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.7.0](https://github.com/AndyW98/wavepool/compare/v1.6.0...v1.7.0) (2026-12-21)
+
+### Features
+
+* **ai:** choose a sandbox's settings while creating it ([f2f8958](https://github.com/AndyW98/wavepool/commit/f2f8958bc423e2be5cb751cda346e5071bae52ab))
+* **ai:** compact new-chat button beside the chat search; chat options from long-press or the dots button ([f35e9ec](https://github.com/AndyW98/wavepool/commit/f35e9ec7d366e1642831bf1e4f06b348dc5711bd))
+* **ai:** connect the terminal to the sandbox's environment ([9a5d667](https://github.com/AndyW98/wavepool/commit/9a5d667d494da9bdfe90cc3402a33ff5ee39dd39)), closes [#153](https://github.com/AndyW98/wavepool/issues/153)
+* **ai:** keep or delete a sandbox's chats when deleting it ([e3500e6](https://github.com/AndyW98/wavepool/commit/e3500e63c29827e81eddab83657f3886d156cf84)), closes [#136](https://github.com/AndyW98/wavepool/issues/136)
+* **ai:** open the sandbox's browser from a globe in the chat ([e9684bb](https://github.com/AndyW98/wavepool/commit/e9684bb730ff7971d85b46ba214322de5195378e)), closes [#158](https://github.com/AndyW98/wavepool/issues/158) [#161](https://github.com/AndyW98/wavepool/issues/161) [#160](https://github.com/AndyW98/wavepool/issues/160)
+* **ai:** set up Termux from Add host without an address ([b17b874](https://github.com/AndyW98/wavepool/commit/b17b8747b3f1f46be192a72d52c8111b518bfd6e)), closes [#154](https://github.com/AndyW98/wavepool/issues/154)
+* **android:** ship Iteration 14 unified navigation and GUI polish ([447ca65](https://github.com/AndyW98/wavepool/commit/447ca652619631e290b6cce887616dbe2941e256))
+* **ui:** make Still Water the default palette again ([7136359](https://github.com/AndyW98/wavepool/commit/71363590b740070e277328ea86eaf3d0fc481c5e))
+* **ui:** merge sandbox chat list actions and retained chat history ([e8c6937](https://github.com/AndyW98/wavepool/commit/e8c69372fc5844d2e765bafe5df038fec2af95b4))
+* **ui:** merge the shared file browser and responsive QA ([6c59fe2](https://github.com/AndyW98/wavepool/commit/6c59fe283df082225d5841f3c6cfd22a6f70cdac))
+* **ui:** one sidebar for sandboxes, files and settings at every width ([bbc8ab6](https://github.com/AndyW98/wavepool/commit/bbc8ab6f98637e0efa10bd14b79e00337229a1fc)), closes [#149](https://github.com/AndyW98/wavepool/issues/149) [#159](https://github.com/AndyW98/wavepool/issues/159)
+
 ## [1.6.0](https://github.com/AndyW98/wavepool/compare/v1.5.0...v1.6.0) (2026-12-20)
 
 ### Features
