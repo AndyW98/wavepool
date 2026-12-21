@@ -225,6 +225,11 @@ internal class OpenCodePtyTerminalSession(
 
     override suspend fun interrupt() = write(CTRL_C)
 
+    /** Tests only: drops the connection as a network loss would, so it reconnects. */
+    internal fun dropForTest() {
+        socket?.cancel()
+    }
+
     override fun resize(cols: Int, rows: Int): TerminalResize {
         val size = TerminalResize(cols.coerceAtLeast(1), rows.coerceAtLeast(1), applied = true)
         if (state.value.active) scope.launch { runCatching { api.resizePty(directory, pty.id, size.cols, size.rows) } }
