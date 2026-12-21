@@ -141,7 +141,7 @@ there is expected. `PinnedTlsTest` checks it with real self-signed certificates 
 Settings → AI → **Hosts** (`HostsSection`) adds, checks and removes hosts and shows the setup steps (#130) with the
 recommended `opencode.json` to copy. A remote host over a real network hasn't been tried yet.
 
-### Set up Termux (#77)
+### Set up Termux (#77, #154)
 
 OpenCode publishes no Android build on npm (its platform packages are Linux glibc/musl, macOS and Windows), so
 `ai/harness/termux/` installs it in a proot-distro container inside Termux and drives Termux through its
@@ -162,17 +162,55 @@ OpenCode publishes no Android build on npm (its platform packages are Linux glib
   the password to a file only root in the container can read and starts `opencode serve --port 4096` with
   `proot-distro login --detach` (without `--detach`, proot-distro kills the session's processes when the command
   exits). The password never appears on a command line.
-- `TermuxSetup` runs the steps (`install`, `signIn`, `finish`), makes the password (32 random bytes), waits for the
-  server and adds it through `ExecutionHosts.add`. `restart`/`update` serve the host's **Restart** and **Update
+- `TermuxSetup` runs the steps (`install`/`runStep`, `signIn`, `startServer`, `addHost`, `finish`), makes the
+  password (32 random bytes), waits for the server and adds it through `ExecutionHosts.add` with the fixed
+  `TermuxLinux.URL` (127.0.0.1:4096) and workspace.
+- **One route (#154).** Settings → AI → Hosts → **Add host** preselects **Termux on this phone** when Termux is
+  installed and no Termux host exists (`TermuxOnboarding.defaultKind`); the Termux path has no address, folder or
+  password fields. After the bootstrap (copy-paste `allow-external-apps`, then the runtime permission),
+  `TermuxOnboarding` (`AppContainer.termuxOnboarding`, on the app scope so it survives leaving Settings) runs
+  `TermuxStep`s one by one: install Linux, install OpenCode, make the workspace, start, verify (`addHost`, which
+  probes). Its `TermuxProgress` holds each step's state and the error; **Retry** carries on from the failed step (a
+  failed verify starts the server again). Sign-in comes after the host is added and restarts the server
+  (`restartAfterSignIn`). `ui/settings/TermuxSetupCard.kt` (`TermuxSetupFlow`) is the dialog body; the old
+  standalone card on the Hosts list is gone. `restart`/`update` serve the host's **Restart** and **Update
   OpenCode** buttons. `ExecutionHosts.resolve` calls `restart(id, onlyIfDown = true)` once when a Termux host is
   unreachable, then resolves again, so a chat survives Android stopping Termux.
 
 Checked here: the proot-distro 5.11 commands and options (`list -q`, `install --name`, `login --detach`, stdin
 through `login`, `kill`) on a Linux host, and `MAKE_WORKSPACE` and `START_SERVER` (with a stand-in proot-distro)
 against a real OpenCode 1.19.6: the password file is mode 600, the server refuses requests without the password, and
-a restart replaces the password. `TermuxSetupTest` covers the flow with a fake bridge; `ShellRenderTest.
-phoneSettingsTermux` renders the card. **Not checked:** anything on a phone (the permission, `pkg` and `apt` inside
+a restart replaces the password. `TermuxSetupTest` covers the setup, the preselection and the onboarding steps
+(success, a failed step and Retry from it, a failed check and Retry) with a fake bridge; `ShellRenderTest.
+phoneSettingsTermux` renders Add host on the Termux path. **Not checked:** anything on a phone (the permission, `pkg` and `apt` inside
 Termux, OpenCode's Linux arm64 binary under proot, Android keeping the server alive).
+
+### Terminal on an OpenCode host (#153)
+
+The owner's terminal (`ai/terminal`, see the architecture page) opens a PTY on the sandbox's OpenCode host when the
+sandbox or chat runs on Termux or a paired computer. Checked against a running OpenCode 1.19.6 (`GET /doc` and
+`scripts/opencode-live-check.sh`, which also runs `OpenCodePtyLiveTest`):
+
+- `POST /api/pty?location[directory]=<dir>` with `{"cwd","title"}` creates it; with no `command` OpenCode runs the
+  user's login shell (`/bin/bash -l` here; in Termux, Bash in the `wavepool` Linux). `OpenCodeApi.createPty`, after
+  `ensureFolder` for the sandbox's folder (`OpenCodeHost.workingDirFor`).
+- `GET /api/pty/{id}/connect` upgrades to a WebSocket. The same Basic `opencode:<password>` header authenticates it
+  (a missing or wrong one gets 401; the `connect-token` ticket isn't needed). Text frames carry output and input;
+  after replaying output OpenCode sends a binary frame `0x00` + `{"cursor":N}`. `?cursor=N` replays from N
+  (`cursor=0` everything, `-1` nothing). Closing the socket doesn't end the shell; when the shell exits, OpenCode
+  closes the socket (1000) and `GET /api/pty/{id}` reports `status: exited` and `exitCode`.
+- `PUT /api/pty/{id}` with `{"size":{"rows","cols"}}` resizes (seen by `stty size`); `DELETE` ends it (204).
+- `HostShellTerminalBackend` / `OpenCodePtyTerminalSession`: the WebSocket uses the host's client (pinned TLS for a
+  paired computer) with no read timeout and a 20 s ping. Output goes through `TerminalTextFilter` (drops escape
+  sequences and control characters) into an interactive `TerminalBuffer` (`\r` redraws the line, `\b` deletes). A
+  drop (anything but the shell exiting) reconnects up to three times from the counted position; a Termux host that
+  doesn't answer is started once (`TermuxSetup.restart(onlyIfDown)`). Stop session deletes the PTY.
+- These paths are in `OpenCodeApi.TERMINAL_OPERATIONS`, not `REQUIRED_OPERATIONS`: a host without them still runs
+  chats; its terminal says OpenCode doesn't offer terminals.
+
+`HostShellTerminalBackendTest` drives it against a fake server (MockWebServer WebSockets); `OpenCodePtyLiveTest`
+against the real one (`pwd`, resize, a dropped connection without repeated output, `exit 3`). **Not checked:** a
+PTY in Termux under proot on a phone, and over a real network to a paired computer.
 
 ## OpenCode (#75)
 
