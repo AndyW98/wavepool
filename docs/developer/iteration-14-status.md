@@ -1,23 +1,33 @@
 # Iteration 14 status (handoff)
 
-Tracker is [#162](https://github.com/AndyW98/wavepool/issues/162). Integration branch: `iteration-14`
-(from `main` 0c2a8c1, Iteration 13). Still Water is the default palette; Minimal Pro supplies the patterns.
+Tracker is [#162](https://github.com/AndyW98/wavepool/issues/162). Integration branch: `iteration-14`.
+Still Water is the default palette; Minimal Pro supplies the patterns.
 
-## In flight on their own branches (may be WIP; merge into `iteration-14` after checks)
+## Merged into `iteration-14` (each after a full unit + lint run)
+
+- Still Water default palette again (stored choices still win).
+- #154 Termux from Add host with no address; automated steps with Retry. #153 terminal on OpenCode's PTY for
+  Termux/remote hosts; the phone's own `sh` is labelled "Phone shell (sh)", never Bash.
+- #149 one rail at every width, #159 Settings anchored at the bottom, #152 phone files one tap away.
+- #157 the one New sandbox dialog with every setting under Options (also from the rail's +).
+- #158 globe beside the folder (follows the sandbox's Network rule, like Open browser), #161 round up-arrow send /
+  stop button, #160 context-usage table (estimates marked ~, unmeasured parts "Unknown").
+
+## In flight on their own branches (may be WIP; merge after checks)
 
 | Branch | Tickets |
 |---|---|
-| `iteration-14-sidebar` | #149 one sidebar, #159 one bottom-anchored gear, #152 local files one tap away |
-| `iteration-14-termux-terminal` | #154 Termux from Add host without an address, #153 terminal on OpenCode's PTY or hidden |
-| `iteration-14-157-create-sandbox` | #157 all sandbox settings while creating, shared with the edit dialog |
-| `iteration-14-still-water-default` | Still Water default palette again |
+| `iteration-14-chat-list` | #155 + beside chat search, #156 long-press and ⋮ chat menus, keep-or-delete chats when deleting a sandbox (may add DB 30→31) |
+| `iteration-14-151-file-browser` | #151 one file browser for phone and sandbox files |
 
-Before merging each: `./gradlew :app:testDebugUnitTest :app:lintDebug` (read the XML reports: 0 failures,
-0 lint errors) and `mkdocs build --strict`. Merge the sidebar first, then re-render shared screenshots.
+Before merging each: `./gradlew :app:testDebugUnitTest :app:lintDebug` (delete a stale
+`app/build/test-results/testDebugUnitTest` if a run dies with EOFException; read the XML reports) and
+`mkdocs build --strict`.
 
-## Next, after the sidebar merges (same files, one at a time)
+## Left
 
-1. #158 globe button, #161 round send button, #160 context table.
-2. #155 compact + beside chat search, #156 long-press and ⋮ chat menus; deleting a sandbox offers to delete its chats.
-3. #151 one file browser for phone and sandbox files.
-4. #150 responsive tests per width class and rotation, plus the Fold checklist (also Iterations 11–13 device checks).
+1. #150 responsive tests per width class, rotation and fold (`ShellWidths.kt` helpers exist) plus a Fold checklist,
+   also covering the open device checks from Iterations 11–13.
+2. Re-render all docs screenshots in Still Water (`scripts/render-screens.sh`); several still show Minimal Pro and
+   `foldable-library` may miss the sandbox tiles.
+3. Merge `iteration-14` into `main` (owner approved) once green.
