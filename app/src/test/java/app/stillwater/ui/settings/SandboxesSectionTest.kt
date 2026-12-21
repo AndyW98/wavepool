@@ -107,7 +107,8 @@ class SandboxesSectionTest {
     @Test fun `the settings and the create dialog show the same sections, and options are saved with the sandbox`() {
         show()
         awaitText("Default")
-        listOf(SECTION_WHERE, SECTION_FILES, SECTION_NETWORK, SECTION_PHONE).forEach { compose.onNodeWithText(it).assertExists() }
+        listOf(SECTION_WHERE, SECTION_FILES, SECTION_NETWORK).forEach { compose.onNodeWithText(it).assertExists() }
+        assertEquals(2, compose.onAllNodesWithText(SECTION_PHONE).fetchSemanticsNodes().size) // heading and control label
 
         compose.onNodeWithText("New sandbox").performClick()
         compose.onNodeWithText("Name").performTextInput("Custom")
