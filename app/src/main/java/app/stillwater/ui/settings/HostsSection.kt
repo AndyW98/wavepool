@@ -39,6 +39,8 @@ import app.stillwater.ai.harness.HostKind
 import app.stillwater.ai.harness.HostProbe
 import app.stillwater.ai.harness.opencode.OpenCodeAdapter
 import app.stillwater.ai.harness.opencode.OpenCodePermissions
+import app.stillwater.ai.harness.termux.TermuxOnboarding
+import app.stillwater.ai.harness.termux.TermuxSetup
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.components.SectionLabel
@@ -91,16 +93,21 @@ internal fun HostsSection() {
                 if (host.kind == HostKind.TERMUX.name) TermuxHostActions(host.id) { checks[host.id] = it }
             }
         }
-        if (hosts.none { it.kind == HostKind.TERMUX.name }) {
+        // #154: one route. Termux is set up from Add host (preselected when installed); a run in progress shows here.
+        val setupProgress by c.termuxOnboarding.progress.collectAsStateWithLifecycle()
+        if (setupProgress.running) {
             HorizontalDivider(color = Sw.Hairline)
-            TermuxSetupCard()
+            Text("Setting up Termux…", style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
         }
         HorizontalDivider(color = Sw.Hairline)
         TextButton(onClick = { adding = true }) { Text("Add host") }
         HostSetupGuide()
     }
 
-    if (adding) AddHostDialog(c.executionHosts) { adding = false }
+    if (adding) {
+        val hasTermuxHost = hosts.any { it.kind == HostKind.TERMUX.name }
+        AddHostDialog(c.executionHosts, hasTermuxHost) { adding = false }
+    }
     removing?.let { host ->
         AlertDialog(
             onDismissRequest = { removing = null },
@@ -140,9 +147,15 @@ internal fun describe(probe: HostProbe): String = when (probe) {
 }
 
 @Composable
-private fun AddHostDialog(hosts: ExecutionHosts, onDone: () -> Unit) {
+private fun AddHostDialog(hosts: ExecutionHosts, hasTermuxHost: Boolean, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var kind by rememberSaveable { mutableStateOf(HostKind.REMOTE) }
+    val onboarding = appContainer().termuxOnboarding
+    // #154: Termux on this phone first when it's installed and not a host yet; another computer stays selectable.
+    var kind by rememberSaveable {
+        mutableStateOf(
+            TermuxOnboarding.defaultKind(onboarding.readiness() != TermuxSetup.Readiness.NOT_INSTALLED, hasTermuxHost),
+        )
+    }
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf("") }
@@ -169,12 +182,23 @@ private fun AddHostDialog(hosts: ExecutionHosts, onDone: () -> Unit) {
                         })
                     }
                 }
+                if (kind == HostKind.TERMUX) {
+                    if (hasTermuxHost && !onboarding.progress.collectAsStateWithLifecycle().value.started) {
+                        Text(
+                            "Termux on this phone is already a host. Use Restart or Update OpenCode under it.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        TermuxSetupFlow(onDone)
+                    }
+                    return@Column
+                }
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                    label = { Text("Name") }, placeholder = { Text(if (kind == HostKind.TERMUX) "Termux" else "Homelab") })
+                    label = { Text("Name") }, placeholder = { Text("Homelab") })
                 OutlinedTextField(
                     url, { url = it; fingerprint = null; confirmed = false }, Modifier.fillMaxWidth(), enabled = !busy,
                     singleLine = true, label = { Text("OpenCode address") },
-                    placeholder = { Text(if (kind == HostKind.TERMUX) "http://127.0.0.1:4096" else "https://homelab.local:4096") },
+                    placeholder = { Text("https://homelab.local:4096") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
                 OutlinedTextField(folder, { folder = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
@@ -184,7 +208,7 @@ private fun AddHostDialog(hosts: ExecutionHosts, onDone: () -> Unit) {
                     label = { Text("Server password") }, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
-                if (kind == HostKind.REMOTE) {
+                run {
                     val shown = fingerprint
                     if (shown == null) {
                         TextButton(enabled = !busy && url.startsWith("https://"), onClick = {
@@ -214,7 +238,8 @@ private fun AddHostDialog(hosts: ExecutionHosts, onDone: () -> Unit) {
             }
         },
         confirmButton = {
-            ProgressButton("Add", running = busy, runningLabel = "Checking…", enabled = hosts.problem(setup) == null, onClick = {
+            // The Termux path has its own buttons (Set up, Retry, Done); only another computer is added here.
+            if (kind != HostKind.TERMUX) ProgressButton("Add", running = busy, runningLabel = "Checking…", enabled = hosts.problem(setup) == null, onClick = {
                 busy = true
                 error = null
                 scope.launch {
@@ -226,7 +251,9 @@ private fun AddHostDialog(hosts: ExecutionHosts, onDone: () -> Unit) {
                 }
             })
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDone) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDone) { Text(if (kind == HostKind.TERMUX) "Close" else "Cancel") }
+        },
     )
 }
 
@@ -255,7 +282,7 @@ private fun HostSetupGuide() {
 }
 
 internal val HOST_SETUP_STEPS = listOf(
-    "Install OpenCode with npm: npm install -g opencode-ai. For Termux on this phone, use Set up Termux above instead.",
+    "Install OpenCode with npm: npm install -g opencode-ai. For Termux on this phone, choose Termux on this phone under Add host instead: Wave Pool does these steps for you.",
     "Make a workspace folder, run git init in it and save the opencode.json below there. It lets OpenCode read and ask " +
         "before edits, and turns off its shell, subagents, web tools and anything outside the folder.",
     "Sign OpenCode in to a model provider on the host: opencode auth login.",

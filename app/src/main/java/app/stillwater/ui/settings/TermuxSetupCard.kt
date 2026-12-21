@@ -19,7 +19,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.ClipEntry
@@ -29,7 +28,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.stillwater.ai.harness.ExecutionHosts
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.ai.harness.termux.StepState
+import app.stillwater.ai.harness.termux.TermuxStep
 import app.stillwater.ai.harness.termux.TermuxBridge
 import app.stillwater.ai.harness.termux.TermuxLinux
 import app.stillwater.ai.harness.termux.TermuxScript
@@ -43,42 +48,49 @@ import kotlinx.coroutines.launch
 private const val TERMUX_DOWNLOAD = "https://f-droid.org/packages/com.termux/"
 
 /**
- * #77: **Set up Termux**. Checks Termux is installed and Wave Pool may run commands in it, installs Linux and
- * OpenCode there, opens Termux for the provider sign-in, then starts OpenCode and adds it as a host.
+ * #77, #154: Add host → **Termux on this phone**. The one-time bootstrap (Termux's `allow-external-apps`, which only the
+ * owner can type in Termux, and Android's "Run commands in Termux" permission), then every other step runs by itself
+ * with its progress shown: install, workspace, start OpenCode on its fixed address and check the connection. No
+ * address to type: the server is always 127.0.0.1:4096 in Termux. Retry carries on from the step that failed.
  */
 @Composable
-internal fun TermuxSetupCard() {
-    val termux = appContainer().termux
+internal fun TermuxSetupFlow(onDone: () -> Unit) {
+    val onboarding = appContainer().termuxOnboarding
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
-    // Termux and its permission change outside Wave Pool: look again whenever Settings comes back to the front.
+    // Termux and its permission change outside Wave Pool: look again whenever Wave Pool comes back to the front.
     LifecycleResumeEffect(Unit) {
         refresh++
         onPauseOrDispose { }
     }
-    val readiness = remember(refresh) { termux.readiness() }
-    var installed by rememberSaveable { mutableStateOf(false) }
-    var running by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val readiness = remember(refresh) { onboarding.readiness() }
+    val progress by onboarding.progress.collectAsStateWithLifecycle()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    var signInNote by remember { mutableStateOf<String?>(null) }
+    var restarting by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Termux on this phone", style = MaterialTheme.typography.titleSmall)
-        when (readiness) {
-            TermuxSetup.Readiness.NOT_INSTALLED -> {
+        when {
+            progress.started -> Unit // a run in progress or finished: show it even if Termux changed meanwhile
+            readiness == TermuxSetup.Readiness.NOT_INSTALLED -> {
                 Text(
-                    "Wave Pool can install OpenCode in Termux for you. Install Termux first (from F-Droid: the Play " +
+                    "Wave Pool sets up OpenCode in Termux for you. Install Termux first (from F-Droid: the Play " +
                         "Store version is out of date), then come back here.",
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                 )
                 TextButton(onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, TERMUX_DOWNLOAD.toUri())) }
                 }) { Text("Get Termux") }
+                return@Column
             }
-            TermuxSetup.Readiness.NEEDS_PERMISSION -> {
+            readiness == TermuxSetup.Readiness.NEEDS_PERMISSION -> {
                 Text(
-                    "1. Termux only takes commands from other apps when you allow it. Open Termux and run:",
+                    "Two one-time steps, which Android and Termux leave to you:",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "1. Termux only takes commands from other apps when you allow it. Open Termux, paste and run:",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 CommandToCopy(TermuxLinux.ALLOW_EXTERNAL_APPS)
@@ -98,47 +110,86 @@ internal fun TermuxSetupCard() {
                         }
                     }) { Text("App info") }
                 }
-            }
-            TermuxSetup.Readiness.READY -> if (!installed) {
                 Text(
-                    "Installs Linux (Debian), Node.js and the latest OpenCode in Termux, in a Linux of its own " +
-                        "(“${TermuxLinux.CONTAINER}”). This downloads a few hundred megabytes and can take a while; keep " +
-                        "Wave Pool open.",
+                    "Then the rest runs by itself.",
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                 )
-                ProgressButton("Set up Termux", running = running != null, runningLabel = running ?: "", onClick = {
-                    error = null
-                    running = termux.installSteps.first().label + "…"
-                    scope.launch {
-                        error = termux.install { step -> running = step.label + "…" }
-                        installed = error == null
-                        running = null
-                    }
-                })
-            } else {
+                return@Column
+            }
+        }
+        if (!progress.started) {
+            Text(
+                "Termux is ready. Wave Pool now installs Linux (Debian), Node.js and the latest OpenCode in a Linux of " +
+                    "its own (“${TermuxLinux.CONTAINER}”), starts OpenCode on this phone and checks it. This downloads a " +
+                    "few hundred megabytes and can take a while.",
+                style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+            )
+        }
+        TermuxStep.entries.forEach { step -> StepRow(step, progress.steps[step] ?: StepState.PENDING) }
+        progress.error?.let {
+            Text(it, color = Sw.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag(TERMUX_ERROR_TAG))
+        }
+        when {
+            progress.done -> {
                 Text(
-                    "Sign OpenCode in to a model provider. Termux opens and asks which one; when it's done, come back " +
-                        "and start OpenCode. If Termux doesn't start the sign-in by itself, run:",
+                    "Connected: OpenCode ${progress.version.orEmpty()} runs in Termux. Choose it under Runs on for a " +
+                        "sandbox; its terminal opens a shell there.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Last step: sign OpenCode in to a model provider. Termux opens and asks which one. If it doesn't " +
+                        "start by itself, run:",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 CommandToCopy(TermuxScript.SIGN_IN.body)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = running == null, onClick = { termux.signIn() }) { Text("Sign in") }
-                    ProgressButton("Start OpenCode", running = running != null, runningLabel = "Starting…", onClick = {
-                        error = null
-                        running = "Starting…"
+                    TextButton(onClick = { onboarding.signIn() }) { Text("Sign in") }
+                    ProgressButton("I’ve signed in", running = restarting, runningLabel = "Restarting…", onClick = {
+                        restarting = true
                         scope.launch {
-                            when (val result = termux.finish()) {
-                                is ExecutionHosts.AddResult.Added -> installed = false
-                                is ExecutionHosts.AddResult.Failed -> error = result.message
-                            }
-                            running = null
+                            signInNote = onboarding.restartAfterSignIn() ?: "OpenCode restarted with your sign-in."
+                            restarting = false
                         }
                     })
                 }
+                signInNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                TextButton(onClick = {
+                    onboarding.reset()
+                    onDone()
+                }) { Text("Done") }
             }
+            progress.failed -> ProgressButton("Retry", running = false, runningLabel = "", onClick = { onboarding.retry() })
+            !progress.started -> ProgressButton("Set up Termux", running = false, runningLabel = "", onClick = { onboarding.start() })
+            else -> Text(
+                "Working… you can close this; it carries on.",
+                style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+            )
         }
-        error?.let { Text(it, color = Sw.Danger, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+internal const val TERMUX_ERROR_TAG = "termux-setup-error"
+
+@Composable
+private fun StepRow(step: TermuxStep, state: StepState) {
+    val (mark, color) = when (state) {
+        StepState.PENDING -> "○" to Sw.TextMuted
+        StepState.RUNNING -> "…" to Sw.Text
+        StepState.DONE -> "✓" to Sw.Accent
+        StepState.FAILED -> "✕" to Sw.Danger
+    }
+    val status = when (state) {
+        StepState.PENDING -> "waiting"
+        StepState.RUNNING -> "running"
+        StepState.DONE -> "done"
+        StepState.FAILED -> "failed"
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "${step.label}: $status" },
+    ) {
+        Text(mark, color = color, style = MaterialTheme.typography.bodyMedium)
+        Text(step.label, style = MaterialTheme.typography.bodySmall, color = if (state == StepState.PENDING) Sw.TextMuted else Sw.Text)
     }
 }
 
