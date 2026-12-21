@@ -13,6 +13,7 @@ import app.stillwater.ai.data.AiDao
 import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.sandbox.OnDeviceOnly
+import app.stillwater.ai.sandbox.NewSandboxConfig
 import app.stillwater.ai.sandbox.Sandboxes
 import app.stillwater.ai.worktree.WorktreeEntity
 import app.stillwater.ai.worktree.Worktrees
@@ -215,11 +216,13 @@ internal class ChatViewModel(
         client.request { createChatIn(sandboxForNewChat(), carried(fromChatId, carryDraft)) }
     }
 
-    /** Creates a sandbox (everything off) and starts a new chat in it, as [newChatIn] does. */
-    fun createSandbox(fromChatId: String?, name: String, carryDraft: Boolean) = viewModelScope.launch {
+    /** Creates a sandbox (everything off unless [config] says otherwise, #157) and starts a new chat in it, as [newChatIn] does. */
+    fun createSandbox(
+        fromChatId: String?, name: String, carryDraft: Boolean, config: NewSandboxConfig = NewSandboxConfig(),
+    ) = viewModelScope.launch {
         if (name.isBlank()) return@launch
         client.request {
-            val sandbox = sandboxes.create(name)
+            val sandbox = sandboxes.create(name, config)
             selectSandbox(sandbox.id)
             createChatIn(sandbox.id, carried(fromChatId, carryDraft))
         }
@@ -229,9 +232,9 @@ internal class ChatViewModel(
      * #137: the sidebar's **+**: creates a sandbox (everything off, as every new sandbox) and selects it, so its panel
      * shows and new chats go there. No chat is created or moved.
      */
-    fun addSandbox(name: String) = viewModelScope.launch {
+    fun addSandbox(name: String, config: NewSandboxConfig = NewSandboxConfig()) = viewModelScope.launch {
         if (name.isBlank()) return@launch
-        client.request { selectSandbox(sandboxes.create(name).id) }
+        client.request { selectSandbox(sandboxes.create(name, config).id) }
     }
 
     private fun carried(fromChatId: String?, carryDraft: Boolean) =

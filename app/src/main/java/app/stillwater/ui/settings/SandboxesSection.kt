@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +40,8 @@ import app.stillwater.ai.sandbox.PhoneControlGrant
 import app.stillwater.ai.sandbox.SandboxActivityLog
 import app.stillwater.ai.sandbox.SandboxFileGrants
 import app.stillwater.ai.sandbox.SandboxEntity
+import app.stillwater.ai.sandbox.SandboxSettings
+import app.stillwater.ai.sandbox.settings
 import app.stillwater.ai.sandbox.SandboxLibraryAccess
 import app.stillwater.ai.sandbox.SandboxSwitch
 import app.stillwater.ai.sandbox.Sandboxes
@@ -130,9 +133,9 @@ internal fun SandboxesSection(
         }
     }
 
-    if (creating) EditChatTextDialog("New sandbox", "", "Name", "Create", singleLine = true, onDismiss = { creating = false }) {
+    if (creating) app.stillwater.ui.ai.NewSandboxDialog(onDismiss = { creating = false }) { name, config ->
         creating = false
-        scope.launch { open = c.sandboxes.create(it).id }
+        scope.launch { open = c.sandboxes.create(name, config).id }
     }
     sandboxes.firstOrNull { it.id == renaming }?.let { sandbox ->
         EditChatTextDialog("Rename sandbox", sandbox.name, "Name", "Save", singleLine = true, onDismiss = { renaming = null }) {
@@ -252,35 +255,16 @@ private fun SandboxControls(
     runsOn: @Composable () -> Unit = {},
 ) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SandboxModelChoice(sandbox, connections, onDefaultConnection)
-        runsOn()
-        SandboxChoice(
-            "Network", NETWORK_EXPLANATION,
-            SandboxSwitch.entries, sandbox.network, ::switchLabel, onNetwork,
-        )
-        SandboxChoice(
-            "Your library", "Whether the assistant can search and open your files, or also add to your library.",
-            SandboxLibraryAccess.entries, sandbox.libraryAccess, ::libraryLabel, onLibrary,
-        )
-        SandboxChoice(
-            "Run code", "Whether the assistant can run Python on this sandbox's files.",
-            SandboxSwitch.entries, sandbox.codeExecution, ::switchLabel, onCode,
-        )
-        AiToggle(
-            "Browser", sandbox.browser,
-            subtitle = browserSubtitle(browserSupported, sandbox.network),
-            onChange = onBrowser,
-        )
-        siteRules()
-        AiToggle(
-            ON_DEVICE_ONLY, sandbox.onDeviceOnly,
-            subtitle = "Chats here use only the model on this phone, and speech only \"On this device\". " +
-                "Nothing is sent to a cloud model; without an on-device model, chats here can't reply.",
-            onChange = onOnDeviceOnly,
-        )
-        SandboxChoice(
-            "Phone control", PHONE_CONTROL_EXPLANATION,
-            PhoneControlGrant.entries, sandbox.phoneControl, ::phoneControlLabel, onPhoneControl,
+        SandboxSettingFields(
+            settings = sandbox.settings,
+            defaultConnectionId = sandbox.defaultConnectionId,
+            connections = connections,
+            onDefaultConnection = onDefaultConnection,
+            onNetwork = onNetwork, onLibrary = onLibrary, onCode = onCode, onBrowser = onBrowser,
+            onOnDeviceOnly = onOnDeviceOnly, onPhoneControl = onPhoneControl,
+            browserSupported = browserSupported,
+            siteRules = siteRules,
+            runsOn = runsOn,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onActivity != null) TextButton(onClick = onActivity) { Text("Activity") }
@@ -290,25 +274,98 @@ private fun SandboxControls(
     }
 }
 
+/**
+ * #157: every sandbox setting, in sections, as one set of controls. The settings dialog (editing a saved sandbox)
+ * and the create flow (editing values not yet saved) both show these, so they can't drift apart. Nothing here knows
+ * where the values live: each control reports its change through its callback.
+ */
+@Composable
+internal fun SandboxSettingFields(
+    settings: SandboxSettings,
+    defaultConnectionId: String?,
+    connections: List<AiConnectionEntity>,
+    onDefaultConnection: (String?) -> Unit,
+    onNetwork: (SandboxSwitch) -> Unit,
+    onLibrary: (SandboxLibraryAccess) -> Unit,
+    onCode: (SandboxSwitch) -> Unit,
+    onBrowser: (Boolean) -> Unit,
+    onOnDeviceOnly: (Boolean) -> Unit,
+    onPhoneControl: (PhoneControlGrant) -> Unit,
+    browserSupported: Boolean = true,
+    siteRules: @Composable () -> Unit = {},
+    runsOn: @Composable () -> Unit = {},
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SandboxFieldSection(SECTION_WHERE)
+        SandboxModelChoice(defaultConnectionId, settings.onDeviceOnly, connections, onDefaultConnection)
+        runsOn()
+        AiToggle(
+            ON_DEVICE_ONLY, settings.onDeviceOnly,
+            subtitle = "Chats here use only the model on this phone, and speech only \"On this device\". " +
+                "Nothing is sent to a cloud model; without an on-device model, chats here can't reply.",
+            onChange = onOnDeviceOnly,
+        )
+        SandboxFieldSection(SECTION_FILES)
+        SandboxChoice(
+            "Your library", "Whether the assistant can search and open your files, or also add to your library.",
+            SandboxLibraryAccess.entries, settings.libraryAccess, ::libraryLabel, onLibrary,
+        )
+        SandboxChoice(
+            "Run code", "Whether the assistant can run Python on this sandbox's files.",
+            SandboxSwitch.entries, settings.codeExecution, ::switchLabel, onCode,
+        )
+        SandboxFieldSection(SECTION_NETWORK)
+        SandboxChoice(
+            "Network", NETWORK_EXPLANATION,
+            SandboxSwitch.entries, settings.network, ::switchLabel, onNetwork,
+        )
+        AiToggle(
+            "Browser", settings.browser,
+            subtitle = browserSubtitle(browserSupported, settings.network),
+            onChange = onBrowser,
+        )
+        siteRules()
+        SandboxFieldSection(SECTION_PHONE)
+        SandboxChoice(
+            "Phone control", PHONE_CONTROL_EXPLANATION,
+            PhoneControlGrant.entries, settings.phoneControl, ::phoneControlLabel, onPhoneControl,
+        )
+    }
+}
+
+internal const val SECTION_WHERE = "Where it runs"
+internal const val SECTION_FILES = "Files and code"
+internal const val SECTION_NETWORK = "Network and browser"
+internal const val SECTION_PHONE = "Phone control"
+
+@Composable
+private fun SandboxFieldSection(title: String) {
+    Text(
+        title, Modifier.padding(top = 6.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge, color = Sw.Accent,
+    )
+}
+
 @Composable
 private fun SandboxModelChoice(
-    sandbox: SandboxEntity,
+    selectedId: String?,
+    onDeviceOnly: Boolean,
     connections: List<AiConnectionEntity>,
     onSelect: (String?) -> Unit,
 ) {
-    var expanded by remember(sandbox.id) { mutableStateOf(false) }
-    val selected = connections.firstOrNull { it.id == sandbox.defaultConnectionId }
+    var expanded by remember { mutableStateOf(false) }
+    val selected = connections.firstOrNull { it.id == selectedId }
     SwSelect(selected?.name ?: "App default", expanded, { expanded = it }, label = "Default model") {
         SwMenuItem("App default", selected = selected == null, onClick = {
             expanded = false
             onSelect(null)
         })
         connections.forEach { connection ->
-            val allowed = OnDeviceOnly.allows(sandbox.onDeviceOnly, connection)
+            val allowed = OnDeviceOnly.allows(onDeviceOnly, connection)
             SwMenuItem(
                 "${connection.name} · ${connection.model}",
                 supporting = if (allowed) null else "This sandbox allows on-device models only",
-                selected = connection.id == sandbox.defaultConnectionId,
+                selected = connection.id == selectedId,
                 enabled = allowed,
                 onClick = {
                     expanded = false
@@ -321,7 +378,7 @@ private fun SandboxModelChoice(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> SandboxChoice(
+internal fun <T> SandboxChoice(
     label: String, explanation: String, options: List<T>, selected: T, name: (T) -> String, select: (T) -> Unit,
 ) {
     Column {
@@ -349,6 +406,10 @@ internal fun browserSubtitle(supported: Boolean, network: SandboxSwitch = Sandbo
             network == SandboxSwitch.ASK -> " Network is Ask each time, so the assistant asks before each new site in a session."
             else -> ""
         }
+
+/** #157: an external harness needs **Run code** on; [needsRunCode](app.stillwater.ui.ai.needsRunCode) for a saved sandbox. */
+internal fun needsRunCodeFor(target: app.stillwater.ai.agent.ExecutionTarget, code: SandboxSwitch) =
+    target != app.stillwater.ai.agent.ExecutionTarget.BUILT_IN && code != SandboxSwitch.ON
 
 /** #26: Network covers code's requests and the browser. */
 internal const val NETWORK_EXPLANATION =

@@ -89,17 +89,40 @@ internal const val RUN_CODE_NEEDED = "Set Run code to On in this sandbox’s set
 internal fun SandboxRunsOn(sandbox: SandboxEntity, hosts: List<ExecutionHostEntity>, onPick: (ExecutionTarget) -> Unit) {
     val current = sandboxTarget(sandbox)
     if (hosts.isEmpty() && current == ExecutionTarget.BUILT_IN) return
+    SandboxRunsOnChoice(current, hosts, onPick)
+}
+
+/**
+ * The **Runs on** control for a sandbox's default, from a [current] target rather than a saved sandbox, so the create
+ * flow (#157) can use it. With [explainNoHost] and no host set up it is shown disabled with the reason instead of hidden.
+ */
+@Composable
+internal fun SandboxRunsOnChoice(
+    current: ExecutionTarget,
+    hosts: List<ExecutionHostEntity>,
+    onPick: (ExecutionTarget) -> Unit,
+    explainNoHost: Boolean = false,
+) {
+    val unavailable = explainNoHost && hosts.isEmpty()
     var open by remember { mutableStateOf(false) }
     Column {
-        SwSelect(ExecutionHosts.labelOf(current, hosts), open, { open = it }, label = "Runs on", separator = ": ") {
+        SwSelect(
+            ExecutionHosts.labelOf(current, hosts), open, { open = it }, label = "Runs on", separator = ": ",
+            enabled = !unavailable,
+        ) {
             ExecutionHosts.choices(hosts).forEach { (target, name) ->
                 SwMenuItem(name, selected = target == current, onClick = { open = false; onPick(target) })
             }
         }
         Text(
-            "Where this sandbox’s chats run unless a chat picks its own. " + runsOnNote(current).replace("This chat is", "Chats are"),
+            if (unavailable) NO_HOST_REASON
+            else "Where this sandbox’s chats run unless a chat picks its own. " +
+                runsOnNote(current).replace("This chat is", "Chats are"),
             Modifier.padding(start = 12.dp, bottom = 4.dp),
             style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
         )
     }
 }
+
+internal const val NO_HOST_REASON =
+    "Chats run on this phone. No paired host yet: add one in Settings → AI → Hosts to run chats on a desktop or homelab."
