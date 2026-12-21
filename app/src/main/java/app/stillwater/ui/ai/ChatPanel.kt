@@ -113,41 +113,22 @@ internal fun ChatPanel(
      * for the companion chat beside a file, which keeps its **Chats** list.
      */
     sidebar: SidebarPlacement? = null,
-    /** The app's Settings at the foot of the sidebar's rail (#137); null where another rail already has it. */
-    onOpenAppSettings: (() -> Unit)? = null,
+    /**
+     * #149: the app's one navigation rail, drawn beside the session list in the phone's overlay sidebar. Docked, the
+     * shell draws the rail itself (left of the whole screen), so it's not repeated here.
+     */
+    rail: (@Composable () -> Unit)? = null,
+    /** Whether the overlay sidebar is open: the shell keeps it, so it survives rotation, folding and other screens. */
+    sidebarOpen: Boolean = false,
+    onSidebarOpenChange: (Boolean) -> Unit = {},
+    /** Naming a new sandbox in the session panel (the rail's +); the shell keeps it. */
+    creatingSandbox: Boolean = false,
+    onCreatingSandboxChange: (Boolean) -> Unit = {},
     /** The chat home's navigation (#89), at the end of the header. */
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val container = appContainer()
-    val vm: ChatViewModel = viewModel {
-        ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent,
-            sandboxFor = container.sandboxes::settingsForChat,
-            sandboxes = container.sandboxes,
-            activityLog = container.sandboxActivity,
-            drafts = createSavedStateHandle(),
-            status = container.assistantStatus,
-            sessions = container.chatSessions,
-            sessionScope = container.chatSessionScope,
-            resolveTarget = container.executionHosts::resolve,
-            harnessSessions = container.db.harness(),
-            executionHosts = container.executionHosts,
-            worktrees = container.worktrees,
-            // #91: Code mode's Terminal tab mounts `TerminalPanel` with these owner-operated shells (#105).
-            terminals = container.terminals,
-            collectionTitle = { id ->
-                container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
-            },
-        ) { open ->
-            if (open == null) "" else {
-                val item = container.sources.source(open.source)?.file(open.fileId)?.first()
-                val tags = if (open.source == SourceId.ThisDevice) container.localLibrary.tagsFor(open.fileId).first()
-                    else emptyList()
-                val device = if (open.source == SourceId.ThisDevice) "This device"
-                    else container.sources.entries.first().firstOrNull { it.id == open.source }?.name ?: "Another device"
-                AiContext.describe(item, tags, device)
-            }
-        }
-    }
+    val vm = rememberChatViewModel()
     LaunchedEffect(vm) {
         vm.prepareSandboxes()
         vm.selectRecent()
@@ -176,9 +157,8 @@ internal fun ChatPanel(
     val shape = if (home) RoundedCornerShape(0.dp)
         else RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
     // #137: hidden by default on phones; Back on the chat opens it, and Back with it open leaves (it's the root).
-    var sidebarOpen by rememberSaveable { mutableStateOf(false) }
     val overlay = sidebar == SidebarPlacement.OVERLAY
-    BackHandler(enabled = overlay && !sidebarOpen) { sidebarOpen = true }
+    BackHandler(enabled = overlay && !sidebarOpen) { onSidebarOpenChange(true) }
     val openChatId = vm.selected.collectAsStateWithLifecycle().value?.chatId
     val chatColumn: @Composable (Modifier) -> Unit = { columnModifier ->
         Surface(color = Sw.Card, contentColor = Sw.Text, modifier = columnModifier, shape = shape) {
@@ -186,7 +166,7 @@ internal fun ChatPanel(
                 ChatContents(
                     vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
                     openBrowser, docked && !focused, focused, onFocus, onOpenSettings, projectNavigation,
-                    onOpenSidebar = if (overlay) { { sidebarOpen = true } } else null,
+                    onOpenSidebar = if (overlay) { { onSidebarOpenChange(true) } } else null,
                     showChats = sidebar == null,
                     workspaceBrowser = workspaceBrowser,
                     workspaceRestoreRequest = workspaceRestoreRequest,
@@ -199,7 +179,10 @@ internal fun ChatPanel(
     when (sidebar) {
         null -> chatColumn(modifier)
         SidebarPlacement.DOCKED -> Row(modifier) {
-            SandboxSidebar(vm, openChatId, sidebar, onChatOpened = {}, onOpenAppSettings = onOpenAppSettings)
+            SandboxSidebar(
+                vm, openChatId, sidebar, onChatOpened = {}, rail = null,
+                creating = creatingSandbox, onCreatingChange = onCreatingSandboxChange,
+            )
             chatColumn(Modifier.weight(1f).fillMaxHeight())
         }
         SidebarPlacement.OVERLAY -> Box(modifier) {
@@ -207,11 +190,50 @@ internal fun ChatPanel(
             chatColumn(
                 Modifier.fillMaxSize().then(if (sidebarOpen) Modifier.semantics { hideFromAccessibility() } else Modifier),
             )
-            SidebarDrawer(sidebarOpen, onClose = { sidebarOpen = false }) { drawerModifier ->
+            SidebarDrawer(sidebarOpen, onClose = { onSidebarOpenChange(false) }) { drawerModifier ->
                 SandboxSidebar(
-                    vm, openChatId, sidebar, onChatOpened = { sidebarOpen = false },
-                    onOpenAppSettings = onOpenAppSettings, modifier = drawerModifier,
+                    vm, openChatId, sidebar, onChatOpened = { onSidebarOpenChange(false) },
+                    rail = rail, creating = creatingSandbox, onCreatingChange = onCreatingSandboxChange,
+                    modifier = drawerModifier,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The chat's view model, shared by the chat panel and the app's sidebar (#149): both ask the same owner for the same
+ * class, so they get one instance (the sidebar's sandbox selection is the chat's).
+ */
+@Composable
+internal fun rememberChatViewModel(): ChatViewModel {
+    val container = appContainer()
+    return viewModel {
+        ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent,
+            sandboxFor = container.sandboxes::settingsForChat,
+            sandboxes = container.sandboxes,
+            activityLog = container.sandboxActivity,
+            drafts = createSavedStateHandle(),
+            status = container.assistantStatus,
+            sessions = container.chatSessions,
+            sessionScope = container.chatSessionScope,
+            resolveTarget = container.executionHosts::resolve,
+            harnessSessions = container.db.harness(),
+            executionHosts = container.executionHosts,
+            worktrees = container.worktrees,
+            // #91: Code mode's Terminal tab mounts `TerminalPanel` with these owner-operated shells (#105).
+            terminals = container.terminals,
+            collectionTitle = { id ->
+                container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
+            },
+        ) { open ->
+            if (open == null) "" else {
+                val item = container.sources.source(open.source)?.file(open.fileId)?.first()
+                val tags = if (open.source == SourceId.ThisDevice) container.localLibrary.tagsFor(open.fileId).first()
+                    else emptyList()
+                val device = if (open.source == SourceId.ThisDevice) "This device"
+                    else container.sources.entries.first().firstOrNull { it.id == open.source }?.name ?: "Another device"
+                AiContext.describe(item, tags, device)
             }
         }
     }

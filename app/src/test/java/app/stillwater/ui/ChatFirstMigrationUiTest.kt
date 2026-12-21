@@ -201,7 +201,13 @@ class ChatFirstMigrationUiTest {
         val vm = show(WindowWidthSizeClass.Compact, fixture)
         awaitText("Trip planning")
 
-        // The library is a scope of the Files workspace.
+        // #152: the library is one tap from the sidebar (the phone icon)...
+        click("Sandboxes"); click(app.stillwater.ui.shell.LOCAL_FILES)
+        awaitScreen(vm) { it == Screen.Library }
+        awaitText("All files")
+        backToHome(vm, Screen.Chat)
+
+        // ...and still a scope of the Files workspace.
         click("Files and browser"); clickText("File scope"); clickText("Library and peers")
         awaitScreen(vm) { it == Screen.Library }
         awaitText("All files")
@@ -220,7 +226,7 @@ class ChatFirstMigrationUiTest {
         assertEquals(Screen.Library, vm.screen.value)
         backToHome(vm, Screen.Chat)
 
-        // Settings: in the sandbox sidebar, which remains open on return.
+        // Settings: the one gear at the foot of the sidebar (#159), which remains open on return.
         click("Sandboxes"); click("Settings")
         awaitScreen(vm) { it is Screen.Settings }
         systemBack()

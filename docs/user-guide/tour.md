@@ -4,7 +4,7 @@ Wave Pool adapts to the screen. Tablets and landscape phones get a three-column 
 in portrait get a compact layout with a drawer.
 
 With the AI assistant on, the app opens to the chat instead, and the library is in the chat's
-**Tools** menu (or a device in the rail on a tablet); see
+**Tools** menu and one tap from the phone icon in the sidebar; see
 [The chat is home](ai-assistant.md#the-chat-is-home). With it off, as it is by default, the app
 opens to the library shown here.
 
@@ -12,9 +12,10 @@ opens to the library shown here.
 
 ![Tablet layout](../assets/screens/tablet-library.png){ .screen }
 
-1. **Source rail** (far left). The top icon is **This device**: your own library. Below the
-   divider are your other devices, each with a dot: **green** = online, **grey** = not on the
-   network. The gear at the bottom opens **Settings**.
+1. **Rail** (far left): the app's one sidebar. The **phone icon** is *This device*: your own
+   library. Below it are your other devices, each with a dot: **green** = online, **grey** = not
+   on the network. With the assistant on, the sparkle (**Chat**) is at the top and your sandboxes
+   follow the devices. **Downloads** and the **Settings** gear are anchored at the bottom.
 2. **Folder sidebar.** *All files*, *Unsorted* (files not in a folder), then your folders with
    counts. The **+** next to *Folders* creates one; **⋮** on a folder renames or deletes it.
    With the AI assistant on, **Sandboxes** lists the assistant's sandbox folders; see
@@ -39,8 +40,8 @@ it's the one showing and whether it's online.
 <div class="grid-2" markdown>
 <div markdown>
 
-- **☰** (top left) opens the drawer: a mini rail of sources on the left, with folders and
-  **Settings** (gear) next to it.
+- **☰** (top left) opens the drawer: the same rail as on a tablet (devices, sandboxes with the
+  assistant on, **Downloads** and **Settings** at the foot), with the folders next to it.
 - The title shows which source and folder you're looking at.
 - **🔍** (top right) opens search.
 - Folder chips under the top bar switch folders quickly; the last chip is **New folder**.

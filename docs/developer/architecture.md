@@ -1348,6 +1348,16 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
+- **One sidebar** (#149, #152, #159): `AppRail` (`ui/shell/AppSidebar.kt`) is the only navigation rail: Chat, this
+  device (`LOCAL_FILES`) and peers, the sandbox tiles (`SandboxTile`) and **New sandbox**, then Downloads and the
+  one global Settings at the foot. `sidebarMode(widthClass)` puts it at the screen's edge (`PERMANENT`, medium and
+  expanded) or in the phone's `SidebarDrawer` (`DRAWER`, compact), which the chat (beside the session list) and
+  the library (beside the folders) both use. `SandboxSidebar` is now only the selected sandbox's session list; the
+  rail is passed in as a slot. The rail and `ChatPanel` share one `ChatViewModel` (`rememberChatViewModel`), so the
+  selected sandbox is the chat's (`sidebarSandboxId`, persisted as `lastSandboxId`); the chat drawer's open state
+  is a `rememberSaveable` in `StillwaterRoot`, so it survives rotation, folding and recreation. `RailHooks` let
+  each host react (close a drawer, open the chat's sidebar after picking a sandbox from the library). Tests:
+  `UnifiedSidebarUiTest`, with the reusable `ShellWidth` qualifiers in `app/src/test/.../ui/ShellWidths.kt`.
 - Navigation is a small back stack in `AppViewModel` (Chat, Library, Player, Reader, Note, Image, Settings,
   Downloads, Storage, the sandbox screens). Its root is the home screen (#89): `Screen.Chat` while
   `aiSettings.enabled`, otherwise `Screen.Library`. `canGoBack` (stack size > 1) enables the shell's

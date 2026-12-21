@@ -15,7 +15,7 @@ Their libraries appear in the source rail. Their videos **stream** to the device
 ## Add a device (once)
 
 1. Open Wave Pool on both devices.
-2. On the device you're holding, open **Settings** (gear in the rail, or in the drawer on a phone).
+2. On the device you're holding, open **Settings** (the gear at the foot of the sidebar's rail; on a phone open the drawer first).
 3. Under **Add a device**, wait for the other device to appear. It's listed by its **device
    name**, the name set in Android under *Settings → About phone → Device name*.
 4. Tap **Add**.
