@@ -158,12 +158,20 @@ Open the chat menu and choose **Export** to save or share a Markdown file. It in
 tool activity, attachment page numbers and the chat's instructions. Select **Include custom
 instructions** to also include the global instructions.
 
+## Sending and context
+
+The round **up-arrow** button at the right of the message bar sends. It is dimmed until there is something
+to send, and becomes a **Stop** square while a reply is running.
+
 ## Context and video
 
-The context wheel separates the estimated text in the draft and transcript from the number of
-staged images. It also shows images and available tools from the last request and the exact input
-token count when your server includes it. Set **Context window in tokens** in the connection
-editor to compare the text estimate with your model's window.
+Tap the context wheel in the chat header for a small table. **Used**, **Capacity**, **Remaining** and
+**Percentage** compare the estimated text in the draft and transcript with the model's window; set
+**Context window in tokens** in the connection editor to fill in the capacity. Under **Breakdown**,
+**Messages**, **Instructions** and **Draft** are estimates (marked **~**); **Tools** and **Images** are sent
+with the request but Wave Pool can't measure their size, so they say **Unknown** with the count, and
+**Server reported** appears when your server includes the exact input token count. The table updates as
+you type and as replies arrive; tap outside it to close it.
 
 For video, choose a model that **Can see images**, then open the assistant from the player.
 The camera icon (**Send frame**) captures the current picture and stages it in the tray. Turn on
@@ -931,7 +939,9 @@ can still read it there.
 
 ### Open files and browser from chat
 
-Swipe down on the chat header or tap **Files and browser** to reveal the workspace.
+Swipe down on the chat header or tap **Files and browser** to reveal the workspace. The **globe** beside
+it opens the sandbox's browser in one tap, on the workspace's Browser tab, and your chat stays where it was.
+When the sandbox's Network is off the globe is dimmed, and tapping it says why instead of opening anything.
 A **Standard | Code** switch at the top of the workspace chooses its mode. **Standard** is the calm
 chat-first view; **Code** adds the tabs for changes, parallel tasks and the terminal. Switching modes
 or tabs never leaves your conversation: the same chat, history, unsent draft, running reply and
