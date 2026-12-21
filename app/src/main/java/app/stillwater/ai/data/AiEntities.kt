@@ -44,7 +44,6 @@ data class AiConnectionEntity(
     tableName = "ai_chats",
     foreignKeys = [
         ForeignKey(AiConnectionEntity::class, ["id"], ["connectionId"], onDelete = ForeignKey.SET_NULL),
-        ForeignKey(app.stillwater.ai.sandbox.SandboxEntity::class, ["id"], ["sandboxId"], onDelete = ForeignKey.CASCADE),
     ],
     indices = [Index("connectionId"), Index("sandboxId")],
 )
@@ -61,7 +60,9 @@ data class AiChatEntity(
     /**
      * The sandbox this chat is bound to, written once when the chat is created and never changed (#136). New chats
      * always get an explicit id ([app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID] for Default) and migration 27 → 28
-     * wrote it into older rows; readers still treat null as Default. Deleting a sandbox deletes its chats.
+     * wrote it into older rows; readers still treat null as Default. No foreign key (30 → 31): the owner may keep a deleted sandbox's chats, which
+     * keep the dangling id and show as "Sandbox removed" (read-only). [app.stillwater.ai.sandbox.Sandboxes.delete]
+     * deletes the chats itself when asked to.
      */
     val sandboxId: String? = null,
     /** A null override inherits the sandbox selection. */

@@ -366,6 +366,11 @@ internal class ChatViewModel(
         if (name.isNotEmpty()) client.request { dao.renameChat(chatId, name, System.currentTimeMillis()) }
     }
 
+    /** A chat's messages and connection, loaded for exporting it from the sidebar's chat options (#156). */
+    suspend fun exportData(chat: AiChatEntity): Pair<List<AiMessageEntity>, AiConnectionEntity?> = client.request {
+        dao.observeMessages(chat.id).first() to chat.connectionId?.let { dao.getConnection(it) }
+    } ?: (emptyList<AiMessageEntity>() to null)
+
     fun pin(chatId: String, pinned: Boolean) = viewModelScope.launch {
         client.request { dao.setPinned(chatId, pinned) }
     }

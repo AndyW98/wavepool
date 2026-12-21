@@ -86,9 +86,22 @@ interface SandboxDao {
     @Query("DELETE FROM ai_site_rules WHERE sandboxId = :id")
     suspend fun deleteSiteRules(id: String)
 
-    /** Deletes the row and its site rules; its chats go with it (foreign key cascade). */
+    /** The sandbox's worktree rows go with its folders, whether or not its chats are kept. */
+    @Query("DELETE FROM ai_worktrees WHERE sandboxId = :id")
+    suspend fun deleteWorktrees(id: String)
+
+    /** Deletes the chats bound to a sandbox, with their messages (cascade from the chat). */
+    @Query("DELETE FROM ai_chats WHERE sandboxId = :id")
+    suspend fun deleteChats(id: String)
+
+    /**
+     * Deletes the row and its site rules. `ai_chats.sandboxId` has no foreign key since database 31, so the chats are
+     * deleted here only when [deleteChats] is true; otherwise they keep the dangling id and show as "Sandbox removed".
+     */
     @Transaction
-    suspend fun delete(id: String) {
+    suspend fun delete(id: String, deleteChats: Boolean = true) {
+        if (deleteChats) deleteChats(id)
+        deleteWorktrees(id)
         deleteSiteRules(id)
         deleteRow(id)
     }

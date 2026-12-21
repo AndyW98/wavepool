@@ -1039,7 +1039,7 @@ private fun ChatInstructions(initial: String, onDismiss: () -> Unit, onSave: (St
 }
 
 @Composable
-private fun ChatExportDialog(
+internal fun ChatExportDialog(
     chat: AiChatEntity,
     messages: List<AiMessageEntity>,
     connection: AiConnectionEntity?,

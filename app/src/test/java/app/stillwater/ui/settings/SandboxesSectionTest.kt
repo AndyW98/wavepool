@@ -186,7 +186,8 @@ class SandboxesSectionTest {
         awaitText("Delete sandbox")
         tap("Delete sandbox")
         awaitText("Delete Work?")
-        awaitText(deleteSandboxWarning(2))
+        awaitText(deleteSandboxWarning(2, deleteChats = false))
+        awaitText("Delete its 2 chats too")
 
         tap("Cancel")
         compose.waitUntil(15_000) { compose.onAllNodesWithText("Delete Work?").fetchSemanticsNodes().isEmpty() }
@@ -194,9 +195,39 @@ class SandboxesSectionTest {
 
         tap("Delete sandbox")
         awaitText("Delete Work?")
+        tap("Delete its 2 chats too")
+        awaitText(deleteSandboxWarning(2))
         tap("Delete")
         compose.waitUntil(15_000) { sandbox(work.id) == null }
         assertNull(runBlocking { container.db.ai().getChat("c1") })
+    }
+
+    @Test fun `deleting a sandbox keeps its chats unless asked to delete them`() {
+        val work = runBlocking { container.sandboxes.create("Work") }
+        runBlocking {
+            container.sandboxes.ensureDefault()
+            container.db.ai().createChat(AiChatEntity("c1", "One", null, 1, 1, sandboxId = work.id))
+        }
+        show()
+        awaitText("Work")
+        tap("Work")
+        awaitText("Delete sandbox")
+        tap("Delete sandbox")
+        awaitText("Delete Work?")
+        awaitText("Delete its 1 chat too")
+        tap("Delete")
+        compose.waitUntil(15_000) { sandbox(work.id) == null }
+        val kept = runBlocking { container.db.ai().getChat("c1") }
+        assertEquals(work.id, kept?.sandboxId)
+        assertTrue(runBlocking { container.sandboxes.isRemoved(kept?.sandboxId) })
+    }
+
+    @Test fun `the delete warning says kept chats stay read-only`() {
+        assertEquals(
+            "This deletes the sandbox and every file in its folder from this device, with its browser sign-ins and site exceptions. This can't be undone. Its 2 chats stay as read-only \"Sandbox removed\" chats; continue each in a new chat.",
+            deleteSandboxWarning(2, deleteChats = false),
+        )
+        assertEquals("Delete its 1 chat too", deleteChatsTooLabel(1))
     }
 
     @Test fun `the delete warning names the chats and files`() {

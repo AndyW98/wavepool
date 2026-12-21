@@ -83,6 +83,12 @@ reply as stopped, as described under [Voice mode](#voice-mode).
 - On a phone or a folded Fold the sidebar is a drawer: **☰** on the chat (or Back) opens it beside
   the selected sandbox's chats. Back with it open leaves the app. Unfolded, in landscape and on a
   tablet the rail is always at the left edge, with the sandbox's chats beside it on the chat.
+- The chat list beside the rail has the sandbox's name and settings button on top, then a search field with
+  a compact **+** (**New chat**) beside it: one tap starts a chat in the selected sandbox. Pinned and recent
+  chats follow. Tap a chat to open it. Each row has a **⋮** button (**Chat options for** the chat), and
+  long-pressing the row opens the same menu (TalkBack: the row's **Chat options** action): **Rename chat**,
+  **Pin chat** / **Unpin chat**, **Export** and **Delete chat**. Deleting asks first, and a running chat must be
+  stopped before it can be deleted. A chat never moves to another sandbox.
 - Going to your files and back keeps the chat as it was: the draft, and a reply that's running.
 - On a phone, the sparkle button in the library also takes you back to the chat.
 - In the library, **Tools** has the same list, with **Files** checked.
@@ -872,8 +878,12 @@ the workspace folder in it).
 - **Rename**: open the sandbox in **Settings → AI → Sandboxes** and tap **Rename**. Default can be
   renamed too.
 - **Delete**: open the sandbox in Settings and tap **Delete sandbox**. Wave Pool asks first and says how
-  many chats it has. Deleting it removes the sandbox, **all of its chats**, **every file in its
-  folder**, its browser sign-ins and its site exceptions from this phone, and can't be undone. The Default sandbox can't be deleted.
+  many chats it has. Deleting it removes the sandbox, **every file in its folder**, its browser sign-ins and its
+  site exceptions from this phone, and can't be undone. If it has chats, the box **Delete its N chats too** decides
+  what happens to them. Left unticked (the default), the chats stay in the list under **Sandbox removed**, in
+  Default's chat list: you can read and export them, but they can't send, and **Continue in a new chat** copies
+  nothing but your draft into a new chat. Ticked, they are deleted too. A chat never moves to another sandbox.
+  The Default sandbox can't be deleted.
 
 ### Browse a sandbox's files
 
