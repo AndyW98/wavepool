@@ -300,7 +300,8 @@ class ShellRenderTest {
         render("phone-settings-termux", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Set up Termux") {
             c.aiSettings.setEnabled(true)
             it.open(Screen.Settings(SettingsPage.Ai))
-            compose.onNodeWithText("Set up Termux").performScrollTo()
+            // #154: Add host opens on Termux on this phone, straight into the automatic setup.
+            compose.onNodeWithText("Add host").performScrollTo().performClick()
         }
     }
 
