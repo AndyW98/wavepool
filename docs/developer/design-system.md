@@ -2,7 +2,7 @@
 
 Wave Pool's UI uses a small, compact design system: quiet surfaces, 1dp hairline borders, tight
 spacing and compact controls (in the spirit of Linear, GitHub Primer and Claude Code), on top of the
-existing palettes. **Minimal Pro** (a deep blue-grey dark theme, with a light variant) is the default; Still Water and the other palettes stay as choices. The spec is [iteration-11-design.md](iteration-11-design.md).
+existing palettes. **Still Water** is the default colour palette again (owner decision 2026-12-20, tracker #162); Minimal Pro supplies the layout, spacing and interaction patterns, and Minimal Pro (dark and light) stays as a choice. The spec is [iteration-11-design.md](iteration-11-design.md).
 
 ## Tokens (`ui/theme`)
 
@@ -20,10 +20,10 @@ Never hard-code colours: use `Sw.*`. Prefer the tokens to one-off `dp` values in
 
 ### Palettes
 
-`Palettes.all` lists Minimal Pro and Minimal Pro Light first, then Still Water, Midnight Indigo, Royal
+`Palettes.all` lists Still Water first, then Minimal Pro, Minimal Pro Light, Midnight Indigo, Royal
 Purple, Royal Blue, Plum, Forest, Ember, AMOLED Black and Daylight. Dark or light is a property of the palette
-(`isDark`), so there is no separate mode switch. `Palettes.default` is `MinimalPro`. `ThemeStore` stores the
-palette **id**; an install that already chose one keeps it, and an install that never chose gets the default.
+(`isDark`), so there is no separate mode switch. `Palettes.default` is `StillWater`. `ThemeStore` stores the
+palette **id**; an install that already chose one keeps it, and an install that never chose gets the default. `ThemeStore` writes nothing until the user picks a palette, so installs that only had Minimal Pro because it was the default now show Still Water.
 `SwPalette.borderStrongOverride` sets the control outline explicitly (`Sw.BorderStrong`); when null it is
 derived as `lerp(hairline, textMuted, 0.55)`. Every shipped palette sets it explicitly.
 The light Minimal Pro accent is `#0A7173`, not the dark theme's `#29B3B5`, which is only 2.4:1 on a light page.

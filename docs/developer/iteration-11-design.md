@@ -418,6 +418,8 @@ Andy accepted the recommendation on every point at the checkpoint:
    appears.
 7. **Palette.** The proposed dark and light values, with the darker light accent `#0A7173`. Minimal Pro becomes the
    default palette; the other palettes stay as choices.
+   *Revised 2026-12-20: Still Water is the default palette; Minimal Pro patterns stay.* (Owner decision, tracker
+   [#162](https://github.com/AndyW98/wavepool/issues/162).)
 8. **Composer.** Attach | Dictate, Read aloud, Voice mode, Send.
 9. **#140 surfaces.** The "permissions" and "Thinking" popups are the approval card and the live task card.
 
