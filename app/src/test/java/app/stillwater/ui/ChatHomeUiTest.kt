@@ -221,7 +221,7 @@ class ChatHomeUiTest {
         compose.onNodeWithText("Trip planning").assertExists()
         assertEquals(Screen.Chat, vm.screen.value)
 
-        // #137: Settings sits at the foot of the sidebar's rail; Back returns to the chat with the sidebar open.
+        // #137, #159: the one Settings sits at the foot of the sidebar's rail; Back returns to the chat with it open.
         click("Sandboxes")
         click("Settings")
         compose.waitUntil(15_000) { vm.screen.value is Screen.Settings }
@@ -279,7 +279,8 @@ class ChatHomeUiTest {
         compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription("Files and browser").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Sandboxes").assertExists()
+        // #149: one rail at the screen's edge holds the sandbox tiles; no drawer and no second rail.
+        compose.onNodeWithContentDescription("Sandboxes").assertDoesNotExist()
         compose.onNodeWithContentDescription("Close sandboxes").assertDoesNotExist()
         compose.onNodeWithContentDescription("Default sandbox").assertExists()
         assertEquals(1, compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().size)

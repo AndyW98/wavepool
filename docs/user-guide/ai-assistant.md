@@ -74,10 +74,17 @@ reply as stopped, as described under [Voice mode](#voice-mode).
 <div markdown>
 
 - The **Tools** button (the grid of squares) at the top of the chat lists **Files** (your library)
-  and **Browser**. On a phone the gear beside it opens **Settings**. Back returns to the chat.
+  and **Browser**. Back returns to the chat.
+- The app has **one sidebar** at every size and orientation. Its rail has, from the top: the
+  sparkle (**Chat**, the assistant), the **phone icon** (the files on this device, one tap) and
+  your other devices, your **sandboxes** and **+** (new sandbox), then **Downloads** and the one
+  **Settings** gear at the foot. Long-press a sandbox (or use its TalkBack action **Sandbox
+  settings**) for that sandbox's own settings; the gear is always the app's settings.
+- On a phone or a folded Fold the sidebar is a drawer: **☰** on the chat (or Back) opens it beside
+  the selected sandbox's chats. Back with it open leaves the app. Unfolded, in landscape and on a
+  tablet the rail is always at the left edge, with the sandbox's chats beside it on the chat.
+- Going to your files and back keeps the chat as it was: the draft, and a reply that's running.
 - On a phone, the sparkle button in the library also takes you back to the chat.
-- On a tablet, the sparkle button at the top of the rail is the chat; the devices, **Downloads** and
-  **Settings** below it work as before, and Back returns to the chat.
 - In the library, **Tools** has the same list, with **Files** checked.
 - Links and files shared to Wave Pool still open in the library, with the chat one Back away.
 - With the app lock on, the chat isn't shown until you unlock; your draft is kept.
