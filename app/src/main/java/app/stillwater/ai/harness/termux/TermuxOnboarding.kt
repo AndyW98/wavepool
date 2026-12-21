@@ -26,8 +26,9 @@ data class TermuxProgress(
     val error: String? = null,
     val hostId: String? = null,
     val version: String? = null,
+    /** True from [TermuxOnboarding.start] until the run stops, between steps too. */
+    val running: Boolean = false,
 ) {
-    val running: Boolean get() = steps.values.any { it == StepState.RUNNING }
     val failed: Boolean get() = error != null && !running
     val done: Boolean get() = hostId != null
     val started: Boolean get() = steps.values.any { it != StepState.PENDING }
@@ -52,6 +53,7 @@ class TermuxOnboarding(private val setup: TermuxSetup, private val scope: Corout
     fun start(name: String = "Termux") {
         val now = _progress.value
         if (now.running || now.done || job?.isActive == true) return
+        _progress.value = now.copy(running = true, error = null)
         job = scope.launch { run(name) }
     }
 
@@ -73,7 +75,15 @@ class TermuxOnboarding(private val setup: TermuxSetup, private val scope: Corout
     suspend fun restartAfterSignIn(): String? = _progress.value.hostId?.let { setup.restart(it) }
 
     private suspend fun run(name: String) {
-        _progress.value = _progress.value.copy(error = null)
+        _progress.value = _progress.value.copy(error = null, running = true)
+        try {
+            runSteps(name)
+        } finally {
+            _progress.value = _progress.value.copy(running = false)
+        }
+    }
+
+    private suspend fun runSteps(name: String) {
         for (step in TermuxStep.entries) {
             if (_progress.value.steps[step] == StepState.DONE) continue
             mark(step, StepState.RUNNING)

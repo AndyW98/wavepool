@@ -76,6 +76,7 @@ class HostShellTerminalBackendTest {
     }
 
     @After fun stop() {
+        sockets.forEach { runCatching { it.close(1001, null) } }
         scope.cancel()
         server.close()
     }
@@ -91,6 +92,10 @@ class HostShellTerminalBackendTest {
             sockets += webSocket
             webSocket.send("\u001b[?2004h\u001b]0;root@phone: $dir\u0007\u001b[01;32mroot@phone\u001b[00m:$dir# ")
             webSocket.send(byteArrayOf(0).toByteString().let { okio.ByteString.of(*(it.toByteArray() + """{"cursor":42}""".toByteArray())) })
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
@@ -140,7 +145,7 @@ class HostShellTerminalBackendTest {
         assertTrue(handle.output.value.lines.none { '\u001b' in it || '\u0007' in it })
 
         handle.write("pwd\n")
-        handle.awaitText(dir)
+        withTimeout(5_000) { handle.output.first { dir in it.lines } }
         val lines = handle.output.value.lines
         assertTrue(lines.toString(), lines.contains("root@phone:$dir# pwd")) // the shell's own echo, on the prompt line
         assertTrue(lines.toString(), lines.contains(dir))
@@ -169,7 +174,7 @@ class HostShellTerminalBackendTest {
     @Test fun `a dropped connection reconnects from the last position`() = runBlocking {
         val handle = (backend().open(target, TerminalLimits()) as TerminalOpen.Opened).handle
         handle.awaitText("root@phone")
-        sockets.single().cancel() // the network went away; the shell still runs
+        sockets.single().close(1001, "going away") // the connection dropped; the shell still runs
         withTimeout(5_000) { while (sockets.size < 2) kotlinx.coroutines.delay(20) }
         withTimeout(5_000) { handle.state.first { it is TerminalState.Running } }
         val again = requests.last { it.url.encodedPath == "/api/pty/pty_1/connect" }

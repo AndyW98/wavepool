@@ -140,7 +140,7 @@ class TermuxSetupTest {
         val added = setup.finish() as ExecutionHosts.AddResult.Added
         assertEquals("9.9.9", added.version) // any version whose API has what Wave Pool uses
         assertEquals("pw-1\n", bridge.ran.single().second)
-        val host = db.harness().hosts().single()
+        val host = runBlocking { db.harness().hosts() }.single()
         assertEquals(HostKind.TERMUX.name, host.kind)
         assertEquals(TermuxLinux.WORKSPACE, host.workspaceRoot)
         assertEquals("pw-1", hosts.passwordOf(host.id))
@@ -217,7 +217,7 @@ class TermuxSetupTest {
             listOf(TermuxScript.INSTALL_LINUX, TermuxScript.INSTALL_OPENCODE, TermuxScript.MAKE_WORKSPACE, TermuxScript.START_SERVER),
             bridge.ran.map { it.first },
         )
-        val host = db.harness().hosts().single()
+        val host = runBlocking { db.harness().hosts() }.single()
         assertEquals(HostKind.TERMUX.name, host.kind)
         assertEquals(done.hostId, host.id)
         assertEquals("9.9.9", done.version)
@@ -253,12 +253,12 @@ class TermuxSetupTest {
         assertTrue(failed.failed)
         assertEquals(StepState.FAILED, failed.steps[TermuxStep.START])
         assertTrue(failed.error!!, failed.error!!.contains("didn’t start in Termux"))
-        assertTrue(db.harness().hosts().isEmpty())
+        assertTrue(runBlocking { db.harness().hosts() }.isEmpty())
 
         bridge.failingStart = false
         flow.retry()
         val done = runBlocking { kotlinx.coroutines.withTimeout(10_000) { flow.progress.first { it.done } } }
         assertTrue(done.steps.values.all { it == StepState.DONE })
-        assertEquals(1, db.harness().hosts().size)
+        assertEquals(1, runBlocking { db.harness().hosts() }.size)
     }
 }

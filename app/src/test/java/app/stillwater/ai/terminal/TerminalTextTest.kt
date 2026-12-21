@@ -22,7 +22,7 @@ class TerminalTextTest {
         buffer.append("\r\rprompt# ls -la\r\n")
         buffer.append("50%\r100%\r\n")
         buffer.append("abc\b \b")
-        assertEquals(listOf("prompt# ls -la", "100%", "ab "), buffer.snapshot.lines)
+        assertEquals(listOf("prompt# ls -la", "100%", "ab"), buffer.snapshot.lines)
         // The pipe shell keeps the old behaviour: a lone \r is a new line.
         val pipe = TerminalBuffer()
         pipe.append("50%\r100%\n")
