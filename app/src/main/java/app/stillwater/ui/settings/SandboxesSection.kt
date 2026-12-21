@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -145,14 +148,31 @@ internal fun SandboxesSection(
     }
     sandboxes.firstOrNull { it.id == deleting }?.let { sandbox ->
         val chats by produceState<Int?>(null, sandbox.id) { value = c.db.ai().countChatsInSandbox(sandbox.id) }
+        // Keeping the chats is the safe default; they stay as read-only "Sandbox removed" chats (#136).
+        var alsoChats by rememberSaveable(sandbox.id) { mutableStateOf(false) }
+        val hasChats = (chats ?: 0) > 0
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete ${sandbox.name}?") },
-            text = { Text(deleteSandboxWarning(chats)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(deleteSandboxWarning(chats, alsoChats))
+                    if (hasChats) Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(alsoChats, role = Role.Checkbox) { alsoChats = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(alsoChats, onCheckedChange = null)
+                        Text(deleteChatsTooLabel(chats ?: 0))
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
-                    scope.launch { c.sandboxes.delete(sandbox.id) }
+                    val withChats = alsoChats
+                    scope.launch { c.sandboxes.delete(sandbox.id, deleteChats = withChats) }
                 }) { Text("Delete", color = Sw.Danger) }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
@@ -221,15 +241,26 @@ private fun PersistentFileGrants(sandboxId: String, grants: SandboxFileGrants, a
     if (failed.isNotEmpty()) Text("Access is blocked until restart. Retry to save the revocation.", color = Sw.Danger)
 }
 
-/** What deleting a sandbox loses; [chats] is null while it is still being counted. */
-internal fun deleteSandboxWarning(chats: Int?): String {
+internal fun deleteChatsTooLabel(chats: Int) = if (chats == 1) "Delete its 1 chat too" else "Delete its $chats chats too"
+
+/**
+ * What deleting a sandbox loses; [chats] is null while it is still being counted. With [deleteChats] false (the
+ * checkbox unticked) the chats stay as read-only "Sandbox removed" chats.
+ */
+internal fun deleteSandboxWarning(chats: Int?, deleteChats: Boolean = true): String {
+    val tail = "from this device, with its browser sign-ins and site exceptions. This can't be undone."
+    if ((chats ?: 0) > 0 && !deleteChats) {
+        val kept = if (chats == 1) "Its 1 chat stays as a read-only \"Sandbox removed\" chat; continue it in a new chat."
+        else "Its $chats chats stay as read-only \"Sandbox removed\" chats; continue each in a new chat."
+        return "This deletes the sandbox and every file in its folder $tail $kept"
+    }
     val lost = when (chats) {
         null -> "the sandbox, its chats and every file in its folder"
         0 -> "the sandbox and every file in its folder (it has no chats)"
         1 -> "the sandbox, its 1 chat and every file in its folder"
         else -> "the sandbox, its $chats chats and every file in its folder"
     }
-    return "This deletes $lost from this device, with its browser sign-ins and site exceptions. This can't be undone."
+    return "This deletes $lost $tail"
 }
 
 @Composable

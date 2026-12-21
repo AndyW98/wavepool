@@ -182,6 +182,22 @@ class SandboxesTest {
         assertEquals(300L, renamed.updatedAt)
     }
 
+    @Test fun `deleting a sandbox can keep its chats as removed-sandbox chats`() = runBlocking {
+        sandboxes.ensureDefault()
+        val work = sandboxes.create("Work")
+        db.ai().createChat(chat("in-work", work.id))
+        db.ai().createChat(chat("in-default", null))
+
+        sandboxes.delete(work.id, deleteChats = false)
+
+        assertNull(sandboxes.get(work.id))
+        val kept = db.ai().getChat("in-work")!!
+        assertEquals(work.id, kept.sandboxId) // not Default, not null
+        assertTrue(sandboxes.isRemoved(kept.sandboxId))
+        assertEquals(SandboxSettings.ALL_OFF, sandboxes.settingsForChat(kept.sandboxId))
+        assertEquals(setOf("in-work", "in-default"), db.ai().observeChats().first().map { it.id }.toSet())
+    }
+
     @Test fun `deleting a sandbox deletes its chats and folder but Default stays`() = runBlocking {
         sandboxes.ensureDefault()
         val work = sandboxes.create("Work")

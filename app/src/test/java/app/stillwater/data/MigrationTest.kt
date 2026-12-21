@@ -278,7 +278,7 @@ class MigrationTest {
         }
     }
 
-    @Test fun `v19 chats survive, are bound to the Default sandbox, and go with a deleted sandbox`() {
+    @Test fun `v19 chats survive and are bound to the Default sandbox`() {
         helper.createDatabase(DB, 19).apply {
             execSQL(
                 """INSERT INTO ai_connections (id, name, providerType, baseUrl, model, encryptedKey, canSeeImages, canUseTools, isDefault, createdAt)
@@ -308,8 +308,9 @@ class MigrationTest {
             db.execSQL("PRAGMA foreign_keys = ON")
             db.execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, sandboxId) VALUES ('work', 'Work chat', 0, 0, 's1')")
             db.execSQL("DELETE FROM ai_sandboxes WHERE id = 's1'")
-            db.query("SELECT id FROM ai_chats").use { c ->
-                assertEquals(1, c.count); c.moveToFirst(); assertEquals("chat", c.getString(0))
+            // Since 31 there is no cascade: the chat keeps its dangling sandbox id (see Sandboxes.delete).
+            db.query("SELECT id FROM ai_chats ORDER BY id").use { c ->
+                assertEquals(2, c.count); c.moveToFirst(); assertEquals("chat", c.getString(0))
             }
         }
     }
@@ -437,7 +438,7 @@ class MigrationTest {
         }
     }
 
-    @Test fun `v28 chats survive and the worktrees table starts empty and goes with its chat or sandbox`() {
+    @Test fun `v28 chats survive and the worktrees table starts empty and goes with its chat`() {
         helper.createDatabase(DB, 28).apply {
             execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('default', 'Default', 'default', 0, 0)")
             execSQL("INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt) VALUES ('work', 'Work', 'work', 0, 0)")
@@ -467,14 +468,10 @@ class MigrationTest {
             db.query("SELECT COUNT(*) FROM ai_worktrees WHERE chatId = 'chat'").use { c ->
                 c.moveToFirst(); assertEquals(0, c.getInt(0))
             }
-            // Deleting a sandbox cascades to its chats and their worktrees.
-            db.execSQL("INSERT INTO ai_worktrees (chatId, sandboxId, branch, baseBranch, path, createdAt, updatedAt) VALUES ('work-chat', 'work', 'wavepool/work-chat', 'main', '.worktrees/work-chat', 0, 0)")
+            // Since 31 deleting a sandbox row no longer deletes its chats (Sandboxes.delete decides, and clears the worktree rows).
             db.execSQL("DELETE FROM ai_sandboxes WHERE id = 'work'")
             db.query("SELECT COUNT(*) FROM ai_chats WHERE id = 'work-chat'").use { c ->
-                c.moveToFirst(); assertEquals(0, c.getInt(0))
-            }
-            db.query("SELECT COUNT(*) FROM ai_worktrees WHERE chatId = 'work-chat'").use { c ->
-                c.moveToFirst(); assertEquals(0, c.getInt(0))
+                c.moveToFirst(); assertEquals(1, c.getInt(0))
             }
         }
     }
@@ -498,7 +495,29 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v30 chats keep their sandbox id and no longer cascade from the sandbox`() {
+        helper.createDatabase(DB, 30).apply {
+            execSQL("""INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt, network, libraryAccess, codeExecution, browser, onDeviceOnly)
+                VALUES ('s1', 'Work', 's1', 0, 0, 'OFF', 'OFF', 'OFF', 0, 0)""")
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, pinned, sandboxId) VALUES ('c1', 'Plan', 1, 1, 1, 's1')")
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt, pinned, sandboxId) VALUES ('c2', 'Old', 1, 1, 0, NULL)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, 31, true, *StillwaterDatabase.migrations()).use { db ->
+            db.query("SELECT id, sandboxId, pinned FROM ai_chats ORDER BY id").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals("c1", c.getString(0)); assertEquals("s1", c.getString(1)); assertEquals(1, c.getInt(2))
+                assertTrue(c.moveToNext()); assertTrue(c.isNull(1))
+            }
+            // Deleting the sandbox row no longer deletes (or nulls) the chat.
+            db.execSQL("DELETE FROM ai_sandboxes WHERE id = 's1'")
+            db.query("SELECT sandboxId FROM ai_chats WHERE id = 'c1'").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals("s1", c.getString(0))
+            }
+            db.query("PRAGMA foreign_key_check").use { c -> assertEquals(0, c.count) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 30 }
+        const val LATEST = 31 }
 }
