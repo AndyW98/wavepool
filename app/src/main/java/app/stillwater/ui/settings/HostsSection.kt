@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -171,7 +173,8 @@ private fun AddHostDialog(hosts: ExecutionHosts, hasTermuxHost: Boolean, onDone:
         onDismissRequest = { if (!busy) onDone() },
         title = { Text("Add host") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The Termux steps and a long error can outgrow a phone in landscape: scroll rather than clip.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SwSelect(kindLabel(kind.name), kindOpen, { kindOpen = it }, label = "Where", separator = ": ", enabled = !busy) {
                     listOf(HostKind.REMOTE, HostKind.TERMUX).forEach { option ->
                         SwMenuItem(kindLabel(option.name), selected = option == kind, onClick = {
