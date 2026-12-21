@@ -89,6 +89,7 @@ class UnifiedSidebarUiTest {
         seed(aiOn = true)
         val vm = show(width)
         awaitText("Trip planning")
+        awaitText("Message")
         compose.onNodeWithText("Message").performTextInput("Keep this draft")
         openSidebar(width)
         await("Default sandbox")
