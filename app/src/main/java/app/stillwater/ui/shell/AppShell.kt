@@ -130,6 +130,9 @@ import app.stillwater.ui.library.VideoGrid
 import app.stillwater.ui.player.PlayerScreen
 import app.stillwater.ui.settings.SettingsScreen
 import app.stillwater.ai.sandbox.SandboxPolicy
+import app.stillwater.ui.files.FileBrowserFrame
+import app.stillwater.ui.files.FileBrowserNav
+import app.stillwater.ui.files.FileBrowserSource
 import app.stillwater.ai.sandbox.browserSandbox
 import app.stillwater.ai.sandbox.settings
 import app.stillwater.ui.theme.Sw
@@ -695,7 +698,7 @@ private fun WideLibrary(
             Modifier.weight(1f).fillMaxHeight()
                 .clip(RoundedCornerShape(topStart = if (showSidebar) 0.dp else PanelCorner)).background(Sw.Content),
         ) {
-            LibraryPane(vm, entry, readOnly, showFolderChips = !showSidebar, onNewFolder = { dialog = FolderDialog.Create }, onChat = onChat, onToggleSidebar = onToggleSidebar, toolsMenu = toolsMenu)
+            LibraryPane(vm, entry, showFolderChips = !showSidebar, onNewFolder = { dialog = FolderDialog.Create }, onChat = onChat, onToggleSidebar = onToggleSidebar, toolsMenu = toolsMenu)
         }
     }
     FolderDialogs(dialog, onDismiss = { dialog = null }, vm = vm)
@@ -854,7 +857,6 @@ private fun FolderRow(
 private fun LibraryPane(
     vm: AppViewModel,
     entry: SourceEntry?,
-    readOnly: Boolean,
     showFolderChips: Boolean,
     onNewFolder: () -> Unit,
     showHeader: Boolean = true,
@@ -880,11 +882,18 @@ private fun LibraryPane(
     val tags by vm.tags.collectAsStateWithLifecycle()
     val folderTitle = filterTitle(filter, folders, tags)
 
+    // #151: the library is drawn in the shared file browser, labelled with the device it lists. Its capabilities
+    // (this device or a read-only peer) decide which actions show; a peer's rows never join this device's.
+    val sandboxes by vm.sandboxes.collectAsStateWithLifecycle()
+    val selectedSource by vm.selected.collectAsStateWithLifecycle()
+    val source = FileBrowserSource.forEntry(entry, selectedSource, aiOn = sandboxes.isNotEmpty())
+    val caps = source.capabilities
+    val searchAll by vm.searchAll.collectAsStateWithLifecycle()
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         floatingActionButton = {
-            if (!readOnly) {
+            if (caps.addFiles) {
                 ExtendedFloatingActionButton(
                     onClick = { adding = true },
                     icon = { Icon(Icons.Rounded.Add, null) },
@@ -895,81 +904,72 @@ private fun LibraryPane(
             }
         },
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)) {
-            if (showHeader) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showFolderChips) onToggleSidebar?.let { expand ->
-                        IconButton(onClick = expand, Modifier.padding(end = 4.dp)) {
-                            Icon(Icons.Rounded.LastPage, "Expand folders sidebar", tint = Sw.TextDim)
-                        }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(folderTitle, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            buildString {
-                                videos?.let { append("${it.size} file${if (it.size == 1) "" else "s"}") }
-                                if (readOnly) append(" · streamed from ${entry?.name ?: "peer"} · read-only")
-                            },
-                            style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
-                        )
-                    }
-                    SearchField(query, vm::setQuery, Modifier.widthIn(max = 260.dp).weight(1f))
+        FileBrowserFrame(
+            source = source,
+            crumbs = FileBrowserNav.libraryCrumbs(folderTitle, atRoot = filter == FolderFilter.All),
+            onCrumb = { vm.selectFolder(FolderFilter.All) },
+            modifier = Modifier.fillMaxSize().padding(pad),
+            subtitle = videos?.let { "${it.size} file${if (it.size == 1) "" else "s"}" },
+            query = query,
+            // The phone's library searches from its app bar.
+            onQuery = if (showHeader) vm::setQuery else null,
+            leading = if (showHeader && showFolderChips) onToggleSidebar?.let { expand ->
+                {
+                    IconButton(onClick = expand) { Icon(Icons.Rounded.LastPage, "Expand folders sidebar", tint = Sw.TextDim) }
+                }
+            } else null,
+            actions = {
+                if (showHeader) {
                     onChat?.let { ChatAction(it) }
                     toolsMenu()
                 }
-            }
-            // Without the sidebar (medium widths, or folded away) the sandboxes are chips; phones have them in the drawer.
-            val sandboxes by vm.sandboxes.collectAsStateWithLifecycle()
-            if (showFolderChips) FolderChips(
-                folders, tags, filter, readOnly, vm::selectFolder, onNewFolder,
-                sandboxes = if (showHeader && !readOnly) sandboxes else emptyList(),
-                onOpenSandbox = { vm.open(Screen.Sandbox(it)) },
-            )
-            if (selection.isNotEmpty()) {
-                app.stillwater.ui.library.SelectionBar(
-                    count = selection.size, readOnly = readOnly, folders = folders,
-                    onClear = vm::clearSelection, onSelectAll = vm::selectAll, onMove = vm::moveSelected,
-                    onDelete = vm::deleteSelected, onWatched = vm::markSelectedWatched,
-                    onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
-                    allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
-                    onOpenWith = if (!readOnly && selection.size == 1) vm::openSelectedWith else null,
-                    onSetRole = if (!readOnly) vm::setSelectedRole else null,
-                    onShare = if (!readOnly) vm::shareSelected else null,
-                    onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
-                    sandboxes = if (readOnly) emptyList() else sandboxes.map { it.id to it.name },
-                    onCopyToSandbox = if (!readOnly) vm::copySelectedToSandbox else null,
+            },
+            controls = {
+                // Without the sidebar (medium widths, or folded away) the sandboxes are chips; phones have them in the drawer.
+                if (showFolderChips) FolderChips(
+                    folders, tags, filter, !caps.manageFolders, vm::selectFolder, onNewFolder,
+                    sandboxes = if (showHeader && caps.copyToSandbox) sandboxes else emptyList(),
+                    onOpenSandbox = { vm.open(Screen.Sandbox(it)) },
                 )
-            } else {
-                val searchAll by vm.searchAll.collectAsStateWithLifecycle()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        app.stillwater.ui.library.ListControls(options, showFavorites = !readOnly, onChange = vm::updateListOptions)
-                    }
-                    if (query.isNotBlank()) {
-                        FilterChip(
-                            searchAll, { vm.setSearchAll(!searchAll) }, { Text("All devices") },
-                            leadingIcon = { Icon(Icons.Rounded.Devices, null, Modifier.size(16.dp)) },
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
+                if (selection.isNotEmpty()) {
+                    app.stillwater.ui.library.SelectionBar(
+                        count = selection.size, readOnly = caps.readOnly, folders = folders,
+                        onClear = vm::clearSelection, onSelectAll = vm::selectAll, onMove = vm::moveSelected,
+                        onDelete = vm::deleteSelected, onWatched = vm::markSelectedWatched,
+                        onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
+                        allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
+                        onOpenWith = if (caps.openWith && selection.size == 1) vm::openSelectedWith else null,
+                        onSetRole = if (caps.organise) vm::setSelectedRole else null,
+                        onShare = if (caps.share) vm::shareSelected else null,
+                        onSaveCopy = if (caps.share && selection.size == 1) vm::saveCopySelected else null,
+                        sandboxes = if (caps.copyToSandbox) sandboxes.map { it.id to it.name } else emptyList(),
+                        onCopyToSandbox = if (caps.copyToSandbox) vm::copySelectedToSandbox else null,
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            app.stillwater.ui.library.ListControls(options, showFavorites = caps.favourites, onChange = vm::updateListOptions)
+                        }
+                        if (query.isNotBlank() && caps.searchAllDevices) {
+                            FilterChip(
+                                searchAll, { vm.setSearchAll(!searchAll) }, { Text("All devices") },
+                                leadingIcon = { Icon(Icons.Rounded.Devices, null, Modifier.size(16.dp)) },
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        }
                     }
                 }
-            }
-            val kindsShown by vm.kindsShown.collectAsStateWithLifecycle()
-            if (selection.isEmpty() && app.stillwater.ui.library.showKindChips(kindsShown, options.kind)) {
-                app.stillwater.ui.library.KindChips(options.kind, { k -> vm.updateListOptions { it.copy(kind = k) } })
-            }
-            val searchAllOn by vm.searchAll.collectAsStateWithLifecycle()
+                val kindsShown by vm.kindsShown.collectAsStateWithLifecycle()
+                if (selection.isEmpty() && app.stillwater.ui.library.showKindChips(kindsShown, options.kind)) {
+                    app.stillwater.ui.library.KindChips(options.kind, { k -> vm.updateListOptions { it.copy(kind = k) } })
+                }
+            },
+        ) {
             val groups by vm.searchGroups.collectAsStateWithLifecycle()
-            if (searchAllOn && query.isNotBlank()) {
-                SearchAcrossDevices(groups, query, onOpen = { v -> vm.openFile(v) })
-                return@Column
-            }
-
             val list = videos
             when {
+                // Cross-device search stays grouped per device (locked decision 4).
+                searchAll && query.isNotBlank() -> SearchAcrossDevices(groups, query, onOpen = { v -> vm.openFile(v) })
                 list == null -> Unit
                 list.isEmpty() && entry?.online == false -> EmptyState(
                     Icons.Rounded.CloudOff, "${entry.name} is offline",
@@ -982,7 +982,7 @@ private fun LibraryPane(
                 list.isEmpty() && options.kind != null -> EmptyState(
                     Icons.Rounded.Search, "No files of this kind here", "Try another type.",
                 ) { TextButton(onClick = { vm.updateListOptions { it.copy(kind = null) } }) { Text("Show all") } }
-                list.isEmpty() && readOnly -> EmptyState(Icons.Rounded.Wifi, "Nothing here", "This peer has no files in this view.")
+                list.isEmpty() && caps.readOnly -> EmptyState(Icons.Rounded.Wifi, "Nothing here", "This peer has no files in this view.")
                 list.isEmpty() -> EmptyState(
                     Icons.Rounded.VideoLibrary, "Your library is empty",
                     "Paste a link or pick videos, PDFs and other files from your device. They're organized into folders and indexed for fast browsing.",
@@ -999,7 +999,7 @@ private fun LibraryPane(
                         },
                         view = options.view,
                         selection = selection,
-                        onLongPress = { v -> vm.toggleSelect(v.id) },
+                        onLongPress = { v -> if (caps.multiSelect) vm.toggleSelect(v.id) },
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         header = if (showContinue) ({
                             app.stillwater.ui.library.ContinueWatchingRow(
@@ -1094,25 +1094,8 @@ private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: S
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    TextField(
-        value = query,
-        onValueChange = onChange,
-        modifier = modifier.height(48.dp),
-        singleLine = true,
-        placeholder = { Text("Search", color = Sw.TextMuted) },
-        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Sw.TextMuted) },
-        trailingIcon = if (query.isNotEmpty()) ({
-            IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Clear", tint = Sw.TextMuted) }
-        }) else null,
-        shape = MaterialTheme.shapes.medium,
-        textStyle = MaterialTheme.typography.bodyMedium,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Sw.Rail, unfocusedContainerColor = Sw.Rail,
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-        ),
-    )
-}
+private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) =
+    app.stillwater.ui.files.FileSearchField(query, onChange, modifier)
 
 @Composable
 private fun FolderChips(
@@ -1210,13 +1193,11 @@ private fun CompactLibrary(
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             entry?.let { SourceAvatar(it, selected = true, size = 30.dp) }
-                            Column(Modifier.padding(start = 10.dp)) {
-                                Text(entry?.name ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    filterTitle(filter, folders, tags) + if (readOnly) " · streamed" else "",
-                                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
-                                )
-                            }
+                            // The folder and the storage label are in the file browser below (#151).
+                            Text(
+                                entry?.name ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp),
+                            )
                         }
                     }
                 },
@@ -1238,7 +1219,7 @@ private fun CompactLibrary(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Sw.Sidebar),
             )
             Surface(color = Sw.Content, modifier = Modifier.weight(1f)) {
-                LibraryPane(vm, entry, readOnly, showFolderChips = true, onNewFolder = { dialog = FolderDialog.Create }, showHeader = false)
+                LibraryPane(vm, entry, showFolderChips = true, onNewFolder = { dialog = FolderDialog.Create }, showHeader = false)
             }
         }
         app.stillwater.ui.ai.SidebarDrawer(
