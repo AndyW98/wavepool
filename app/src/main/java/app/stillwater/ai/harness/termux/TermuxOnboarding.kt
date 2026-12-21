@@ -94,7 +94,10 @@ class TermuxOnboarding(private val setup: TermuxSetup, private val scope: Corout
                 TermuxStep.START -> setup.startServer(password ?: setup.password().also { password = it })
                 TermuxStep.VERIFY -> when (val added = setup.addHost(checkNotNull(password), name)) {
                     is ExecutionHosts.AddResult.Added -> {
-                        _progress.value = _progress.value.copy(hostId = added.id, version = added.version)
+                        // Done and the host together, so nothing sees a host with the check still running.
+                        _progress.value = _progress.value.copy(
+                            steps = _progress.value.steps + (step to StepState.DONE), hostId = added.id, version = added.version,
+                        )
                         null
                     }
                     is ExecutionHosts.AddResult.Failed -> added.message
