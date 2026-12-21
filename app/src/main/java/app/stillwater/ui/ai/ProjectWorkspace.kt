@@ -114,6 +114,9 @@ internal fun ProjectWorkspace(
     /** #105/#91: a non-zero request opens Code mode on the Terminal tab (from the chat header's Open terminal). */
     openTerminalRequest: Int = 0,
     onOpenTerminalRequestHandled: () -> Unit = {},
+    /** #158: a non-zero request returns to Standard mode (the one with the Browser tab) from the chat header's globe. */
+    openBrowserRequest: Int = 0,
+    onOpenBrowserRequestHandled: () -> Unit = {},
     modifier: Modifier,
 ) {
     val container = appContainer()
@@ -133,6 +136,12 @@ internal fun ProjectWorkspace(
     val codeTab = tabFor(WorkspaceMode.CODE, WorkspaceTab.fromName(codeTabName))
     val standardTab = standardTabFor(browserTab)
     val showingBrowser = mode == WorkspaceMode.STANDARD && standardTab == WorkspaceTab.BROWSER
+    LaunchedEffect(openBrowserRequest) {
+        if (openBrowserRequest > 0) {
+            modeName = WorkspaceMode.STANDARD.name
+            onOpenBrowserRequestHandled()
+        }
+    }
     LaunchedEffect(openTerminalRequest) {
         if (openTerminalRequest > 0) {
             modeName = WorkspaceMode.CODE.name
