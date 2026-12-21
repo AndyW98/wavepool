@@ -29,9 +29,9 @@ chat, open the right page directly.
 
 | Theme | Look |
 |---|---|
-| **Minimal Pro** (default) | Deep blue-grey with a clear teal accent |
+| **Still Water** (default) | Slate greys with a calm teal accent |
+| **Minimal Pro** | Deep blue-grey with a clear teal accent |
 | **Minimal Pro Light** | The light version, with a deeper teal so text and icons stay readable |
-| **Still Water** | Slate greys with a calm teal accent |
 | **Midnight Indigo** | Deep blue with periwinkle |
 | **Royal Purple** | Royal purple with a lilac-purple accent |
 | **Royal Blue** | Deep royal blue with a bright blue accent |
@@ -41,7 +41,7 @@ chat, open the right page directly.
 | **AMOLED Black** | True black (saves power on OLED screens) with soft blue |
 | **Daylight** | Light theme with deep teal |
 
-If you picked a theme before, you keep it; Minimal Pro applies if you never chose one. Every theme keeps text readable: body and secondary text meet the WCAG AA contrast level on all
+If you picked a theme before, you keep it; Still Water applies if you never chose one. Every theme keeps text readable: body and secondary text meet the WCAG AA contrast level on all
 surfaces, and the outlines of fields and controls are visible against them. On/off settings switch when you tap anywhere on their row, and short choices (such as
 **Double-tap to skip** or **Simultaneous downloads**) are compact segmented controls.
 

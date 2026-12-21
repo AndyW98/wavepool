@@ -767,7 +767,7 @@ Instead of the built-in tools on this phone, a sandbox or a single chat can run 
 phone. OpenCode then works in a folder for that sandbox on that machine, with its own model and sign-in.
 
 For Termux on this phone, use [Set up Termux](#set-up-termux) below: Wave Pool installs and starts OpenCode there for
-you. For another computer:
+you, with no address to type. For another computer:
 
 1. Set up OpenCode on the host. **Settings → AI → Hosts → How to set up a host** lists the steps and has the
    `opencode.json` to copy: it lets OpenCode read files and ask before every edit, and turns off its shell,
@@ -776,7 +776,7 @@ you. For another computer:
    host and the server password. Tap **Read certificate**, compare the fingerprint with the one on the host and tick
    **It matches**: Wave Pool then talks only to a server with that certificate. **Add** checks the server first: it
    must ask for its password, have everything Wave Pool uses in its API (any OpenCode version that does is fine) and
-   keep to the rules above. (**Termux on this phone** is here too, for a server you set up in Termux yourself.)
+   keep to the rules above.
 3. Choose where chats run under **Runs on**: for a sandbox in its settings, or for one chat at the top of the chat
    (**Sandbox default** follows the sandbox).
 
@@ -806,27 +806,29 @@ has everything it uses, and says what's missing if it doesn't.
 #### Set up Termux
 
 [Termux](https://termux.dev) gives this phone a Linux command line. OpenCode has no Android build, so Wave Pool
-installs a small Debian Linux inside Termux and runs OpenCode there. Under **Settings → AI → Hosts → Termux on this
-phone**:
+installs a small Debian Linux inside Termux and runs OpenCode there. Tap **Settings → AI → Hosts → Add host**: when
+Termux is installed (and isn't a host yet), **Where** is already set to **Termux on this phone**. (You can still
+choose **Another computer**.) There's no address to type: OpenCode always runs on this phone at 127.0.0.1:4096.
 
 1. **Get Termux** if it isn't installed. Use the F-Droid version: the Play Store one is out of date.
-2. Termux only takes commands from other apps when you allow it. Open Termux and run the command shown (tap **Copy
-   command**):
+2. Two one-time steps that Android and Termux leave to you. First, Termux only takes commands from other apps when
+   you allow it: open Termux, paste and run the command shown (tap **Copy command**):
 
     ```sh
     mkdir -p ~/.termux && echo 'allow-external-apps = true' >> ~/.termux/termux.properties && termux-reload-settings
     ```
 
-3. Tap **Allow** to let Wave Pool run commands in Termux. If you refused before, Android no longer asks: tap **App
-   info**, then **Permissions** → **Additional permissions** → **Run commands in Termux environment**.
-4. Tap **Set up Termux**. Wave Pool installs proot-distro, a Debian Linux of its own (called `wavepool`, so it never
-   touches a Linux you installed), Node.js, git and the latest OpenCode, then makes the workspace folder
-   (`/root/wavepool` in that Linux) with the recommended `opencode.json`. This downloads a few hundred megabytes and
-   can take a while: keep Wave Pool open. The button shows the step it's on.
-5. Tap **Sign in**: Termux opens and OpenCode asks which model provider to use and for its sign-in. If Termux doesn't
-   start it by itself, run the command shown there. Then come back to Wave Pool.
-6. Tap **Start OpenCode**. Wave Pool starts the server with a new random password (you never need to type it) and
-   adds it as a host. Choose it under **Runs on** as above.
+    Then tap **Allow** to let Wave Pool run commands in Termux. If you refused before, Android no longer asks: tap
+    **App info**, then **Permissions** → **Additional permissions** → **Run commands in Termux environment**.
+3. Tap **Set up Termux**. The rest runs by itself, each step ticked off as it finishes: install Linux (a Debian Linux
+   of its own, called `wavepool`, so it never touches a Linux you installed), install Node.js, git and the latest
+   OpenCode, make the workspace folder (`/root/wavepool` in that Linux) with the recommended `opencode.json`, start
+   OpenCode with a new random password (you never type it) and check the connection. This downloads a few hundred
+   megabytes and can take a while. You can close the dialog: it carries on, and Hosts shows *Setting up Termux…*.
+4. If a step fails, the dialog says which one and why; tap **Retry** to carry on from that step.
+5. Once it says **Connected**, sign OpenCode in to a model provider: tap **Sign in**, Termux opens and OpenCode asks
+   which provider to use. Back in Wave Pool, tap **I've signed in** so OpenCode restarts with it. Then choose the
+   new host under **Runs on** as above. Its [terminal](terminal.md) opens Bash in that Linux.
 
 Wave Pool only ever runs these fixed setup steps in Termux. The assistant can't run commands there, and nothing you
 type in a chat reaches Termux except as a message to OpenCode.
@@ -840,7 +842,7 @@ A Termux host has two more buttons:
 To remove everything, tap **Remove**, then in Termux run `proot-distro remove wavepool` (this deletes that Linux and
 the workspace folder in it).
 
-![Settings, AI, Hosts with Set up Termux ready to start](../assets/screens/phone-settings-termux.png){ .screen }
+![Add host on Termux on this phone, with the setup steps ready to start](../assets/screens/phone-settings-termux.png){ .screen }
 
 !!! note "Not yet tried on a phone"
     Set up Termux has been checked here with a stand-in Termux and the scripts against a real OpenCode server, but

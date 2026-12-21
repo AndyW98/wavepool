@@ -658,9 +658,21 @@ private fun ChatConversation(
                     SwMenuItem("Files in context", onClick = { menu = false; collection = true })
                     SwMenuItem("Chat instructions", onClick = { menu = false; instructions = true })
                     if (onOpenTerminal != null) {
+                        // #153: says which shell it is (phone sh, Termux, a paired computer) or why there's none.
+                        val terminal = remember(chat, sandboxes, hosts) {
+                            val hostId = chat.executionHostId ?: chatSandbox(chat, sandboxes)?.executionHostId
+                                ?: app.stillwater.ai.terminal.TerminalAccess.BUILT_IN_HOST_ID
+                            app.stillwater.ai.terminal.TerminalAccess.availability(
+                                hostId,
+                                hosts.mapNotNull { h ->
+                                    runCatching { app.stillwater.ai.harness.HostKind.valueOf(h.kind) }.getOrNull()?.let { h.id to (it to h.name) }
+                                }.toMap(),
+                            )
+                        }
                         SwMenuItem(
                             "Open terminal",
-                            supporting = "Your own shell on this phone",
+                            supporting = "${terminal.title}: ${terminal.detail}",
+                            enabled = terminal.available,
                             onClick = { menu = false; onOpenTerminal() },
                         )
                     }

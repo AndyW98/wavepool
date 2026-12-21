@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The built-in host's terminal (#105): an ordinary shell process started with [ProcessBuilder] directly (never a
+ * The built-in host's terminal (#105), shown as the **phone shell** (#153): Android's `sh`, not Termux and not Bash. An
+ * ordinary shell process started with [ProcessBuilder] directly (never a
  * shell command string), with its working directory in the sandbox folder or the worktree chosen for it.
  *
  * It is independent of the assistant and of Termux: no harness, no tool, no approval card, no task log. There is no
@@ -35,8 +36,9 @@ class LocalShellTerminalBackend(
     private val launch: (List<String>, File) -> TerminalProcess = ::startShellProcess,
 ) : TerminalBackend {
     override suspend fun open(target: TerminalTarget, limits: TerminalLimits): TerminalOpen {
-        if (!TerminalAccess.supportsHost(target.hostId)) {
-            return TerminalOpen.Unsupported(TerminalAccess.unsupported(target.hostName))
+        if (!TerminalAccess.isPhone(target.hostId)) {
+            // Never a silent fallback: another host's terminal is a PTY there (HostShellTerminalBackend), not this phone.
+            return TerminalOpen.Unsupported("The phone shell only runs for sandboxes on This phone.")
         }
         val sandbox = withContext(Dispatchers.IO) { folderOf(target.sandboxId) }
             ?: return TerminalOpen.Refused("This sandbox's folder isn't available. It may have been deleted.")

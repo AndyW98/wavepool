@@ -38,7 +38,7 @@ data class SwPalette(
 )
 
 object Palettes {
-    /** Minimal Pro, dark: deep blue-grey surfaces and a clear teal (#142, `iteration-11-design.md`). The default. */
+    /** Minimal Pro, dark: deep blue-grey surfaces and a clear teal (#142, `iteration-11-design.md`). Layout patterns come from Minimal Pro; the default colours are Still Water. */
     val MinimalPro = SwPalette(
         id = "minimal_pro", name = "Minimal Pro", isDark = true,
         rail = Color(0xFF0C1318), sidebar = Color(0xFF0F171D), content = Color(0xFF11191F),
@@ -62,6 +62,7 @@ object Palettes {
         borderStrongOverride = Color(0xFF7A8790),
     )
 
+    /** The default palette (owner decision 2026-12-20, tracker #162). */
     val StillWater = SwPalette(
         id = "still_water", name = "Still Water", isDark = true,
         rail = Color(0xFF0F1115), sidebar = Color(0xFF16191E), content = Color(0xFF1C1F25),
@@ -163,9 +164,12 @@ object Palettes {
         borderStrongOverride = Color(0xFF7E8490), // 3:1 on content, card, cardHigh and elevated
     )
 
-    val all = listOf(MinimalPro, MinimalProLight, StillWater, MidnightIndigo, RoyalPurple, RoyalBlue, Plum, Forest, Ember, Amoled, Daylight)
-    /** Minimal Pro is the default for installs that never picked a palette; stored choices still win. */
-    val default = MinimalPro
+    val all = listOf(StillWater, MinimalPro, MinimalProLight, MidnightIndigo, RoyalPurple, RoyalBlue, Plum, Forest, Ember, Amoled, Daylight)
+    /**
+     * Still Water is the default for installs that never picked a palette; stored choices still win.
+     * [ThemeStore] writes nothing until the user selects one, so installs that only had Minimal Pro by default move back.
+     */
+    val default = StillWater
 
     fun byId(id: String?): SwPalette = all.firstOrNull { it.id == id } ?: default
 }

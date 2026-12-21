@@ -735,7 +735,7 @@ Reading the phone's screen through an opt-in `AccessibilityService`. Policy back
   the real service against other apps, the restricted-settings flow, the notification, Advanced
   Protection, `FLAG_SECURE` and `accessibilityDataSensitive` behaviour can't be tested in Robolectric.
 
-### User terminal (#105)
+### User terminal (#105, #153)
 
 The owner's own shell, reached from the terminal panel (`ui/ai/TerminalPanel.kt`), is separate from the assistant's
 harnesses, tools and approvals: nothing in `AiAgent`, the action registry or a `HarnessAdapter` can open, drive or
@@ -758,9 +758,13 @@ see it. A manual terminal therefore works while no harness exists, and harness e
   terminal** is the confirmation); `open` reuses a running session and replaces an ended or refused one; `close`,
   `closeSandbox` and `closeAll` end processes. Turning AI off (`aiSettings.onDisabled`), deleting a sandbox
   (`Sandboxes.onDeleted`) and "Delete all AI data" close the matching sessions so no shell is left behind.
-- **Access and wording.** `TerminalAccess` is pure policy: only the built-in Android host has a shell; Code mode
-  passes the chat's or sandbox's execution host, so a remote host or Termux target returns
-  `TerminalState.Unsupported` and a clear refusal, never a silent local shell.
+- **Access and wording.** `TerminalAccess` is pure policy. Code mode passes the chat's or sandbox's execution host
+  and its kind (`TerminalTarget.hostKind`); `availability` names the shell: This phone gets the **Phone shell
+  (sh)**, said plainly to be Android's `sh`, not Termux and not Bash (kept, because it is honestly what the built-in
+  environment has); Termux and paired computers get a PTY from their OpenCode server (`HostShellTerminalBackend`,
+  see [Harnesses](harnesses.md#terminal-on-an-opencode-host-153)) in the sandbox's folder there; a host that isn't
+  saved any more gets `TerminalState.Unsupported` and **Open terminal** is disabled with the reason, never a silent
+  local shell. `Terminals` routes by host (`backend` for the phone, `hostBackend` + `hostOf` for OpenCode hosts).
   `TerminalAccess.notice` / `terminalNotice(sandboxName, host, cwd)` states: *"This terminal is yours: commands run
   outside the agent's approvals and aren't in the agent's task log."* and shows host, sandbox, folder, connection
   and permissions. A terminal is **owner-operated and is not a sandbox boundary**: its commands are not checked by
@@ -771,8 +775,9 @@ see it. A manual terminal therefore works while no harness exists, and harness e
   (#91, below) and takes `Terminals`, the `TerminalTarget`, sandbox name and an optional chat id; it shows the
   notice and host/cwd/permissions before a **Start terminal** button, then a
   monospace selectable output area and an input row with Run, history and copy/clear/stop buttons.
-- **Limitations.** No PTY: no prompt, colours, cursor keys or Ctrl-C; `resize` is accepted and reported as a no-op
-  note. Remote and Termux host terminals are not implemented in this slice. The changed-files diff viewer (#104,
+- **Limitations.** The phone shell has no PTY: no prompt, colours, cursor keys or Ctrl-C; `resize` is a no-op note.
+  A host's PTY (`TerminalHandle.interactive`) echoes input itself (no local echo), takes Ctrl-C (`interrupt`) and
+  applies resizes; output is plain text (escape sequences dropped), so full-screen programs don't render. The changed-files diff viewer (#104,
   below) shows the shell's edits in the sandbox/worktree folder; #91 mounts both panels in Code mode.
   Needs checking on a real device: starting `/system/bin/sh` from the app process, interactive stdin over the pipe,
   output and exit observation, capping under noisy commands, killing a shell with a child process, and deleting a

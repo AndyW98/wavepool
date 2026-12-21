@@ -34,12 +34,12 @@ class TerminalSession(
     val supported: Boolean get() = handle != null
 
     private val emptyState = MutableStateFlow<TerminalState>(
-        // A supported host that still has no shell (no folder, a refused start) failed to open; any other host is
+        // A host that can give a shell but didn't (no folder, unreachable) failed to open; a removed host is
         // unsupported here rather than silently run on this phone.
-        if (TerminalAccess.supportsHost(info.target.hostId)) {
+        if (TerminalAccess.supports(info.target)) {
             TerminalState.Failed(refusal ?: info.refusal ?: "Couldn't open a terminal.")
         } else {
-            TerminalState.Unsupported(refusal ?: TerminalAccess.unsupported(info.hostName))
+            TerminalState.Unsupported(refusal ?: TerminalAccess.REMOVED_HOST)
         },
     )
     private val emptyOutput = MutableStateFlow(TerminalOutput())
@@ -51,28 +51,43 @@ class TerminalSession(
     /** Writes [text] to the shell's stdin; a no-op when the session isn't supported. */
     suspend fun write(text: String) { handle?.write(text) }
 
-    /** Asks the terminal to change size; no PTY yet, so this reports the no-op note. */
+    /** Asks the terminal to change size; only a PTY applies it. */
     fun resize(cols: Int, rows: Int): TerminalResize =
         handle?.resize(cols, rows) ?: TerminalResize(cols.coerceAtLeast(1), rows.coerceAtLeast(1))
+
+    /** A real terminal (a PTY on an OpenCode host): it echoes input itself and takes Ctrl-C. */
+    val interactive: Boolean get() = handle?.interactive == true
+
+    /** The shell the host started, e.g. `/bin/bash -l`; null for the phone shell or when unknown. */
+    val shell: String? get() = handle?.shell
+
+    /** Sends Ctrl-C (interactive shells only). */
+    suspend fun interrupt() { handle?.interrupt() }
 
     /** Ends the shell process; the manager keeps the session until it is closed or replaced. */
     fun close() { handle?.close() }
 }
 
 /**
- * The app's user terminals (#105): one persistent shell per (sandbox, chat or "user"). It is deliberately independent
+ * The app's user terminals (#105, #153): one persistent shell per (sandbox, chat or "user"), on This phone (the phone
+ * shell) or on the sandbox's OpenCode host (a PTY there). It is deliberately independent
  * of the assistant's harnesses and tools: nothing in `AiAgent`, the action registry or a `HarnessAdapter` can reach
  * it. The owner opens and closes sessions from the terminal panel (`ui/ai/TerminalPanel.kt`); opening is the
  * confirmation. Shells run in the app scope, so leaving a screen doesn't end a running command, and turning AI off,
  * deleting a sandbox or "Delete all AI data" closes them.
  */
 class Terminals(
+    /** This phone's shell ([LocalShellTerminalBackend]). */
     private val backend: TerminalBackend,
     /** A sandbox's folder, like `Sandboxes.folderForChat`; null when the sandbox is gone. */
     private val folderOf: suspend (String) -> File?,
     /** A sandbox's name for the panel; null when the sandbox is gone. */
     private val nameOf: suspend (String) -> String?,
     private val limits: TerminalLimits = TerminalLimits(),
+    /** Termux and paired computers' shells ([HostShellTerminalBackend], #153); null where none is wired. */
+    private val hostBackend: TerminalBackend? = null,
+    /** An OpenCode host by id and the sandbox's folder there (#153); null when the host isn't saved any more. */
+    private val hostOf: suspend (hostId: String, sandboxId: String) -> TerminalHost? = { _, _ -> null },
 ) {
     private val openLock = Mutex()
     private val mapLock = Any()
@@ -83,9 +98,11 @@ class Terminals(
 
     /** What the panel shows before a session opens: host, sandbox, folder, notice and why it can't start (if so). */
     suspend fun describe(target: TerminalTarget): TerminalInfo {
-        val folder = folderOf(target.sandboxId)
+        val phone = TerminalAccess.isPhone(target.hostId)
+        val folder = if (phone) folderOf(target.sandboxId) else null
         val name = nameOf(target.sandboxId).orEmpty()
-        return TerminalAccess.info(target, name, folder)
+        val host = if (phone) null else hostOf(target.hostId, target.sandboxId)
+        return TerminalAccess.info(target, name, folder, host)
     }
 
     fun session(sandboxId: String, chatId: String? = null): TerminalSession? =
@@ -102,15 +119,15 @@ class Terminals(
         if (existing != null && existing.state.value.active) return@withLock existing
         existing?.close()
 
-        val folder = folderOf(target.sandboxId)
-        val name = nameOf(target.sandboxId).orEmpty()
-        val info = TerminalAccess.info(target, name, folder)
+        val info = describe(target)
         val resolved = info.copy(target = target.copy(workingDir = info.workingDir))
+        val phone = TerminalAccess.isPhone(target.hostId)
         val opened = when {
-            !TerminalAccess.supportsHost(target.hostId) ->
-                TerminalOpen.Unsupported(info.refusal ?: TerminalAccess.unsupported(info.hostName))
+            !TerminalAccess.supports(target) -> TerminalOpen.Unsupported(info.refusal ?: TerminalAccess.REMOVED_HOST)
             info.refusal != null -> TerminalOpen.Refused(info.refusal)
-            else -> backend.open(resolved.target, limits)
+            phone -> backend.open(resolved.target, limits)
+            else -> hostBackend?.open(resolved.target, limits)
+                ?: TerminalOpen.Unsupported("Host terminals aren't available in this build.")
         }
         val next = when (opened) {
             is TerminalOpen.Opened -> TerminalSession(key, resolved, opened.handle)

@@ -137,8 +137,7 @@ class TerminalsTest {
         assertTrue(backend.opened.isEmpty())
         val state = session.state.value
         assertTrue(state is TerminalState.Unsupported)
-        assertTrue((state as TerminalState.Unsupported).reason.contains("Homelab"))
-        assertTrue(session.refusal!!.contains(TerminalAccess.NO_REMOTE))
+        assertEquals(TerminalAccess.REMOVED_HOST, (state as TerminalState.Unsupported).reason)
         assertEquals(1, terminals.sessions.value.size)
     }
 

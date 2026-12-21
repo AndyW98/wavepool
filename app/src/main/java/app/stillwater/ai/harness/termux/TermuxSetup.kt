@@ -57,6 +57,23 @@ class TermuxSetup(
         null
     }
 
+    /** Runs one install step (#154 runs them one by one to show progress and retry from a failed one); why it failed, or null. */
+    suspend fun runStep(step: TermuxScript): String? = lock.withLock {
+        val stdin = if (step == TermuxScript.MAKE_WORKSPACE) OpenCodePermissions.RECOMMENDED_JSON else null
+        val result = bridge.run(step, stdin)
+        if (result.ok) null else "${step.label} didn’t work: ${result.failure()}"
+    }
+
+    /** A new server password, for [startServer] and [addHost]. */
+    fun password(): String = newPassword()
+
+    /** Starts OpenCode in Termux with [password] and waits until it answers; why it didn't, or null. */
+    suspend fun startServer(password: String): String? = start(password)
+
+    /** Checks the running server and saves it as the Termux host named [name] (the address is fixed: [TermuxLinux.URL]). */
+    suspend fun addHost(password: String, name: String = "Termux"): ExecutionHosts.AddResult =
+        hosts.add(ExecutionHosts.Setup(HostKind.TERMUX, name, url, TermuxLinux.WORKSPACE, password))
+
     /** Opens Termux for `opencode auth login`: OpenCode keeps the provider sign-in in Termux. */
     fun signIn() = bridge.openTerminal(TermuxScript.SIGN_IN)
 
