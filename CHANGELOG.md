@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/AndyW98/wavepool/compare/v1.5.0...v1.6.0) (2026-12-20)
+
+### Features
+
+* **ai:** let a sandbox act on the phone with your confirmation ([dbf4592](https://github.com/AndyW98/wavepool/commit/dbf459217331a703dba90212711fa76b464c2995))
+* **ai:** let a sandbox read the phone's screen ([7226c02](https://github.com/AndyW98/wavepool/commit/7226c02ad0b25ac774f81a040882587dbb6fb4dd)), closes [#86](https://github.com/AndyW98/wavepool/issues/86)
+
 ## [1.5.0](https://github.com/AndyW98/wavepool/compare/v1.4.0...v1.5.0) (2026-12-20)
 
 ### Features
