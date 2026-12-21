@@ -77,4 +77,4 @@ internal fun worktreeFolder(record: WorktreeEntity?, sandboxDir: File?): File? {
 }
 
 internal const val WORKSPACE_MODE_TAG = "workspace-mode"
-internal const val WORKTREE_SCOPE_TAG = "worktree-scope"
+internal const val WORKTREE_SCOPE_TAG = app.stillwater.ui.files.FILE_SCOPE_TAG

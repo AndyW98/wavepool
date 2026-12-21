@@ -1,6 +1,5 @@
 package app.stillwater.ui.ai
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -11,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,9 +40,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -88,8 +88,8 @@ import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Rail width and the docked session list's width (iteration 11 design, #137). */
-internal val SandboxRailWidth = 68.dp
+/** The app rail's width (#149: one rail for devices, sandboxes, Downloads and Settings) and the docked session list's. */
+internal val SandboxRailWidth = 72.dp
 internal val DockedSessionListWidth = 228.dp
 private val OverlaySidebarWidth = 344.dp
 
@@ -98,10 +98,10 @@ private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
 /**
- * The sandbox sidebar (#137): a rail of sandbox tiles (channels) beside the selected sandbox's conversations. Tapping
- * a tile only selects it (what the panel shows and where new chats go); long-press, its TalkBack action or the panel's
- * settings button opens the sandbox's settings. Opening a chat (or starting one) selects it, then calls [onChatOpened];
- * the chat keeps its sandbox.
+ * The sandbox sidebar's session list (#137) beside the app's one rail (#149). The rail (devices, sandbox tiles,
+ * Downloads, Settings) belongs to the shell: on phones it's passed in as [rail] and drawn here, inside the overlay;
+ * docked, the shell draws it once at the screen's edge and [rail] is null. Opening a chat (or starting one) selects
+ * it, then calls [onChatOpened]; the chat keeps its sandbox. The panel's own button opens the sandbox's settings.
  */
 @Composable
 internal fun SandboxSidebar(
@@ -109,8 +109,10 @@ internal fun SandboxSidebar(
     openChatId: String?,
     placement: SidebarPlacement,
     onChatOpened: () -> Unit,
-    /** The app's Settings at the rail's foot; null where another rail already has it (wide layouts). */
-    onOpenAppSettings: (() -> Unit)?,
+    rail: (@Composable () -> Unit)?,
+    /** Naming a new sandbox (the rail's +): the panel shows the name field instead of the chats. */
+    creating: Boolean = false,
+    onCreatingChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
@@ -118,25 +120,12 @@ internal fun SandboxSidebar(
     val tasks by vm.liveTasks.collectAsStateWithLifecycle()
     val selectedId by vm.sidebarSandboxId.collectAsStateWithLifecycle()
     val selected = sidebarSandbox(selectedId, sandboxes)
-    val statuses = remember(chats, tasks) { sandboxStatuses(chats, tasks) }
     var settingsFor by rememberSaveable { mutableStateOf<String?>(null) }
-    var creating by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = creating) { creating = false }
     Row(modifier.fillMaxHeight()) {
-        SandboxRail(
-            sandboxes, selected?.id, statuses,
-            onSelect = { vm.selectSandbox(it); creating = false },
-            onOpenSettings = { settingsFor = it },
-            onAdd = { creating = true },
-            onOpenAppSettings = onOpenAppSettings,
-        )
+        rail?.invoke()
         val panel = Modifier.fillMaxHeight().background(Sw.Sidebar)
             .let { if (placement == SidebarPlacement.DOCKED) it.width(DockedSessionListWidth) else it.weight(1f) }
         when {
-            creating -> SandboxNamePane(panel, onCancel = { creating = false }, onCreate = {
-                vm.addSandbox(it)
-                creating = false
-            })
             selected != null -> SessionPanel(
                 vm, selected, chats, sandboxes, tasks, openChatId, compact = placement == SidebarPlacement.DOCKED,
                 onChatOpened = onChatOpened, onOpenSettings = { settingsFor = selected.id }, modifier = panel,
@@ -144,55 +133,12 @@ internal fun SandboxSidebar(
             else -> Box(panel)
         }
     }
+    // #157: the rail's + opens the one create dialog, with every sandbox setting under Options.
+    if (creating) NewSandboxDialog(onDismiss = { onCreatingChange(false) }) { name, config ->
+        vm.addSandbox(name, config)
+        onCreatingChange(false)
+    }
     settingsFor?.let { id -> SandboxSettingsDialog(id) { settingsFor = null } }
-}
-
-@Composable
-private fun SandboxNamePane(modifier: Modifier, onCancel: () -> Unit, onCreate: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(NEW_SANDBOX, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text("Create") }
-        }
-    }
-}
-
-@Composable
-private fun SandboxRail(
-    sandboxes: List<SandboxEntity>,
-    selectedId: String?,
-    statuses: Map<String, SandboxStatus>,
-    onSelect: (String) -> Unit,
-    onOpenSettings: (String) -> Unit,
-    onAdd: () -> Unit,
-    onOpenAppSettings: (() -> Unit)?,
-) {
-    Column(
-        Modifier.width(SandboxRailWidth).fillMaxHeight().background(Sw.Rail).padding(vertical = 8.dp)
-            .semantics { contentDescription = SANDBOXES },
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        LazyColumn(
-            Modifier.weight(1f, fill = false),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items(sandboxes, key = { it.id }) { sandbox ->
-                SandboxTile(
-                    sandbox, selected = sandbox.id == selectedId, status = statuses[sandbox.id] ?: SandboxStatus(),
-                    onClick = { onSelect(sandbox.id) }, onOpenSettings = { onOpenSettings(sandbox.id) },
-                )
-            }
-            item(key = "add") { AddSandboxTile(onAdd) }
-        }
-        Spacer(Modifier.weight(1f))
-        if (onOpenAppSettings != null) {
-            IconButton(onClick = onOpenAppSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = Sw.TextDim) }
-        }
-    }
 }
 
 /**
@@ -249,8 +195,9 @@ internal fun SandboxTile(
     }
 }
 
+/** The rail's + tile: opens the new-sandbox dialog (#157). */
 @Composable
-private fun AddSandboxTile(onAdd: () -> Unit) {
+internal fun AddSandboxTile(onAdd: () -> Unit) {
     Box(
         Modifier.width(SandboxRailWidth).height(52.dp).clickable(role = Role.Button, onClick = onAdd)
             .semantics { contentDescription = NEW_SANDBOX },
@@ -293,31 +240,19 @@ private fun SessionPanel(
         }
         HorizontalDivider(color = Sw.Hairline)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)) {
-            item(key = "new") {
-                val label = newChatInLabel(sandbox.name)
-                // A new chat in this sandbox, bound to it for life (#136).
-                val newChat = { vm.newChatIn(sandbox.id, fromChatId = null, carryDraft = false); onChatOpened() }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, Sw.BorderStrong, RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button, onClick = newChat)
-                        .clearAndSetSemantics { contentDescription = label; role = Role.Button; onClick { newChat(); true } }
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp), tint = Sw.Accent)
-                    Text(
-                        if (compact) "New chat" else label, Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
             item(key = "search") {
-                OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    placeholder = { Text(if (compact) "Search" else "Search ${sandbox.name} chats", color = Sw.TextMuted, maxLines = 1) },
-                    singleLine = true, shape = RoundedCornerShape(8.dp), textStyle = MaterialTheme.typography.bodyMedium,
-                )
+                // #155: a compact + beside the search: one tap starts a chat in this sandbox, bound to it for life (#136).
+                val newChat = { vm.newChatIn(sandbox.id, fromChatId = null, carryDraft = false); onChatOpened() }
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        query, { query = it }, Modifier.weight(1f),
+                        placeholder = { Text(if (compact) "Search" else "Search ${sandbox.name} chats", color = Sw.TextMuted, maxLines = 1) },
+                        singleLine = true, shape = RoundedCornerShape(8.dp), textStyle = MaterialTheme.typography.bodyMedium,
+                    )
+                    ChatIconTooltip(NEW_CHAT) {
+                        IconButton(onClick = newChat, Modifier.size(48.dp)) { Icon(Icons.Rounded.Add, NEW_CHAT, tint = Sw.Accent) }
+                    }
+                }
             }
             if (listed.isEmpty) item(key = "empty") {
                 Text(
@@ -330,7 +265,7 @@ private fun SessionPanel(
                 item(key = "label-$label") { SectionLabel(label, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) }
                 items(rows, key = { "$label-${it.id}" }) { chat ->
                     SessionRow(
-                        chat, current = chat.id == openChatId, activity = chatActivity(tasks[chat.id]), compact = compact,
+                        vm, chat, current = chat.id == openChatId, activity = chatActivity(tasks[chat.id]), compact = compact,
                         removed = removed, onClick = { vm.select(chat.id); onChatOpened() },
                     )
                 }
@@ -342,8 +277,14 @@ private fun SessionPanel(
     }
 }
 
+/**
+ * One chat in the list (#156). A tap opens it; long-press or the ⋮ button opens the same [ChatOptionsMenu]; TalkBack
+ * gets the menu as a custom action on the row. Running and needs-approval pills stay.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SessionRow(
+    vm: ChatViewModel,
     chat: AiChatEntity,
     current: Boolean,
     activity: ChatActivity?,
@@ -358,24 +299,41 @@ private fun SessionRow(
         ).toString()
     }
     val subline = listOfNotNull(time, activity?.label?.takeIf { compact }, SANDBOX_REMOVED.takeIf { removed }).joinToString(" · ")
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
-            .then(if (current) Modifier.background(Sw.CardHigh) else Modifier)
-            .clickable(onClickLabel = "Open chat", onClick = onClick)
-            .semantics(mergeDescendants = true) { this.selected = current }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .then(if (current) Modifier.background(Sw.CardHigh) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (chat.pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = Sw.TextMuted)
-        Column(Modifier.weight(1f)) {
-            Text(
-                chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
-                color = if (current) Sw.Accent else Sw.Text,
-            )
-            Text(subline, style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .combinedClickable(
+                    onClickLabel = "Open chat", onLongClickLabel = CHAT_OPTIONS, onClick = onClick, onLongClick = { menu = true },
+                )
+                .semantics(mergeDescendants = true) {
+                    this.selected = current
+                    customActions = listOf(CustomAccessibilityAction(CHAT_OPTIONS) { menu = true; true })
+                }
+                .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (chat.pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = Sw.TextMuted)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
+                    color = if (current) Sw.Accent else Sw.Text,
+                )
+                Text(subline, style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (activity != null && !compact) StatusPill(activity)
         }
-        if (activity != null && !compact) StatusPill(activity)
+        Box {
+            IconButton(onClick = { menu = true }, Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.MoreVert, chatOptionsLabel(chat.title), tint = Sw.TextDim)
+            }
+            ChatOptionsMenu(vm, chat, activity != null, menu, onDismiss = { menu = false })
+        }
     }
 }
 
@@ -390,12 +348,18 @@ internal fun StatusPill(activity: ChatActivity) {
 }
 
 /**
- * The phone's sidebar over the chat (#137): hidden until [open]. Tapping the scrim or swiping the sidebar left closes
+ * The phone's sidebar (#137; #149: the same drawer over the chat and the library): hidden until [open]. Tapping the scrim or swiping the sidebar left closes
  * it. Enters in 250 ms and leaves in 200 ms; with reduced motion it appears and goes without sliding. A drag still
  * follows the finger (direct manipulation) but releasing jumps to the end state.
  */
 @Composable
-internal fun SidebarDrawer(open: Boolean, onClose: () -> Unit, content: @Composable (Modifier) -> Unit) {
+internal fun SidebarDrawer(
+    open: Boolean,
+    onClose: () -> Unit,
+    title: String = SANDBOXES,
+    closeLabel: String = CLOSE_SANDBOXES,
+    content: @Composable (Modifier) -> Unit,
+) {
     val reduced = rememberReducedMotion()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = minOf(OverlaySidebarWidth, maxWidth - 48.dp)
@@ -408,7 +372,7 @@ internal fun SidebarDrawer(open: Boolean, onClose: () -> Unit, content: @Composa
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .5f))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
                     .clearAndSetSemantics {
-                        contentDescription = CLOSE_SANDBOXES
+                        contentDescription = closeLabel
                         onClick { onClose(); true }
                     },
             )
@@ -435,7 +399,7 @@ internal fun SidebarDrawer(open: Boolean, onClose: () -> Unit, content: @Composa
                             } else if (reduced) drag.snapTo(0f) else drag.animateTo(0f, tween(200, easing = EmphasizedDecelerate))
                         },
                     )
-                    .semantics { paneTitle = SANDBOXES },
+                    .semantics { paneTitle = title },
             ) { content(Modifier.fillMaxSize()) }
         }
     }

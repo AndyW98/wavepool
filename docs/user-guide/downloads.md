@@ -2,7 +2,8 @@
 
 Everything that's on its way into your library (links you added, files being copied, videos
 downloaded from your other devices, new uploads from subscriptions) appears on the
-**Downloads** screen: the ⬇ button above Settings in the rail (tablet) or in the top bar (phone).
+**Downloads** screen: the ⬇ button above Settings in the sidebar's rail (in the drawer on a phone), or in the library's
+top bar on a phone.
 The badge shows how many items are waiting.
 
 ![Downloads](../assets/screens/tablet-downloads.png){ .screen }

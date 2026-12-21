@@ -89,7 +89,7 @@ fun KindChips(active: FileKind?, onSelect: (FileKind?) -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun MenuButton(icon: ImageVector, label: String, items: List<Pair<String, () -> Unit>>, current: String, highlighted: Boolean = false) {
+internal fun MenuButton(icon: ImageVector, label: String, items: List<Pair<String, () -> Unit>>, current: String, highlighted: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }) {

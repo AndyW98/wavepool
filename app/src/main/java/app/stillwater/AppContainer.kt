@@ -122,17 +122,33 @@ class AppContainer(context: Context) {
      * harnesses, tools and approvals: nothing in `AiAgent` or the action registry can reach it. Turning AI off
      * closes them.
      */
-    val terminals: app.stillwater.ai.terminal.Terminals = app.stillwater.ai.terminal.Terminals(
-        backend = app.stillwater.ai.terminal.LocalShellTerminalBackend(
+    val terminals: app.stillwater.ai.terminal.Terminals by lazy {
+        app.stillwater.ai.terminal.Terminals(
+            backend = app.stillwater.ai.terminal.LocalShellTerminalBackend(
+                folderOf = sandboxes::folderForChat,
+                scope = appScope,
+            ),
             folderOf = sandboxes::folderForChat,
-            scope = appScope,
-        ),
-        folderOf = sandboxes::folderForChat,
-        nameOf = { id ->
-            if (id == app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID) sandboxes.ensureDefault().name
-            else sandboxes.get(id)?.name
-        },
-    ).also { terminals -> aiSettings.onDisabled { terminals.closeAll() } }
+            nameOf = { id ->
+                if (id == app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID) sandboxes.ensureDefault().name
+                else sandboxes.get(id)?.name
+            },
+            // #153: Termux and paired computers get a PTY from their OpenCode server, in the sandbox's folder there.
+            hostBackend = app.stillwater.ai.terminal.HostShellTerminalBackend(
+                hostOf = executionHosts::openCodeHost,
+                scope = appScope,
+                startTermux = { id -> termux.restart(id, onlyIfDown = true) },
+            ),
+            hostOf = { hostId, sandboxId ->
+                executionHosts.openCodeHost(hostId)?.let { host ->
+                    app.stillwater.ai.terminal.TerminalHost(
+                        kind = host.kind, name = host.displayName, folder = host.workingDirFor(sandboxId),
+                        connection = app.stillwater.ai.terminal.HostShellConnection.describe(host),
+                    )
+                }
+            },
+        ).also { terminals -> aiSettings.onDisabled { terminals.closeAll() } }
+    }
     /** Each sandbox's activity log (#20); records nothing while AI is off. */
     val sandboxActivity = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { aiSettings.enabled.value })
     /**
@@ -534,6 +550,10 @@ class AppContainer(context: Context) {
         app.stillwater.ai.harness.termux.TermuxSetup(
             app.stillwater.ai.harness.termux.AndroidTermuxBridge(appContext), executionHosts, http,
         )
+    }
+    /** #154: Add host → Termux on this phone, the automatic steps after the one-time bootstrap. */
+    val termuxOnboarding: app.stillwater.ai.harness.termux.TermuxOnboarding by lazy {
+        app.stillwater.ai.harness.termux.TermuxOnboarding(termux, appScope)
     }
     val aiAgent = AiAgent(
         aiActions, aiApprovals,

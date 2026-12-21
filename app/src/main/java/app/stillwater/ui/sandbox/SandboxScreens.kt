@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,13 +69,24 @@ import app.stillwater.ui.ShareFiles
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.ProgressButton
+import app.stillwater.ui.files.EntrySort
+import app.stillwater.ui.files.EntrySortControls
+import app.stillwater.ui.files.FileBrowserFrame
+import app.stillwater.ui.files.FileBrowserNav
+import app.stillwater.ui.files.FileBrowserSource
+import app.stillwater.ui.files.FileEntryRow
 import app.stillwater.ui.openExternally
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
 /**
- * One folder of an assistant sandbox in the file manager: its folders and files (never library rows), opened,
- * shared or deleted from here. [onOpenFolder] and [onOpenText] push the next screen; system Back goes up a folder.
+ * One folder of an assistant sandbox: its folders and files (never library rows), opened, shared or deleted from
+ * here. Drawn in the shared file browser (#151), the same frame as the library, labelled with the sandbox so the
+ * owner can tell where an action lands. [onOpenFolder] opens a child folder and [onOpenCrumb] an ancestor from the
+ * breadcrumbs; system Back goes up a folder.
+ *
+ * Both the file manager's sandbox screen ([showBack] true: a Back button before the breadcrumbs) and the chat
+ * workspace's Files tabs mount this, so they look and behave the same.
  */
 @Composable
 internal fun SandboxFolderScreen(
@@ -85,8 +98,15 @@ internal fun SandboxFolderScreen(
     onMessage: (String) -> Unit,
     /** Opens the sandbox's activity log (#20). */
     onOpenActivity: () -> Unit = {},
-    showHeader: Boolean = true,
+    /** Shows the Back button (the file manager's screen); the chat workspace has its own way back. */
+    showBack: Boolean = true,
     refreshKey: Any? = null,
+    /** Opens an ancestor folder from the breadcrumbs; defaults to [onOpenFolder]. */
+    onOpenCrumb: (String) -> Unit = onOpenFolder,
+    /** A parallel task's worktree note shown under the storage label (#84). */
+    scope: String? = null,
+    /** The name shown until the sandbox loads. */
+    initialName: String = "Sandbox",
 ) {
     val c = appContainer()
     val context = LocalContext.current
@@ -101,7 +121,10 @@ internal fun SandboxFolderScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val pendingDelete by vm.pendingDelete.collectAsStateWithLifecycle()
     val deleting by vm.deleting.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val launcher = rememberCoroutineScope()
+    var query by rememberSaveable(sandboxId, path) { mutableStateOf("") }
+    var sortName by rememberSaveable(sandboxId) { mutableStateOf(EntrySort.NAME.name) }
+    val sort = EntrySort.entries.firstOrNull { it.name == sortName } ?: EntrySort.NAME
     LaunchedEffect(vm) { vm.messages.collect(onMessage) }
     LaunchedEffect(vm, refreshKey) { if (refreshKey != null) vm.refresh() }
     // The assistant may have changed the folder while another screen was showing.
@@ -114,48 +137,59 @@ internal fun SandboxFolderScreen(
         if (!ShareFiles.start(context, listOf(target))) onMessage("No app on this device can take this file")
     }
 
-    Column(Modifier.fillMaxSize().background(Sw.Content)) {
-        val ready = state as? SandboxFolderState.Ready
-        if (showHeader) Header(
-            title = ready?.sandbox?.name ?: "Sandbox",
-            subtitle = buildString {
-                append(if (path.isEmpty()) "Sandbox folder" else path.replace("/", " / "))
-                ready?.let { append(" · ${SandboxFiles.formatSize(it.usedBytes)} of ${SandboxFiles.formatSize(SandboxLimits.QUOTA_BYTES)} used") }
-            },
-            onBack = onBack,
-            actions = {
-                IconButton(onClick = onOpenActivity) { Icon(Icons.Rounded.History, "Activity", tint = Sw.TextDim) }
-                IconButton(onClick = vm::refresh) { Icon(Icons.Rounded.Refresh, "Refresh", tint = Sw.TextDim) }
-            },
-        )
+    val ready = state as? SandboxFolderState.Ready
+    val source = FileBrowserSource.sandbox(ready?.sandbox?.name ?: initialName, copyToLibrary = vm.canCopyToLibrary, scope = scope)
+    FileBrowserFrame(
+        source = source,
+        crumbs = FileBrowserNav.sandboxCrumbs(path),
+        onCrumb = { onOpenCrumb(it.target) },
+        modifier = Modifier.fillMaxSize().background(Sw.Content),
+        subtitle = ready?.let { "${SandboxFiles.formatSize(it.usedBytes)} of ${SandboxFiles.formatSize(SandboxLimits.QUOTA_BYTES)} used" },
+        query = query,
+        onQuery = { query = it },
+        leading = if (showBack) ({ IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }) else null,
+        actions = {
+            if (source.capabilities.activity) {
+                if (showBack) IconButton(onClick = onOpenActivity) { Icon(Icons.Rounded.History, "Activity", tint = Sw.TextDim) }
+                else TextButton(onClick = onOpenActivity) { Text("Activity") }
+            }
+            IconButton(onClick = vm::refresh) { Icon(Icons.Rounded.Refresh, "Refresh", tint = Sw.TextDim) }
+        },
+        controls = { if (ready != null && ready.entries.isNotEmpty()) EntrySortControls(sort, { sortName = it.name }) },
+    ) {
         when (val s = state) {
             SandboxFolderState.Loading -> Unit
             is SandboxFolderState.Missing -> EmptyState(Icons.Rounded.FolderOff, "Not found", s.message)
-            is SandboxFolderState.Ready -> if (s.entries.isEmpty()) {
-                EmptyState(
-                    Icons.Rounded.Folder, if (path.isEmpty()) "This sandbox is empty" else "This folder is empty",
-                    "Files the assistant saves in this sandbox show up here. They stay separate from your library.",
-                )
-            } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
-                    items(s.entries, key = { it.path }) { entry ->
-                        EntryRow(
-                            entry,
-                            onClick = {
-                                if (entry.folder) onOpenFolder(entry.path)
-                                else scope.launch {
-                                    when (val open = vm.open(entry)) {
-                                        is SandboxOpen.Text -> onOpenText(open.path)
-                                        is SandboxOpen.External -> openWith(open.target)
-                                        null -> Unit
+            is SandboxFolderState.Ready -> {
+                val shown = FileBrowserNav.arrange(s.entries, sort, query)
+                when {
+                    s.entries.isEmpty() -> EmptyState(
+                        Icons.Rounded.Folder, if (path.isEmpty()) "This sandbox is empty" else "This folder is empty",
+                        "Files the assistant saves in this sandbox show up here. They stay separate from your library.",
+                    )
+                    shown.isEmpty() -> EmptyState(Icons.Rounded.Search, "No matches", "Nothing named \"$query\" in this folder.")
+                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                        items(shown, key = { it.path }) { entry ->
+                            FileEntryRow(
+                                entry,
+                                capabilities = source.capabilities,
+                                isText = SandboxBrowserViewModel.isText(entry.name),
+                                onClick = {
+                                    if (entry.folder) onOpenFolder(entry.path)
+                                    else launcher.launch {
+                                        when (val open = vm.open(entry)) {
+                                            is SandboxOpen.Text -> onOpenText(open.path)
+                                            is SandboxOpen.External -> openWith(open.target)
+                                            null -> Unit
+                                        }
                                     }
-                                }
-                            },
-                            onOpenWith = if (entry.folder) null else ({ scope.launch { vm.target(entry)?.let(openWith) } }),
-                            onShare = if (entry.folder) null else ({ scope.launch { vm.target(entry)?.let(share) } }),
-                            onCopyToLibrary = if (entry.folder || !vm.canCopyToLibrary) null else ({ vm.copyToLibrary(entry) }),
-                            onDelete = { vm.askDelete(entry) },
-                        )
+                                },
+                                onOpenWith = { launcher.launch { vm.target(entry)?.let(openWith) } },
+                                onShare = { launcher.launch { vm.target(entry)?.let(share) } },
+                                onCopyToLibrary = { vm.copyToLibrary(entry) },
+                                onDelete = { vm.askDelete(entry) },
+                            )
+                        }
                     }
                 }
             }
@@ -191,66 +225,6 @@ internal fun Header(title: String, subtitle: String, onBack: () -> Unit, actions
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actions()
-    }
-}
-
-@Composable
-private fun EntryRow(
-    entry: SandboxEntry,
-    onClick: () -> Unit,
-    onOpenWith: (() -> Unit)?,
-    onShare: (() -> Unit)?,
-    onCopyToLibrary: (() -> Unit)?,
-    onDelete: () -> Unit,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick).padding(start = 12.dp).height(52.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val icon = when {
-            entry.folder -> Icons.Rounded.Folder
-            SandboxBrowserViewModel.isText(entry.name) -> Icons.Rounded.Description
-            else -> Icons.Rounded.InsertDriveFile
-        }
-        Icon(icon, null, tint = if (entry.folder) Sw.Accent else Sw.TextMuted, modifier = Modifier.size(22.dp))
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!entry.folder) {
-                Text(SandboxFiles.formatSize(entry.size), style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
-            }
-        }
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(Icons.Rounded.MoreVert, "Options for ${entry.name}", tint = Sw.TextMuted)
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                onOpenWith?.let { open ->
-                    DropdownMenuItem(
-                        text = { Text("Open with…") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
-                        onClick = { menuOpen = false; open() },
-                    )
-                }
-                onShare?.let { share ->
-                    DropdownMenuItem(
-                        text = { Text("Share…") }, leadingIcon = { Icon(Icons.Rounded.Share, null) },
-                        onClick = { menuOpen = false; share() },
-                    )
-                }
-                onCopyToLibrary?.let { copy ->
-                    DropdownMenuItem(
-                        text = { Text("Copy to library") }, leadingIcon = { Icon(Icons.Rounded.LibraryAdd, null) },
-                        onClick = { menuOpen = false; copy() },
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text("Delete", color = Sw.Danger) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = Sw.Danger) },
-                    onClick = { menuOpen = false; onDelete() },
-                )
-            }
-        }
-        Spacer(Modifier.width(4.dp))
     }
 }
 

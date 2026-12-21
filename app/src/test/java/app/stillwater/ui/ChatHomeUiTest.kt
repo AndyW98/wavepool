@@ -125,7 +125,7 @@ class ChatHomeUiTest {
         compose.onNodeWithText("Recipes").assertExists()
         click("Sandboxes")
         awaitText("Trip planning")
-        compose.onAllNodesWithText("Trip planning")[0].performSemanticsAction(SemanticsActions.OnClick)
+        row("Trip planning").performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Draft for the trip")
     }
 
@@ -143,13 +143,70 @@ class ChatHomeUiTest {
         assertEquals(work.id, c.aiSettings.lastSandboxId)
         // Both chats are still in Default.
         assertTrue(chats().all { it.sandboxId == null })
-        click("New chat in Work")
+        click("New chat")
         compose.waitForIdle()
         compose.waitUntil(15_000) {
             chats().any { it.sandboxId == work.id }
         }
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Close sandboxes").fetchSemanticsNodes().isEmpty() }
         assertTrue(chats().filter { it.id in setOf("older", "newer") }.all { it.sandboxId == null })
+    }
+
+    /** The sidebar's row for a chat: the node with that text that can be long-pressed (the chat header can't). */
+    private fun row(title: String) = compose.onNode(
+        hasText(title) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick),
+    )
+
+    private fun chatIds() = runBlocking { c.db.ai().observeChats().first().map { it.id }.toSet() }
+
+    @Test fun `the dots button and a long-press open the same options for the right chat`() {
+        seed(aiOn = true)
+        show()
+        awaitText("Trip planning")
+        click("Sandboxes")
+        awaitText("Recipes")
+        // ⋮ on Recipes.
+        click("Chat options for Recipes")
+        awaitText("Rename chat")
+        compose.onNodeWithText("Delete chat").assertExists()
+        compose.onNodeWithText("Unpin chat").assertDoesNotExist()
+        compose.onNodeWithText("Pin chat").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) { runBlocking { c.db.ai().getChat("newer")!!.pinned } }
+        assertFalse(runBlocking { c.db.ai().getChat("older")!!.pinned })
+        // Long-press on Trip planning (the sidebar row; the open chat's header also says its title).
+        awaitGone("Rename chat")
+        row("Trip planning").performSemanticsAction(SemanticsActions.OnLongClick)
+        awaitText("Rename chat")
+        compose.onNodeWithText("Pin chat").assertExists() // it is Trip planning's menu, which isn't pinned
+        compose.onNodeWithText("Unpin chat").assertDoesNotExist()
+        // TalkBack gets the same menu as a custom action on the row.
+        val actions = row("Trip planning").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue(actions.any { it.label == "Chat options" })
+    }
+
+    @Test fun `tapping a row still opens the chat and deleting from the options asks first`() {
+        seed(aiOn = true)
+        show()
+        awaitText("Trip planning")
+        click("Sandboxes")
+        awaitText("Recipes")
+        click("Chat options for Recipes")
+        awaitText("Delete chat")
+        compose.onNodeWithText("Delete chat").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Delete this chat?")
+        compose.onNodeWithText("Cancel").performSemanticsAction(SemanticsActions.OnClick)
+        awaitGone("Delete this chat?")
+        assertEquals(setOf("older", "newer"), chatIds())
+        // Confirming deletes only that chat.
+        click("Chat options for Recipes")
+        awaitText("Delete chat")
+        compose.onNodeWithText("Delete chat").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Delete this chat?")
+        compose.onNodeWithText("Delete").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) { chatIds() == setOf("older") }
+        // A plain tap opens the chat.
+        row("Trip planning").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Close sandboxes").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun `plus creates a sandbox and selects it`() {
@@ -221,7 +278,7 @@ class ChatHomeUiTest {
         compose.onNodeWithText("Trip planning").assertExists()
         assertEquals(Screen.Chat, vm.screen.value)
 
-        // #137: Settings sits at the foot of the sidebar's rail; Back returns to the chat with the sidebar open.
+        // #137, #159: the one Settings sits at the foot of the sidebar's rail; Back returns to the chat with it open.
         click("Sandboxes")
         click("Settings")
         compose.waitUntil(15_000) { vm.screen.value is Screen.Settings }
@@ -279,7 +336,8 @@ class ChatHomeUiTest {
         compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription("Files and browser").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Sandboxes").assertExists()
+        // #149: one rail at the screen's edge holds the sandbox tiles; no drawer and no second rail.
+        compose.onNodeWithContentDescription("Sandboxes").assertDoesNotExist()
         compose.onNodeWithContentDescription("Close sandboxes").assertDoesNotExist()
         compose.onNodeWithContentDescription("Default sandbox").assertExists()
         assertEquals(1, compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().size)

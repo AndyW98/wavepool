@@ -74,10 +74,23 @@ reply as stopped, as described under [Voice mode](#voice-mode).
 <div markdown>
 
 - The **Tools** button (the grid of squares) at the top of the chat lists **Files** (your library)
-  and **Browser**. On a phone the gear beside it opens **Settings**. Back returns to the chat.
+  and **Browser**. Back returns to the chat.
+- The app has **one sidebar** at every size and orientation. Its rail has, from the top: the
+  sparkle (**Chat**, the assistant), the **phone icon** (the files on this device, one tap) and
+  your other devices, your **sandboxes** and **+** (new sandbox), then **Downloads** and the one
+  **Settings** gear at the foot. Long-press a sandbox (or use its TalkBack action **Sandbox
+  settings**) for that sandbox's own settings; the gear is always the app's settings.
+- On a phone or a folded Fold the sidebar is a drawer: **☰** on the chat (or Back) opens it beside
+  the selected sandbox's chats. Back with it open leaves the app. Unfolded, in landscape and on a
+  tablet the rail is always at the left edge, with the sandbox's chats beside it on the chat.
+- The chat list beside the rail has the sandbox's name and settings button on top, then a search field with
+  a compact **+** (**New chat**) beside it: one tap starts a chat in the selected sandbox. Pinned and recent
+  chats follow. Tap a chat to open it. Each row has a **⋮** button (**Chat options for** the chat), and
+  long-pressing the row opens the same menu (TalkBack: the row's **Chat options** action): **Rename chat**,
+  **Pin chat** / **Unpin chat**, **Export** and **Delete chat**. Deleting asks first, and a running chat must be
+  stopped before it can be deleted. A chat never moves to another sandbox.
+- Going to your files and back keeps the chat as it was: the draft, and a reply that's running.
 - On a phone, the sparkle button in the library also takes you back to the chat.
-- On a tablet, the sparkle button at the top of the rail is the chat; the devices, **Downloads** and
-  **Settings** below it work as before, and Back returns to the chat.
 - In the library, **Tools** has the same list, with **Files** checked.
 - Links and files shared to Wave Pool still open in the library, with the chat one Back away.
 - With the app lock on, the chat isn't shown until you unlock; your draft is kept.
@@ -145,12 +158,20 @@ Open the chat menu and choose **Export** to save or share a Markdown file. It in
 tool activity, attachment page numbers and the chat's instructions. Select **Include custom
 instructions** to also include the global instructions.
 
+## Sending and context
+
+The round **up-arrow** button at the right of the message bar sends. It is dimmed until there is something
+to send, and becomes a **Stop** square while a reply is running.
+
 ## Context and video
 
-The context wheel separates the estimated text in the draft and transcript from the number of
-staged images. It also shows images and available tools from the last request and the exact input
-token count when your server includes it. Set **Context window in tokens** in the connection
-editor to compare the text estimate with your model's window.
+Tap the context wheel in the chat header for a small table. **Used**, **Capacity**, **Remaining** and
+**Percentage** compare the estimated text in the draft and transcript with the model's window; set
+**Context window in tokens** in the connection editor to fill in the capacity. Under **Breakdown**,
+**Messages**, **Instructions** and **Draft** are estimates (marked **~**); **Tools** and **Images** are sent
+with the request but Wave Pool can't measure their size, so they say **Unknown** with the count, and
+**Server reported** appears when your server includes the exact input token count. The table updates as
+you type and as replies arrive; tap outside it to close it.
 
 For video, choose a model that **Can see images**, then open the assistant from the player.
 The camera icon (**Send frame**) captures the current picture and stages it in the tray. Turn on
@@ -648,7 +669,7 @@ the AI assistant is on). Tap a sandbox to open its settings.
 | **On-device model only** | Off / On | Whether chats in the sandbox use only the model on this phone, so nothing in them is sent to a cloud model. See [On-device model only](#on-device-model-only). |
 | **Phone control** | Off / Read screen / Read and act | Whether chats in the sandbox can read the app on your screen. **Read and act** also lets them open apps and tap, type and scroll, asking you each time (see [Acting on your phone](#acting-on-your-phone)). Always starts Off, even in Default. See [Phone control](#phone-control). |
 
-New sandboxes start with everything off (including **On-device model only**). The **Default** sandbox, which holds your existing chats, starts
+New sandboxes start with everything off (including **On-device model only**) unless you choose otherwise under **Options** when you create them. The **Default** sandbox, which holds your existing chats, starts
 with what the assistant could already do: **Your library** set to read and write, **Browser** on,
 **Run code** on only if the old **Python sandbox** switch was on, and **Network** on if the old
 **Python sandbox** and **Sandbox network access** switches were both on, otherwise **Ask each time** (so
@@ -760,7 +781,7 @@ Instead of the built-in tools on this phone, a sandbox or a single chat can run 
 phone. OpenCode then works in a folder for that sandbox on that machine, with its own model and sign-in.
 
 For Termux on this phone, use [Set up Termux](#set-up-termux) below: Wave Pool installs and starts OpenCode there for
-you. For another computer:
+you, with no address to type. For another computer:
 
 1. Set up OpenCode on the host. **Settings → AI → Hosts → How to set up a host** lists the steps and has the
    `opencode.json` to copy: it lets OpenCode read files and ask before every edit, and turns off its shell,
@@ -769,7 +790,7 @@ you. For another computer:
    host and the server password. Tap **Read certificate**, compare the fingerprint with the one on the host and tick
    **It matches**: Wave Pool then talks only to a server with that certificate. **Add** checks the server first: it
    must ask for its password, have everything Wave Pool uses in its API (any OpenCode version that does is fine) and
-   keep to the rules above. (**Termux on this phone** is here too, for a server you set up in Termux yourself.)
+   keep to the rules above.
 3. Choose where chats run under **Runs on**: for a sandbox in its settings, or for one chat at the top of the chat
    (**Sandbox default** follows the sandbox).
 
@@ -799,27 +820,29 @@ has everything it uses, and says what's missing if it doesn't.
 #### Set up Termux
 
 [Termux](https://termux.dev) gives this phone a Linux command line. OpenCode has no Android build, so Wave Pool
-installs a small Debian Linux inside Termux and runs OpenCode there. Under **Settings → AI → Hosts → Termux on this
-phone**:
+installs a small Debian Linux inside Termux and runs OpenCode there. Tap **Settings → AI → Hosts → Add host**: when
+Termux is installed (and isn't a host yet), **Where** is already set to **Termux on this phone**. (You can still
+choose **Another computer**.) There's no address to type: OpenCode always runs on this phone at 127.0.0.1:4096.
 
 1. **Get Termux** if it isn't installed. Use the F-Droid version: the Play Store one is out of date.
-2. Termux only takes commands from other apps when you allow it. Open Termux and run the command shown (tap **Copy
-   command**):
+2. Two one-time steps that Android and Termux leave to you. First, Termux only takes commands from other apps when
+   you allow it: open Termux, paste and run the command shown (tap **Copy command**):
 
     ```sh
     mkdir -p ~/.termux && echo 'allow-external-apps = true' >> ~/.termux/termux.properties && termux-reload-settings
     ```
 
-3. Tap **Allow** to let Wave Pool run commands in Termux. If you refused before, Android no longer asks: tap **App
-   info**, then **Permissions** → **Additional permissions** → **Run commands in Termux environment**.
-4. Tap **Set up Termux**. Wave Pool installs proot-distro, a Debian Linux of its own (called `wavepool`, so it never
-   touches a Linux you installed), Node.js, git and the latest OpenCode, then makes the workspace folder
-   (`/root/wavepool` in that Linux) with the recommended `opencode.json`. This downloads a few hundred megabytes and
-   can take a while: keep Wave Pool open. The button shows the step it's on.
-5. Tap **Sign in**: Termux opens and OpenCode asks which model provider to use and for its sign-in. If Termux doesn't
-   start it by itself, run the command shown there. Then come back to Wave Pool.
-6. Tap **Start OpenCode**. Wave Pool starts the server with a new random password (you never need to type it) and
-   adds it as a host. Choose it under **Runs on** as above.
+    Then tap **Allow** to let Wave Pool run commands in Termux. If you refused before, Android no longer asks: tap
+    **App info**, then **Permissions** → **Additional permissions** → **Run commands in Termux environment**.
+3. Tap **Set up Termux**. The rest runs by itself, each step ticked off as it finishes: install Linux (a Debian Linux
+   of its own, called `wavepool`, so it never touches a Linux you installed), install Node.js, git and the latest
+   OpenCode, make the workspace folder (`/root/wavepool` in that Linux) with the recommended `opencode.json`, start
+   OpenCode with a new random password (you never type it) and check the connection. This downloads a few hundred
+   megabytes and can take a while. You can close the dialog: it carries on, and Hosts shows *Setting up Termux…*.
+4. If a step fails, the dialog says which one and why; tap **Retry** to carry on from that step.
+5. Once it says **Connected**, sign OpenCode in to a model provider: tap **Sign in**, Termux opens and OpenCode asks
+   which provider to use. Back in Wave Pool, tap **I've signed in** so OpenCode restarts with it. Then choose the
+   new host under **Runs on** as above. Its [terminal](terminal.md) opens Bash in that Linux.
 
 Wave Pool only ever runs these fixed setup steps in Termux. The assistant can't run commands there, and nothing you
 type in a chat reaches Termux except as a message to OpenCode.
@@ -833,7 +856,7 @@ A Termux host has two more buttons:
 To remove everything, tap **Remove**, then in Termux run `proot-distro remove wavepool` (this deletes that Linux and
 the workspace folder in it).
 
-![Settings, AI, Hosts with Set up Termux ready to start](../assets/screens/phone-settings-termux.png){ .screen }
+![Add host on Termux on this phone, with the setup steps ready to start](../assets/screens/phone-settings-termux.png){ .screen }
 
 !!! note "Not yet tried on a phone"
     Set up Termux has been checked here with a stand-in Termux and the scripts against a real OpenCode server, but
@@ -842,24 +865,39 @@ the workspace folder in it).
 
 ### Create, rename and delete sandboxes
 
-- **Create**: in a chat, open **Sandbox options → New chat in another sandbox… → New sandbox…** (a new chat
-  starts in it; the chat you were in stays where it is), or tap **New sandbox** at the bottom of
-  **Settings → AI → Sandboxes**. A new sandbox has an empty folder and everything off; open it in Settings to turn
-  on what it needs. **Sandbox settings** in the chat's **Sandbox options** goes there.
+- **Create**: tap **+** in the sandbox sidebar, open **Sandbox options → New chat in another sandbox… → New sandbox…**
+  in a chat (a new chat starts in it; the chat you were in stays where it is), or tap **New sandbox** at the bottom of
+  **Settings → AI → Sandboxes**. All three open the same **New sandbox** dialog. Type a name and tap **Create** for the
+  quick path: an empty folder, everything off, running on this phone with the app's default model. To choose more
+  first, tap **Options**: it shows every setting in four sections, **Where it runs** (default model, **Runs on**,
+  **On-device model only**), **Files and code** (**Your library**, **Run code**), **Network and browser**
+  (**Network**, **Browser**) and **Phone control**. They are the same controls as **Sandbox settings**, and
+  what you choose is saved together with the sandbox. **Runs on** is greyed out, with the reason, until you have
+  paired a host in **Settings → AI → Hosts**. **Site exceptions** appear in the sandbox's settings once it exists.
+  On a phone the dialog fills the screen height and scrolls; **Create** stays in view.
 - **Rename**: open the sandbox in **Settings → AI → Sandboxes** and tap **Rename**. Default can be
   renamed too.
 - **Delete**: open the sandbox in Settings and tap **Delete sandbox**. Wave Pool asks first and says how
-  many chats it has. Deleting it removes the sandbox, **all of its chats**, **every file in its
-  folder**, its browser sign-ins and its site exceptions from this phone, and can't be undone. The Default sandbox can't be deleted.
+  many chats it has. Deleting it removes the sandbox, **every file in its folder**, its browser sign-ins and its
+  site exceptions from this phone, and can't be undone. If it has chats, the box **Delete its N chats too** decides
+  what happens to them. Left unticked (the default), the chats stay in the list under **Sandbox removed**, in
+  Default's chat list: you can read and export them, but they can't send, and **Continue in a new chat** copies
+  nothing but your draft into a new chat. Ticked, they are deleted too. A chat never moves to another sandbox.
+  The Default sandbox can't be deleted.
 
 ### Browse a sandbox's files
 
 While the AI assistant is on, the file manager lists your sandboxes under **Sandboxes**, below your
 folders and tags in the sidebar (on a phone, open **☰**; on screens without the sidebar, each sandbox
-is a chip at the end of the folder chips). Tap a sandbox to see its folder:
+is a chip at the end of the folder chips). Tap a sandbox to see its folder. It opens in the same
+[file browser](tour.md#one-file-browser-everywhere) as your library, labelled **Sandbox: <name> · files**
+at the top so you can tell it apart from your library:
 
 - **Folders** come first, then files with their sizes. Tap a folder to open it; **Back** goes up one
-  level. The header shows where you are and how much of the sandbox's 256 MiB is used. Tap
+  level, and the breadcrumb (**Sandbox files** › **trip** › …) jumps straight to any folder above. The
+  header shows where you are and how much of the sandbox's 256 MiB is used. **Search** keeps the names
+  that match in this folder, and the sort menu orders files by **Name A–Z**, **Largest** or **Type**
+  (folders stay first). Tap
   **Refresh** to see files the assistant saved while the folder was open, or **Activity** (the history
   icon) to see the sandbox's [activity log](#sandbox-activity).
 - **Text files** (such as `.md`, `.txt`, `.csv`, `.json` or `.py`) open read-only inside Wave Pool,
@@ -906,16 +944,19 @@ can still read it there.
 
 ### Open files and browser from chat
 
-Swipe down on the chat header or tap **Files and browser** to reveal the workspace.
+Swipe down on the chat header or tap **Files and browser** to reveal the workspace. The **globe** beside
+it opens the sandbox's browser in one tap, on the workspace's Browser tab, and your chat stays where it was.
+When the sandbox's Network is off the globe is dimmed, and tapping it says why instead of opening anything.
 A **Standard | Code** switch at the top of the workspace chooses its mode. **Standard** is the calm
 chat-first view; **Code** adds the tabs for changes, parallel tasks and the terminal. Switching modes
 or tabs never leaves your conversation: the same chat, history, unsent draft, running reply and
 pending approval stay on the thread, and **Restore chat** is always at the bottom.
 
-- **Standard** has **Files** and **Browser**. **Files** opens the chat’s sandbox folder. **File scope**
+- **Standard** has **Files** and **Browser**. **Files** opens the chat’s sandbox folder in the same file
+  browser as the library and the sandbox screen (storage label, breadcrumbs, search and sort). **File scope**
   offers the library and peers or Downloads. **Browser** opens the browser for the same sandbox.
 - **Code** has **Files**, **Changes**, **Tasks** and **Terminal**. **Files** is the same sandbox folder,
-  with **Activity** and, when the chat has a worktree, a line showing its branch and folder. **Changes**
+  with **Activity** and, when the chat has a worktree, a line under the storage label showing its branch and folder. **Changes**
   shows the read-only Git diff (see [See changed files](#see-changed-files)). **Tasks** shows the chat's
   worktree and the other parallel tasks in the sandbox (see
   [Parallel tasks with Git worktrees](#parallel-tasks-with-git-worktrees)). **Terminal** is your own shell
@@ -924,7 +965,7 @@ pending approval stay on the thread, and **Restore chat** is always at the botto
 The workspace remembers the mode and tab for each chat. **Browser** is only offered in Standard, so
 switching to Code hides any page that was showing; returning to Standard's **Browser** tab brings the
 same page back. Swipe up on the chat bar, tap **Restore chat**, or use Android Back to return to the
-draft. Back in a sandbox subfolder goes up one folder first.
+draft. Back in a sandbox subfolder goes up one folder first; the breadcrumb jumps to any folder above.
 
 A pending permission request opens a sheet over the workspace. **Later** dismisses the sheet and
 leaves the request pending. Use **Review** in the pending bar to open it again. Use

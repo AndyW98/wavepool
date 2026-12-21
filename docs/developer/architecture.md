@@ -383,7 +383,14 @@ It is not a view onto the library: library access is one of its settings
 - **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
   is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its controls,
   **Rename** and (not for Default) **Delete sandbox**, which confirms with the chat count
-  (`AiDao.countChatsInSandbox`) and says the chats and folder go too. **New sandbox** creates one.
+  (`AiDao.countChatsInSandbox`) and a **Delete its N chats too** checkbox (unticked by default):
+  `Sandboxes.delete(id, deleteChats)`. **New sandbox** creates one.
+- **Chat list (#155, #156)** `ui/ai/SandboxSidebar.kt` (`SessionPanel`, `SessionRow`) and `ChatOptionsMenu.kt`: a compact **+**
+  (`NEW_CHAT`, 48 dp, with a tooltip) beside the search field replaces the old New chat row; it calls
+  `newChatIn(sandbox.id, …)`. Each row's text area is `combinedClickable` (tap opens, long-press opens the menu) with
+  a `CustomAccessibilityAction` "Chat options", and a separate **⋮** button ("Chat options for <title>") opens the
+  same `ChatOptionsMenu`: rename, pin/unpin, export (`ChatViewModel.exportData`, the chat panel's
+  `ChatExportDialog`) and delete behind a confirmation (disabled while the chat runs). There is no move action.
 - **Session binding (#136)** `ui/ai/ChatSandboxBar.kt`: a chat is bound to the sandbox it was created in for
   life. Nothing changes `ai_chats.sandboxId` after the insert: there is no DAO query for it and no view-model
   call (`SandboxesTest` checks both). The bar under the chat header shows the sandbox name and `sandboxSummary`
@@ -395,8 +402,12 @@ It is not a view onto the library: library access is one of its settings
   (`ChatViewModel.sandboxForNewChat`, always an explicit id). It never retargets an existing chat. Branches
   copy their chat's sandbox. `AiAgent` still reads the chat's sandbox settings every round, so a change to the
   sandbox's own settings applies mid-reply.
-- **Removed sandbox**: deleting a sandbox cascades to its chats, so a chat row whose sandbox is gone exists
-  only as a dangling reference (e.g. a row read before the delete). Enforcement fails closed
+- **Removed sandbox**: since database 31 `ai_chats.sandboxId` has no foreign key (auto-migration 30 → 31), so
+  **Delete sandbox** can keep the chats (`SandboxDao.delete(id, deleteChats = false)`): they keep the deleted
+  id, which is neither null nor Default, and so are "removed" by `Sandboxes.isRemoved`/`sandboxRemoved`
+  (migration 28's null → Default rewrite is not repeated; nothing re-binds them). With `deleteChats = true` the
+  DAO deletes the chats itself; the sandbox's `ai_worktrees` rows always go (their folders do). A chat row whose
+  sandbox is gone is also what a row read before a delete looks like. Enforcement fails closed
   (`settingsForChat` → `ALL_OFF`, no folder, no browser, `executionTargetForChat` → null), and
   `Sandboxes.isRemoved` makes `ChatSession` refuse the turn before any model request (`SANDBOX_REMOVED`). The UI
   (`sandboxRemoved`) shows **Sandbox removed**, disables the composer, voice, branching and retry, and offers
@@ -409,8 +420,8 @@ It is not a view onto the library: library access is one of its settings
   is `default`); migration 27 → 28 (`migration27To28`, hand-written because it changes rows, not the schema)
   writes `default` into rows that had null and, if such rows exist and Default's row doesn't, inserts Default
   with the settings `ensureDefault` would have seeded (`StillwaterDatabase.create(context, defaultSandbox)`,
-  passed from `AppContainer`), so the foreign key holds. Readers still treat null as Default. The foreign key
-  cascades: deleting a sandbox deletes its chats.
+  passed from `AppContainer`), so the foreign key held. Readers still treat null as Default. Migration 30 → 31 drops that
+  foreign key (see Removed sandbox): deleting a sandbox deletes its chats only when asked.
 - **Default** (id and folder `default`) always exists. `Sandboxes.ensureDefault()` inserts it on first use
   (fresh install, upgrade, or after "Delete all AI data") rather than in a Room callback; the only other
   insert is migration 27 → 28's, with the same settings, when old chats need the row. The first call also moves the pre-sandbox workspace (a JSON map in the
@@ -735,7 +746,7 @@ Reading the phone's screen through an opt-in `AccessibilityService`. Policy back
   the real service against other apps, the restricted-settings flow, the notification, Advanced
   Protection, `FLAG_SECURE` and `accessibilityDataSensitive` behaviour can't be tested in Robolectric.
 
-### User terminal (#105)
+### User terminal (#105, #153)
 
 The owner's own shell, reached from the terminal panel (`ui/ai/TerminalPanel.kt`), is separate from the assistant's
 harnesses, tools and approvals: nothing in `AiAgent`, the action registry or a `HarnessAdapter` can open, drive or
@@ -758,9 +769,13 @@ see it. A manual terminal therefore works while no harness exists, and harness e
   terminal** is the confirmation); `open` reuses a running session and replaces an ended or refused one; `close`,
   `closeSandbox` and `closeAll` end processes. Turning AI off (`aiSettings.onDisabled`), deleting a sandbox
   (`Sandboxes.onDeleted`) and "Delete all AI data" close the matching sessions so no shell is left behind.
-- **Access and wording.** `TerminalAccess` is pure policy: only the built-in Android host has a shell; Code mode
-  passes the chat's or sandbox's execution host, so a remote host or Termux target returns
-  `TerminalState.Unsupported` and a clear refusal, never a silent local shell.
+- **Access and wording.** `TerminalAccess` is pure policy. Code mode passes the chat's or sandbox's execution host
+  and its kind (`TerminalTarget.hostKind`); `availability` names the shell: This phone gets the **Phone shell
+  (sh)**, said plainly to be Android's `sh`, not Termux and not Bash (kept, because it is honestly what the built-in
+  environment has); Termux and paired computers get a PTY from their OpenCode server (`HostShellTerminalBackend`,
+  see [Harnesses](harnesses.md#terminal-on-an-opencode-host-153)) in the sandbox's folder there; a host that isn't
+  saved any more gets `TerminalState.Unsupported` and **Open terminal** is disabled with the reason, never a silent
+  local shell. `Terminals` routes by host (`backend` for the phone, `hostBackend` + `hostOf` for OpenCode hosts).
   `TerminalAccess.notice` / `terminalNotice(sandboxName, host, cwd)` states: *"This terminal is yours: commands run
   outside the agent's approvals and aren't in the agent's task log."* and shows host, sandbox, folder, connection
   and permissions. A terminal is **owner-operated and is not a sandbox boundary**: its commands are not checked by
@@ -771,8 +786,9 @@ see it. A manual terminal therefore works while no harness exists, and harness e
   (#91, below) and takes `Terminals`, the `TerminalTarget`, sandbox name and an optional chat id; it shows the
   notice and host/cwd/permissions before a **Start terminal** button, then a
   monospace selectable output area and an input row with Run, history and copy/clear/stop buttons.
-- **Limitations.** No PTY: no prompt, colours, cursor keys or Ctrl-C; `resize` is accepted and reported as a no-op
-  note. Remote and Termux host terminals are not implemented in this slice. The changed-files diff viewer (#104,
+- **Limitations.** The phone shell has no PTY: no prompt, colours, cursor keys or Ctrl-C; `resize` is a no-op note.
+  A host's PTY (`TerminalHandle.interactive`) echoes input itself (no local echo), takes Ctrl-C (`interrupt`) and
+  applies resizes; output is plain text (escape sequences dropped), so full-screen programs don't render. The changed-files diff viewer (#104,
   below) shows the shell's edits in the sandbox/worktree folder; #91 mounts both panels in Code mode.
   Needs checking on a real device: starting `/system/bin/sh` from the app process, interactive stdin over the pipe,
   output and exit observation, capping under noisy commands, killing a shell with a child process, and deleting a
@@ -794,7 +810,7 @@ manager and the assistant's sandbox file tools.
   per chat (`chatId` primary key, foreign key to `ai_chats.id` `ON DELETE CASCADE`), `sandboxId` (indexed),
   `branch`, `baseBranch`, `path` (relative to the sandbox folder), `createdAt`, `updatedAt`, `state`
   (`ACTIVE`/`MERGED`/`REMOVED`) and `mergeStatus` (`UNKNOWN`/`CLEAN`/`CONFLICT`/`MERGED`/`UNAVAILABLE`).
-  Deleting a chat deletes its row; deleting a sandbox cascades through its chats; `AiDao.wipeAll` deletes
+  Deleting a chat deletes its row; deleting a sandbox deletes its worktree rows (and its chats only when asked, see Removed sandbox); `AiDao.wipeAll` deletes
   `ai_worktrees` before the chats, and "Delete all AI data" removes the sandbox folders (including
   `.worktrees/`) whole.
 - **Git port** `ai/worktree/GitRunner` (`GitResult`: exit code, stdout, stderr or an unavailable error).
@@ -1343,6 +1359,16 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
+- **One sidebar** (#149, #152, #159): `AppRail` (`ui/shell/AppSidebar.kt`) is the only navigation rail: Chat, this
+  device (`LOCAL_FILES`) and peers, the sandbox tiles (`SandboxTile`) and **New sandbox**, then Downloads and the
+  one global Settings at the foot. `sidebarMode(widthClass)` puts it at the screen's edge (`PERMANENT`, medium and
+  expanded) or in the phone's `SidebarDrawer` (`DRAWER`, compact), which the chat (beside the session list) and
+  the library (beside the folders) both use. `SandboxSidebar` is now only the selected sandbox's session list; the
+  rail is passed in as a slot. The rail and `ChatPanel` share one `ChatViewModel` (`rememberChatViewModel`), so the
+  selected sandbox is the chat's (`sidebarSandboxId`, persisted as `lastSandboxId`); the chat drawer's open state
+  is a `rememberSaveable` in `StillwaterRoot`, so it survives rotation, folding and recreation. `RailHooks` let
+  each host react (close a drawer, open the chat's sidebar after picking a sandbox from the library). Tests:
+  `UnifiedSidebarUiTest`, with the reusable `ShellWidth` qualifiers in `app/src/test/.../ui/ShellWidths.kt`.
 - Navigation is a small back stack in `AppViewModel` (Chat, Library, Player, Reader, Note, Image, Settings,
   Downloads, Storage, the sandbox screens). Its root is the home screen (#89): `Screen.Chat` while
   `aiSettings.enabled`, otherwise `Screen.Library`. `canGoBack` (stack size > 1) enables the shell's
@@ -1377,6 +1403,26 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
   Expanded widths (side by side with the files); on Compact and Medium, where it would be a sheet over the
   files showing the same file-less chat as the home, it calls `goHome()` instead. Player, reader and note
   keep the companion chat, which is about their file.
+- **One file browser (#151).** `ui/files/` is the shared browser for every place that lists files.
+  `FileBrowserModel.kt` is pure: `FileSourceKind` (LIBRARY, PEER, SANDBOX), `FileCapabilities` (what a source
+  allows: `library(aiOn)`, `PEER`, `sandbox(copyToLibrary)`; `readOnly` when nothing can change), and
+  `FileBrowserSource` (kind, name, capabilities, peer `online`, worktree `scope`) whose `label` is the
+  always-visible storage context ("This device · Library", "<peer> · streamed · read-only" / "· offline",
+  "Sandbox: <name> · files"); `FileBrowserNav` builds breadcrumbs (`sandboxCrumbs(path)`, `libraryCrumbs`),
+  `parent`, and `arrange(entries, EntrySort, query)` (folders first; name, largest or type; name filter).
+  `FileBrowser.kt` draws `FileBrowserFrame` (tag `file-browser`): `StorageContextBar` (tag
+  `file-browser-context`, read as "Storage: <label>", with the worktree note under it), `Breadcrumbs`, the
+  subtitle, `FileSearchField` (inline from 560dp, a search button below that), the source's actions, a
+  `controls` slot and the content; plus `EntrySortControls` and `FileEntryRow`, whose ⋮ only lists the
+  source's capabilities. Mounts: `LibraryPane` (wide and compact, this device or a peer: the FAB, folder
+  chips, selection-bar actions, favourites filter and **All devices** come from the capabilities; the
+  compact app bar keeps the search), `SandboxFolderScreen` (the file manager's `Screen.Sandbox`, with a Back
+  button and `AppViewModel.openSandboxFolder` for crumbs, which pops back to that folder's screen when it is
+  in the stack) and the chat workspace's Standard and Code **Files** (`ProjectWorkspace.SandboxFiles` →
+  `SandboxFolderScreen(showBack = false)`, crumbs set the saved path). Each mount shows one source's rows:
+  library cards come from that source's `LibrarySource`, sandbox entries from `SandboxFiles`, and
+  cross-device search stays `SearchGroup`s (locked decision 4). Tests: `FileBrowserModelTest`,
+  `FileBrowserUiTest`; renders `phone-sandbox-files`, `foldable-sandbox-files`.
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into
@@ -1636,3 +1682,12 @@ fixed repository URLs. It bounds the response sizes and removes partial download
 or cancellation. Before the APK reaches the installer's dedicated FileProvider directory, Android's
 package parser must report the expected package name, version and signing certificates. Store-installed apps and devices
 with installation restrictions use their own update path. Android owns the final install and consent.
+
+### Creating a sandbox with its settings (#157)
+
+`Sandboxes.create(name, NewSandboxConfig)` writes the sandbox's settings, `Runs on` target and default model in the
+same insert as the row, so a new sandbox is never visible half-configured. `NewSandboxDialog` (`ui/ai`) is the only
+create UI (sidebar **+**, a chat's **New sandbox…**, Settings → AI → Sandboxes). Its **Options** show
+`SandboxSettingFields` (`ui/settings/SandboxesSection.kt`), the same composable the sandbox settings dialog uses, so
+the two can't drift: add a setting there once. The create form keeps its choices in a `NewSandboxConfig` saved across
+rotation; the edit form writes each change straight to the saved sandbox.

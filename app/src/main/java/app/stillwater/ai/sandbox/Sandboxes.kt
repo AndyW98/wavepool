@@ -123,13 +123,21 @@ class Sandboxes(
     /** The Default sandbox's folder, created if missing. */
     suspend fun defaultFolder(): File = folderOf(ensureDefault())
 
-    /** A new sandbox with every setting off and an empty folder of its own. */
-    suspend fun create(name: String): SandboxEntity {
+    /**
+     * A new sandbox and an empty folder of its own. With no [config] every setting is off; otherwise the chosen
+     * settings, where it runs and its default model are written in the same insert as the sandbox (#157).
+     */
+    suspend fun create(name: String, config: NewSandboxConfig = NewSandboxConfig()): SandboxEntity {
         val clean = name.trim()
         require(clean.isNotEmpty()) { "A sandbox needs a name" }
         val id = newId()
         val now = clock()
-        val sandbox = SandboxEntity(id, clean, folder = id, createdAt = now, updatedAt = now)
+        val target = config.target?.takeIf { it != ExecutionTarget.BUILT_IN }
+        val sandbox = SandboxEntity(
+            id, clean, folder = id, createdAt = now, updatedAt = now,
+            executionHostId = target?.hostId, harnessId = target?.harnessId,
+            defaultConnectionId = config.defaultConnectionId,
+        ).withSettings(config.settings)
         folderOf(sandbox) // validates the folder name before anything is written
         dao.insert(sandbox)
         withContext(Dispatchers.IO) { folderOf(sandbox).mkdirs() }
@@ -177,13 +185,14 @@ class Sandboxes(
     suspend fun clearExecutionHost(hostId: String) = dao.clearExecutionHost(hostId, clock())
 
     /**
-     * Deletes a sandbox, its chats (cascade), its site rules, its folder and its browser profile (#25). The Default
-     * sandbox can't be deleted.
+     * Deletes a sandbox, its site rules, its folder and its browser profile (#25), and its chats when [deleteChats]
+     * (the default). Kept chats are never moved to another sandbox (#136): they keep the deleted id, so
+     * [isRemoved] is true for them and they are read-only. The Default sandbox can't be deleted.
      */
-    suspend fun delete(id: String) {
+    suspend fun delete(id: String, deleteChats: Boolean = true) {
         require(id != DEFAULT_ID) { "The Default sandbox can't be deleted" }
         val sandbox = dao.get(id) ?: return
-        dao.delete(id)
+        dao.delete(id, deleteChats)
         // Close owner shells and forget other per-sandbox resources before the folder disappears (#105).
         onDeleted(sandbox)
         withContext(Dispatchers.IO) { folderOf(sandbox).deleteRecursively() }

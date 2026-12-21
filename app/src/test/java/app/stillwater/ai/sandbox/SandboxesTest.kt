@@ -69,6 +69,37 @@ class SandboxesTest {
         assertEquals(listOf(first), db.sandboxes().observeAll().first())
     }
 
+    @Test fun `create with no config is all off and runs on this phone`() = runBlocking {
+        val made = sandboxes.create("Plain")
+        assertEquals(SandboxSettings.ALL_OFF, made.settings)
+        assertNull(made.executionHostId)
+        assertNull(made.harnessId)
+        assertNull(made.defaultConnectionId)
+    }
+
+    @Test fun `create stores the chosen settings, target and model with the sandbox`() = runBlocking {
+        val chosen = SandboxSettings(
+            SandboxSwitch.ASK, SandboxLibraryAccess.READ_ONLY, SandboxSwitch.ON, browser = true,
+            onDeviceOnly = true, phoneControl = PhoneControlGrant.READ,
+        )
+        val made = sandboxes.create(
+            " Lab ",
+            NewSandboxConfig(chosen, app.stillwater.ai.agent.ExecutionTarget("h1", "opencode"), "conn1"),
+        )
+        val stored = sandboxes.get(made.id)!!
+        assertEquals("Lab", stored.name)
+        assertEquals(chosen, stored.settings)
+        assertEquals("h1", stored.executionHostId)
+        assertEquals("opencode", stored.harnessId)
+        assertEquals("conn1", stored.defaultConnectionId)
+        assertEquals(chosen, sandboxes.settingsForChat(made.id))
+    }
+
+    @Test fun `a built-in target in the config is stored as none`() = runBlocking {
+        val made = sandboxes.create("Phone", NewSandboxConfig(target = app.stillwater.ai.agent.ExecutionTarget.BUILT_IN))
+        assertNull(sandboxes.get(made.id)!!.executionHostId)
+    }
+
     @Test fun `a chat without a sandbox, or with an unknown one, belongs to Default`() = runBlocking {
         assertEquals(Sandboxes.DEFAULT_ID, sandboxes.forChat(null).id)
         assertEquals(Sandboxes.DEFAULT_ID, sandboxes.forChat("gone").id)
@@ -149,6 +180,22 @@ class SandboxesTest {
         val renamed = sandboxes.get(work.id)!!
         assertEquals("Taxes", renamed.name)
         assertEquals(300L, renamed.updatedAt)
+    }
+
+    @Test fun `deleting a sandbox can keep its chats as removed-sandbox chats`() = runBlocking {
+        sandboxes.ensureDefault()
+        val work = sandboxes.create("Work")
+        db.ai().createChat(chat("in-work", work.id))
+        db.ai().createChat(chat("in-default", null))
+
+        sandboxes.delete(work.id, deleteChats = false)
+
+        assertNull(sandboxes.get(work.id))
+        val kept = db.ai().getChat("in-work")!!
+        assertEquals(work.id, kept.sandboxId) // not Default, not null
+        assertTrue(sandboxes.isRemoved(kept.sandboxId))
+        assertEquals(SandboxSettings.ALL_OFF, sandboxes.settingsForChat(kept.sandboxId))
+        assertEquals(setOf("in-work", "in-default"), db.ai().observeChats().first().map { it.id }.toSet())
     }
 
     @Test fun `deleting a sandbox deletes its chats and folder but Default stays`() = runBlocking {

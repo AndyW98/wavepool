@@ -74,10 +74,11 @@ app/src/main/java/app/stillwater/
                       opencode/ (OpenCode over HTTP, #75), remote/PinnedTls (#78), ExecutionHosts + HarnessStore
                       (ai_hosts, ai_harness_sessions); ChatSession.replyThroughHarness runs external chats (#128);
                       termux/ (Set up Termux, #77: TermuxBridge runs only the fixed TermuxScripts via RUN_COMMAND)
-  ai/terminal         owner's own terminal (#105): TerminalBackend/LocalShellTerminalBackend (ProcessBuilder sh in the
-                      sandbox or worktree folder), Terminals (one session per sandbox and chat/user), pure
-                      TerminalScreenModel; independent of harnesses, tools and approvals; UI panel
-                      ui/ai/TerminalPanel.kt in Code mode's Terminal tab
+  ai/terminal         owner's own terminal (#105, #153): TerminalBackend; LocalShellTerminalBackend (the phone shell, sh in
+                      the sandbox or worktree folder) and HostShellTerminalBackend (a PTY over OpenCode's WebSocket on
+                      Termux or a paired computer), Terminals (one session per sandbox and chat/user), TerminalAccess
+                      (which shell per host), pure TerminalScreenModel/TerminalTextFilter; independent of harnesses,
+                      tools and approvals; UI panel ui/ai/TerminalPanel.kt in Code mode's Terminal tab
   ai/phone            phone control (#86): PhoneScreen port + ScreenRead/ScreenNode, ScreenOutline (redacted text outline),
                       PhoneReadScreenAction (phone_read_screen), PhoneDenylist, PhoneControl (grants, indicator, kill switch),
                       PhoneControlService (opt-in AccessibilityService, reads on demand); grant per sandbox (PhoneControlGrant)

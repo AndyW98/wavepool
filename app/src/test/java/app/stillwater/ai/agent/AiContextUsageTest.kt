@@ -13,4 +13,14 @@ class AiContextUsageTest {
         )
         assertEquals(21L, estimateContextTokens(messages, "abcd", "abcd", "abcd"))
     }
+
+    @Test fun `the breakdown splits messages, instructions and draft`() {
+        val messages = listOf(AiMessageEntity("user", "chat", AiRole.USER, "12345678", null, 1))
+        val b = estimateContextBreakdown(messages, "abcd", "abcd", "")
+        assertEquals(6L, b.messages)
+        assertEquals(5L, b.instructions)
+        assertEquals(5L, b.draft)
+        assertEquals(16L, b.total)
+        assertEquals(0L, estimateContextBreakdown(emptyList(), "", "", null).total)
+    }
 }

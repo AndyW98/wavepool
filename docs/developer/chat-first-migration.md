@@ -27,11 +27,12 @@ any screen below returns to the home screen, and Back from the home screen leave
 
 | Before | Phone (compact) | Unfolded foldable (medium) | Tablet (expanded) |
 |---|---|---|---|
-| Library (This device) | **Tools › Files** | **Tools › Files**, or This device on the rail | **Tools › Files**, or This device on the rail |
-| Another device's library | **Tools › Files**, then **☰** and the device | The device on the rail | The device on the rail |
+| Library (This device) | The phone icon in the sidebar (**☰**), or **Tools › Files** | The phone icon on the rail, or **Tools › Files** | The phone icon on the rail, or **Tools › Files** |
+| Another device's library | The device in the sidebar (**☰**) | The device on the rail | The device on the rail |
 | Browser tab | **Tools › Browser** | **Tools › Browser** | **Tools › Browser** |
-| Downloads | **Tools › Files**, then **Downloads** | **Downloads** on the rail | **Downloads** on the rail |
-| Settings | The gear in the chat's header (also in the library's drawer) | The gear on the rail | The gear on the rail |
+| Downloads | **Downloads** in the sidebar (**☰**), or the library's top bar | **Downloads** on the rail | **Downloads** on the rail |
+| Settings | The gear at the foot of the sidebar (**☰**) | The gear at the foot of the rail | The gear at the foot of the rail |
+| Sandboxes and their chats | The sidebar (**☰** or Back on the chat) | The rail, chats docked beside it | The rail, chats docked beside it |
 | Companion chat over a file | Unchanged (sparkle on a video, PDF or note) | Unchanged | Unchanged, docked beside the files |
 | Library's sparkle | Returns to the chat home | Returns to the chat home | Docks the companion chat beside the files |
 
@@ -48,8 +49,9 @@ A book-style foldable is a phone when folded (compact width) and close to a smal
 unfolded (medium width, about 673dp in portrait). Folding or unfolding changes the layout but not
 the screen you're on:
 
-- On the chat home the conversation and an unsent draft stay; **Settings** moves between the
-  chat's header (folded) and the rail (unfolded).
+- On the chat home the conversation and an unsent draft stay; the one sidebar (#149) moves between
+  a drawer (folded) and the rail at the edge (unfolded), keeping the selected sandbox. There is
+  never a second rail.
 - On the library the device you were looking at stays selected.
 
 `ChatFirstMigrationUiTest` checks both by changing the width class in place. Android may also

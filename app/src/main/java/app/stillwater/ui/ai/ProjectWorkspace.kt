@@ -114,6 +114,9 @@ internal fun ProjectWorkspace(
     /** #105/#91: a non-zero request opens Code mode on the Terminal tab (from the chat header's Open terminal). */
     openTerminalRequest: Int = 0,
     onOpenTerminalRequestHandled: () -> Unit = {},
+    /** #158: a non-zero request returns to Standard mode (the one with the Browser tab) from the chat header's globe. */
+    openBrowserRequest: Int = 0,
+    onOpenBrowserRequestHandled: () -> Unit = {},
     modifier: Modifier,
 ) {
     val container = appContainer()
@@ -133,6 +136,12 @@ internal fun ProjectWorkspace(
     val codeTab = tabFor(WorkspaceMode.CODE, WorkspaceTab.fromName(codeTabName))
     val standardTab = standardTabFor(browserTab)
     val showingBrowser = mode == WorkspaceMode.STANDARD && standardTab == WorkspaceTab.BROWSER
+    LaunchedEffect(openBrowserRequest) {
+        if (openBrowserRequest > 0) {
+            modeName = WorkspaceMode.STANDARD.name
+            onOpenBrowserRequestHandled()
+        }
+    }
     LaunchedEffect(openTerminalRequest) {
         if (openTerminalRequest > 0) {
             modeName = WorkspaceMode.CODE.name
@@ -323,8 +332,8 @@ internal fun ProjectWorkspace(
                                 val workingDir = remember(worktreeRecord, sandboxDir) {
                                     worktreeFolder(worktreeRecord, sandboxDir)
                                 }
-                                // The chat's own host override wins over the sandbox's target; a remote/Termux
-                                // target gets TerminalAccess' clear refusal rather than silently using this phone.
+                                // The chat's own host override wins over the sandbox's target (#153): Termux and
+                                // paired computers get a shell there; a removed host gets a clear refusal, never this phone.
                                 val targetHostId = chat.executionHostId ?: sandbox.executionHostId
                                     ?: TerminalAccess.BUILT_IN_HOST_ID
                                 val targetHostName = if (targetHostId == TerminalAccess.BUILT_IN_HOST_ID) {
@@ -340,6 +349,9 @@ internal fun ProjectWorkspace(
                                         target = TerminalTarget(
                                             hostId = targetHostId,
                                             hostName = targetHostName,
+                                            hostKind = hosts.firstOrNull { it.id == targetHostId }?.kind?.let { kind ->
+                                                runCatching { app.stillwater.ai.harness.HostKind.valueOf(kind) }.getOrNull()
+                                            },
                                             sandboxId = sandbox.id,
                                             workingDir = workingDir,
                                             label = sandbox.name,
@@ -378,7 +390,10 @@ internal fun ProjectWorkspace(
     }
 }
 
-/** The sandbox folder and its path header, shared by Standard's Files and Code's Files. */
+/**
+ * The sandbox folder in the shared file browser (#151), the same component as the library and the file manager's
+ * sandbox screen; shared by Standard's Files and Code's Files. Breadcrumbs and system Back move between folders.
+ */
 @Composable
 private fun SandboxFiles(
     sandbox: SandboxEntity,
@@ -389,36 +404,19 @@ private fun SandboxFiles(
     refreshKey: Any?,
     worktreeNote: String?,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                path.ifEmpty { "Sandbox files" },
-                Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-            )
-            if (path.isNotEmpty()) TextButton(onClick = upFolder) { Text("Up one folder") }
-            TextButton(onClick = { navigation.openActivity(sandbox.id) }) { Text("Activity") }
-        }
-        worktreeNote?.let {
-            Text(
-                it,
-                Modifier.padding(horizontal = 12.dp, vertical = 2.dp).testTag(WORKTREE_SCOPE_TAG),
-                style = MaterialTheme.typography.bodySmall,
-                color = Sw.TextDim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        SandboxFolderScreen(
-            sandboxId = sandbox.id,
-            path = path,
-            onBack = upFolder,
-            onOpenFolder = onOpenFolder,
-            onOpenText = { navigation.openText(sandbox.id, it) },
-            onMessage = navigation.showMessage,
-            showHeader = false,
-            refreshKey = refreshKey,
-        )
-    }
+    SandboxFolderScreen(
+        sandboxId = sandbox.id,
+        path = path,
+        onBack = upFolder,
+        onOpenFolder = onOpenFolder,
+        onOpenText = { navigation.openText(sandbox.id, it) },
+        onMessage = navigation.showMessage,
+        onOpenActivity = { navigation.openActivity(sandbox.id) },
+        showBack = false,
+        refreshKey = refreshKey,
+        scope = worktreeNote,
+        initialName = sandbox.name,
+    )
 }
 
 @Composable
