@@ -503,6 +503,7 @@ fun StillwaterRoot(
                                                 onOpenText = { vm.open(Screen.SandboxFile(s.sandboxId, it)) },
                                                 onOpenActivity = { vm.open(Screen.SandboxActivity(s.sandboxId)) },
                                                 onMessage = vm::showMessage,
+                                                onOpenCrumb = { vm.openSandboxFolder(s.sandboxId, it) },
                                             )
                                         }
                                         is Screen.SandboxFile -> androidx.compose.runtime.key(s.sandboxId, s.path) {

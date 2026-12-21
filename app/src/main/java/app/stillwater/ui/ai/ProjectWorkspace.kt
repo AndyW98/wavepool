@@ -381,7 +381,10 @@ internal fun ProjectWorkspace(
     }
 }
 
-/** The sandbox folder and its path header, shared by Standard's Files and Code's Files. */
+/**
+ * The sandbox folder in the shared file browser (#151), the same component as the library and the file manager's
+ * sandbox screen; shared by Standard's Files and Code's Files. Breadcrumbs and system Back move between folders.
+ */
 @Composable
 private fun SandboxFiles(
     sandbox: SandboxEntity,
@@ -392,36 +395,19 @@ private fun SandboxFiles(
     refreshKey: Any?,
     worktreeNote: String?,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                path.ifEmpty { "Sandbox files" },
-                Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-            )
-            if (path.isNotEmpty()) TextButton(onClick = upFolder) { Text("Up one folder") }
-            TextButton(onClick = { navigation.openActivity(sandbox.id) }) { Text("Activity") }
-        }
-        worktreeNote?.let {
-            Text(
-                it,
-                Modifier.padding(horizontal = 12.dp, vertical = 2.dp).testTag(WORKTREE_SCOPE_TAG),
-                style = MaterialTheme.typography.bodySmall,
-                color = Sw.TextDim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        SandboxFolderScreen(
-            sandboxId = sandbox.id,
-            path = path,
-            onBack = upFolder,
-            onOpenFolder = onOpenFolder,
-            onOpenText = { navigation.openText(sandbox.id, it) },
-            onMessage = navigation.showMessage,
-            showHeader = false,
-            refreshKey = refreshKey,
-        )
-    }
+    SandboxFolderScreen(
+        sandboxId = sandbox.id,
+        path = path,
+        onBack = upFolder,
+        onOpenFolder = onOpenFolder,
+        onOpenText = { navigation.openText(sandbox.id, it) },
+        onMessage = navigation.showMessage,
+        onOpenActivity = { navigation.openActivity(sandbox.id) },
+        showBack = false,
+        refreshKey = refreshKey,
+        scope = worktreeNote,
+        initialName = sandbox.name,
+    )
 }
 
 @Composable
