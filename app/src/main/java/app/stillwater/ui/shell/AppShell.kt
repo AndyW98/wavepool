@@ -215,7 +215,14 @@ fun StillwaterRoot(
     val sidebar = sidebarMode(widthClass)
     var chatSidebarOpen by rememberSaveable { mutableStateOf(false) }
     val chatVm = if (aiEnabled) app.stillwater.ui.ai.rememberChatViewModel() else null
-    val rail: @Composable (RailHooks) -> Unit = { hooks -> AppRail(vm, chatVm, hooks) }
+    var namingSandbox by rememberSaveable { mutableStateOf(false) }
+    val rail: @Composable (RailHooks) -> Unit = { hooks -> AppRail(vm, chatVm, hooks, onNewSandbox = {
+        // The name field is in the chat's session panel: go there (on phones, in the opened drawer).
+        namingSandbox = true
+        if (screen != Screen.Chat) vm.goHome()
+        if (sidebar == SidebarMode.DRAWER) chatSidebarOpen = true
+        hooks.afterSandbox()
+    }) }
     // Picking a sandbox away from the chat shows its chats: in the phone's drawer, opened on return.
     val toSandboxChats = { if (sidebar == SidebarMode.DRAWER) chatSidebarOpen = true }
     var fullscreenRequested by remember { mutableStateOf(false) }
@@ -396,6 +403,7 @@ fun StillwaterRoot(
                                                 vm, wide = wide, browserSupported = browserSupported, onOpenBrowser = openBrowser,
                                                 rail = { rail(RailHooks(afterChat = { chatSidebarOpen = false })) },
                                                 sidebarOpen = chatSidebarOpen, onSidebarOpenChange = { chatSidebarOpen = it },
+                                                creatingSandbox = namingSandbox, onCreatingSandboxChange = { namingSandbox = it },
                                                 toolsMenu = toolsMenu,
                                                 projectNavigation = projectNavigation,
                                                 workspaceBrowser = chatWorkspaceBrowser,
@@ -589,6 +597,8 @@ private fun HomeChat(
     rail: @Composable () -> Unit,
     sidebarOpen: Boolean,
     onSidebarOpenChange: (Boolean) -> Unit,
+    creatingSandbox: Boolean,
+    onCreatingSandboxChange: (Boolean) -> Unit,
     toolsMenu: @Composable () -> Unit,
     projectNavigation: ProjectNavigation,
     workspaceBrowser: ChatWorkspaceBrowser,
@@ -608,6 +618,7 @@ private fun HomeChat(
         sidebar = if (wide) app.stillwater.ui.ai.SidebarPlacement.DOCKED else app.stillwater.ui.ai.SidebarPlacement.OVERLAY,
         rail = if (wide) null else rail,
         sidebarOpen = sidebarOpen, onSidebarOpenChange = onSidebarOpenChange,
+        creatingSandbox = creatingSandbox, onCreatingSandboxChange = onCreatingSandboxChange,
         actions = { toolsMenu() },
     )
 }

@@ -21,14 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,7 +52,6 @@ import app.stillwater.ui.AppViewModel
 import app.stillwater.ui.Screen
 import app.stillwater.ui.ai.AddSandboxTile
 import app.stillwater.ui.ai.ChatViewModel
-import app.stillwater.ui.ai.NEW_SANDBOX
 import app.stillwater.ui.ai.SandboxRailWidth
 import app.stillwater.ui.ai.SandboxStatus
 import app.stillwater.ui.ai.SandboxTile
@@ -109,6 +105,8 @@ internal fun AppRail(
     vm: AppViewModel,
     chat: ChatViewModel?,
     hooks: RailHooks = RailHooks(),
+    /** Asks the shell to name a new sandbox (in the chat's session panel, which the shell shows). */
+    onNewSandbox: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val screen by vm.screen.collectAsStateWithLifecycle()
@@ -117,7 +115,6 @@ internal fun AppRail(
     val queued by vm.queueCount.collectAsStateWithLifecycle()
     val sandboxes by vm.sandboxes.collectAsStateWithLifecycle()
     var settingsFor by rememberSaveable { mutableStateOf<String?>(null) }
-    var naming by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier.width(AppRailWidth).fillMaxHeight().background(Sw.Rail).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -150,7 +147,7 @@ internal fun AppRail(
                         hooks.afterSandbox()
                     }, onOpenSettings = { settingsFor = it })
                 }
-                item(key = "add") { AddSandboxTile { naming = true } }
+                item(key = "add") { AddSandboxTile(onNewSandbox) }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -168,12 +165,6 @@ internal fun AppRail(
         }
     }
     settingsFor?.let { id -> SandboxSettingsDialog(id) { settingsFor = null } }
-    if (naming && chat != null) NewSandboxDialog(onDismiss = { naming = false }) { name ->
-        naming = false
-        chat.addSandbox(name)
-        if (screen != Screen.Chat) vm.goHome()
-        hooks.afterSandbox()
-    }
 }
 
 @Composable
@@ -197,19 +188,6 @@ private fun SandboxTiles(
             )
         }
     }
-}
-
-@Composable
-private fun NewSandboxDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(NEW_SANDBOX) },
-        text = { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true) },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        containerColor = Sw.Sidebar,
-    )
 }
 
 @Composable

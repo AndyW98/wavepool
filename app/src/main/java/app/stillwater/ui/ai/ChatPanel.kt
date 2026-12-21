@@ -121,6 +121,9 @@ internal fun ChatPanel(
     /** Whether the overlay sidebar is open: the shell keeps it, so it survives rotation, folding and other screens. */
     sidebarOpen: Boolean = false,
     onSidebarOpenChange: (Boolean) -> Unit = {},
+    /** Naming a new sandbox in the session panel (the rail's +); the shell keeps it. */
+    creatingSandbox: Boolean = false,
+    onCreatingSandboxChange: (Boolean) -> Unit = {},
     /** The chat home's navigation (#89), at the end of the header. */
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -176,7 +179,10 @@ internal fun ChatPanel(
     when (sidebar) {
         null -> chatColumn(modifier)
         SidebarPlacement.DOCKED -> Row(modifier) {
-            SandboxSidebar(vm, openChatId, sidebar, onChatOpened = {}, rail = null)
+            SandboxSidebar(
+                vm, openChatId, sidebar, onChatOpened = {}, rail = null,
+                creating = creatingSandbox, onCreatingChange = onCreatingSandboxChange,
+            )
             chatColumn(Modifier.weight(1f).fillMaxHeight())
         }
         SidebarPlacement.OVERLAY -> Box(modifier) {
@@ -187,7 +193,8 @@ internal fun ChatPanel(
             SidebarDrawer(sidebarOpen, onClose = { onSidebarOpenChange(false) }) { drawerModifier ->
                 SandboxSidebar(
                     vm, openChatId, sidebar, onChatOpened = { onSidebarOpenChange(false) },
-                    rail = rail, modifier = drawerModifier,
+                    rail = rail, creating = creatingSandbox, onCreatingChange = onCreatingSandboxChange,
+                    modifier = drawerModifier,
                 )
             }
         }

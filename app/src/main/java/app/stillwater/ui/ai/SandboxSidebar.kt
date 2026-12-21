@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,6 +109,9 @@ internal fun SandboxSidebar(
     placement: SidebarPlacement,
     onChatOpened: () -> Unit,
     rail: (@Composable () -> Unit)?,
+    /** Naming a new sandbox (the rail's +): the panel shows the name field instead of the chats. */
+    creating: Boolean = false,
+    onCreatingChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val sandboxes by vm.sandboxList.collectAsStateWithLifecycle(emptyList())
@@ -119,7 +124,10 @@ internal fun SandboxSidebar(
         rail?.invoke()
         val panel = Modifier.fillMaxHeight().background(Sw.Sidebar)
             .let { if (placement == SidebarPlacement.DOCKED) it.width(DockedSessionListWidth) else it.weight(1f) }
-        if (selected != null) SessionPanel(
+        if (creating) SandboxNamePane(panel, onCancel = { onCreatingChange(false) }, onCreate = {
+            vm.addSandbox(it)
+            onCreatingChange(false)
+        }) else if (selected != null) SessionPanel(
             vm, selected, chats, sandboxes, tasks, openChatId, compact = placement == SidebarPlacement.DOCKED,
             onChatOpened = onChatOpened, onOpenSettings = { settingsFor = selected.id }, modifier = panel,
         ) else Box(panel)
@@ -181,7 +189,21 @@ internal fun SandboxTile(
     }
 }
 
-/** The rail's + tile: names a new sandbox (#149: a dialog, since the rail may sit outside any sidebar panel). */
+@Composable
+private fun SandboxNamePane(modifier: Modifier, onCancel: () -> Unit, onCreate: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    BackHandler(onBack = onCancel)
+    Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(NEW_SANDBOX, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text("Create") }
+        }
+    }
+}
+
+/** The rail's + tile: names a new sandbox in the chat's session panel. */
 @Composable
 internal fun AddSandboxTile(onAdd: () -> Unit) {
     Box(
