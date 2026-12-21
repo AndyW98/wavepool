@@ -383,7 +383,14 @@ It is not a view onto the library: library access is one of its settings
 - **Settings screen** `ui/settings/SandboxesSection.kt`: Settings → AI → Sandboxes, shown only while AI
   is on. Lists every sandbox (Default first) with a one-line summary; tapping one opens its controls,
   **Rename** and (not for Default) **Delete sandbox**, which confirms with the chat count
-  (`AiDao.countChatsInSandbox`) and says the chats and folder go too. **New sandbox** creates one.
+  (`AiDao.countChatsInSandbox`) and a **Delete its N chats too** checkbox (unticked by default):
+  `Sandboxes.delete(id, deleteChats)`. **New sandbox** creates one.
+- **Chat list (#155, #156)** `ui/ai/SandboxSidebar.kt` (`SessionPanel`, `SessionRow`) and `ChatOptionsMenu.kt`: a compact **+**
+  (`NEW_CHAT`, 48 dp, with a tooltip) beside the search field replaces the old New chat row; it calls
+  `newChatIn(sandbox.id, …)`. Each row's text area is `combinedClickable` (tap opens, long-press opens the menu) with
+  a `CustomAccessibilityAction` "Chat options", and a separate **⋮** button ("Chat options for <title>") opens the
+  same `ChatOptionsMenu`: rename, pin/unpin, export (`ChatViewModel.exportData`, the chat panel's
+  `ChatExportDialog`) and delete behind a confirmation (disabled while the chat runs). There is no move action.
 - **Session binding (#136)** `ui/ai/ChatSandboxBar.kt`: a chat is bound to the sandbox it was created in for
   life. Nothing changes `ai_chats.sandboxId` after the insert: there is no DAO query for it and no view-model
   call (`SandboxesTest` checks both). The bar under the chat header shows the sandbox name and `sandboxSummary`
@@ -395,8 +402,12 @@ It is not a view onto the library: library access is one of its settings
   (`ChatViewModel.sandboxForNewChat`, always an explicit id). It never retargets an existing chat. Branches
   copy their chat's sandbox. `AiAgent` still reads the chat's sandbox settings every round, so a change to the
   sandbox's own settings applies mid-reply.
-- **Removed sandbox**: deleting a sandbox cascades to its chats, so a chat row whose sandbox is gone exists
-  only as a dangling reference (e.g. a row read before the delete). Enforcement fails closed
+- **Removed sandbox**: since database 31 `ai_chats.sandboxId` has no foreign key (auto-migration 30 → 31), so
+  **Delete sandbox** can keep the chats (`SandboxDao.delete(id, deleteChats = false)`): they keep the deleted
+  id, which is neither null nor Default, and so are "removed" by `Sandboxes.isRemoved`/`sandboxRemoved`
+  (migration 28's null → Default rewrite is not repeated; nothing re-binds them). With `deleteChats = true` the
+  DAO deletes the chats itself; the sandbox's `ai_worktrees` rows always go (their folders do). A chat row whose
+  sandbox is gone is also what a row read before a delete looks like. Enforcement fails closed
   (`settingsForChat` → `ALL_OFF`, no folder, no browser, `executionTargetForChat` → null), and
   `Sandboxes.isRemoved` makes `ChatSession` refuse the turn before any model request (`SANDBOX_REMOVED`). The UI
   (`sandboxRemoved`) shows **Sandbox removed**, disables the composer, voice, branching and retry, and offers
@@ -409,8 +420,8 @@ It is not a view onto the library: library access is one of its settings
   is `default`); migration 27 → 28 (`migration27To28`, hand-written because it changes rows, not the schema)
   writes `default` into rows that had null and, if such rows exist and Default's row doesn't, inserts Default
   with the settings `ensureDefault` would have seeded (`StillwaterDatabase.create(context, defaultSandbox)`,
-  passed from `AppContainer`), so the foreign key holds. Readers still treat null as Default. The foreign key
-  cascades: deleting a sandbox deletes its chats.
+  passed from `AppContainer`), so the foreign key held. Readers still treat null as Default. Migration 30 → 31 drops that
+  foreign key (see Removed sandbox): deleting a sandbox deletes its chats only when asked.
 - **Default** (id and folder `default`) always exists. `Sandboxes.ensureDefault()` inserts it on first use
   (fresh install, upgrade, or after "Delete all AI data") rather than in a Room callback; the only other
   insert is migration 27 → 28's, with the same settings, when old chats need the row. The first call also moves the pre-sandbox workspace (a JSON map in the
@@ -799,7 +810,7 @@ manager and the assistant's sandbox file tools.
   per chat (`chatId` primary key, foreign key to `ai_chats.id` `ON DELETE CASCADE`), `sandboxId` (indexed),
   `branch`, `baseBranch`, `path` (relative to the sandbox folder), `createdAt`, `updatedAt`, `state`
   (`ACTIVE`/`MERGED`/`REMOVED`) and `mergeStatus` (`UNKNOWN`/`CLEAN`/`CONFLICT`/`MERGED`/`UNAVAILABLE`).
-  Deleting a chat deletes its row; deleting a sandbox cascades through its chats; `AiDao.wipeAll` deletes
+  Deleting a chat deletes its row; deleting a sandbox deletes its worktree rows (and its chats only when asked, see Removed sandbox); `AiDao.wipeAll` deletes
   `ai_worktrees` before the chats, and "Delete all AI data" removes the sandbox folders (including
   `.worktrees/`) whole.
 - **Git port** `ai/worktree/GitRunner` (`GitResult`: exit code, stdout, stderr or an unavailable error).
