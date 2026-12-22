@@ -30,6 +30,16 @@ internal fun ensureLocalModelMemory(info: ActivityManager.MemoryInfo, modelSize:
     }
 }
 
+/** Runs the memory guard [check]; if it refuses and [free] could give something up, runs it once more. */
+internal fun ensureMemoryAfterFreeing(free: () -> Boolean, check: () -> Unit) {
+    try {
+        check()
+    } catch (e: AiProviderException) {
+        if (!free()) throw e
+        check()
+    }
+}
+
 @Keep
 internal fun interface LlamaEvents {
     fun emit(eventJson: ByteArray)

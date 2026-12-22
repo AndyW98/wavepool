@@ -247,6 +247,9 @@ a **Voice**; Wave Pool remembers the voice you chose for each model. **Test** re
 read aloud. **Delete** removes a model from the phone. Chats, notes, voice mode and PDFs all use the voice you choose
 here. If that model isn't set up, Wave Pool says so; it never switches to another voice by itself.
 
+After reading, the voice stays loaded for a minute, so the next reply starts sooner. It is freed earlier if the phone
+is short of memory, the chat model needs the room, or you turn AI off.
+
 KittenTTS and Piper look words up in a pronunciation list. A word that isn't in it, such as a product name, is
 split into words they know ("Wave pool") or spelled out letter by letter.
 

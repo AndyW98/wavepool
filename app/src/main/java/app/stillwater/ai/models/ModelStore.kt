@@ -58,6 +58,16 @@ class ModelStore(
         UseCase.entries.filter { pending(it) }.forEach { jobs.enqueue(it, wifiOnly.value) }
     }
 
+    private val filesChanging = java.util.concurrent.CopyOnWriteArrayList<(UseCase?) -> Unit>()
+
+    /**
+     * [callback] runs before a use case's model files are deleted or replaced (null: every model's), so whoever has
+     * that model loaded can free it first.
+     */
+    internal fun onFilesChanging(callback: (UseCase?) -> Unit) { filesChanging += callback }
+
+    private fun changing(useCase: UseCase?) = filesChanging.forEach { it(useCase) }
+
     fun state(useCase: UseCase): StateFlow<ModelState> = states.getValue(useCase).asStateFlow()
 
     /** Whether the owner ticked [useCase] in Settings → AI. */
@@ -99,6 +109,7 @@ class ModelStore(
      */
     fun useHuggingFace(useCase: UseCase, spec: ModelSpec) {
         if (pending(useCase)) cancelSetup(useCase)
+        changing(useCase)
         setSelected(useCase, true)
         prefs.edit().putBoolean(pendingKey(useCase), true).putString(hfSpecKey(useCase), encodeSpec(spec)).apply()
         states.getValue(useCase).value = ModelState.Downloading(downloadedFraction(useCase))
@@ -153,6 +164,7 @@ class ModelStore(
                     stream.copyTo(out, 1 shl 16)
                 }
             }
+            changing(useCase)
             if (!tmp.renameTo(target)) {
                 target.delete()
                 if (!tmp.renameTo(target)) throw IOException("Can't save the model file")
@@ -170,6 +182,7 @@ class ModelStore(
 
     /** Drops the custom file; the default model is used again if it's on the phone. */
     fun backToDefault(useCase: UseCase) {
+        changing(useCase)
         prefs.edit().putBoolean(customKey(useCase), false).remove(customShaKey(useCase)).apply()
         customFile(useCase).delete()
         states.getValue(useCase).value = if (pending(useCase)) ModelState.Downloading(downloadedFraction(useCase)) else resolve(useCase)
@@ -177,6 +190,7 @@ class ModelStore(
 
     /** Deletes every file of [useCase]'s model (and stops its set-up). */
     fun delete(useCase: UseCase) {
+        changing(useCase)
         cancelSetup(useCase)
         prefs.edit().putBoolean(customKey(useCase), false).remove(customShaKey(useCase)).apply()
         customFile(useCase).delete()
@@ -189,6 +203,7 @@ class ModelStore(
 
     /** "Delete all AI data": stops every set-up and deletes every model file and choice made here. */
     fun deleteAll() {
+        changing(null)
         UseCase.entries.forEach(jobs::cancel)
         prefs.edit().clear().apply()
         root.deleteRecursively()

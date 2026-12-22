@@ -136,6 +136,20 @@ class ModelStoreTest {
         assertEquals(ModelState.Missing, store.state(u).value)
     }
 
+    @Test fun `whoever has a model loaded is told before its files are deleted or replaced`() = runBlocking {
+        val store = store()
+        root.mkdirs()
+        store.defaultFile(u).apply { parentFile?.mkdirs() }.writeText("GGUF")
+        val told = mutableListOf<String>()
+        store.onFilesChanging { told += "${it?.id} ${store.defaultFile(u).exists()} ${store.customFile(u).exists()}" }
+        files["content://x/m.gguf"] = "GGUF".toByteArray()
+        store.useCustom(u, "content://x/m.gguf")
+        store.backToDefault(u)
+        store.delete(u)
+        store.deleteAll()
+        assertEquals(listOf("${u.id} true false", "${u.id} true true", "${u.id} true false", "null false false"), told)
+    }
+
     @Test fun `deleting all AI data removes every model file, download and choice`() = runBlocking {
         val store = store()
         store.setUp(u)

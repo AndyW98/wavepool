@@ -1,6 +1,7 @@
 package app.stillwater
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -13,6 +14,21 @@ open class StillwaterApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         startBackgroundWork()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (isShortOfMemory(level)) freeIdleModels()
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        freeIdleModels()
+    }
+
+    private fun freeIdleModels() {
+        if (::container.isInitialized) container.localReadAloud.releaseNow()
     }
 
     /**
@@ -53,3 +69,12 @@ open class StillwaterApp : Application() {
         container.ytDlp.warmUp(container.appScope)
     }
 }
+
+/**
+ * Whether a trim [level] means memory is wanted back. "UI hidden" only means the app left the screen. The two
+ * "running" levels aren't sent from Android 14 on.
+ */
+@Suppress("DEPRECATION")
+internal fun isShortOfMemory(level: Int): Boolean =
+    level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+        level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
