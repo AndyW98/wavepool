@@ -88,6 +88,8 @@ app/src/main/java/app/stillwater/
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)
   ai/optimize         one-tap optimizer (#177): ModelTester (tests a model in a separate process, #172) and Optimizer
                       (chooses and sets up the best models for the device it runs on, #173); candidates in ai/models/ModelPool
+  ai/optimize         the optimizer (#177); its model tests (#172) run in the process :modeltest (ProcessModelTester,
+                      ModelTestService, ModelTestRunner), where StillwaterApp builds no AppContainer
   ai/speech           speech in the chat (AiSpeech, SpeechBackend incl. ON_DEVICE); WhisperEngine (JNI),
                       KokoroEngine and SherpaVoiceEngine (read aloud; models in OnDeviceVoices), RecordingTranscriber + TranscriptionWorker (transcript_of notes)
   ai/provider         HTTP and local text providers, including LlamaEngine (JNI)

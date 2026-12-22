@@ -113,12 +113,14 @@ For a later issue. Today **Settings → About → Open-source licences** lists e
 
 ## Test clips that may ship
 
-No audio is added yet. Hugging Face, openslr, Zenodo and Wikimedia downloads are blocked where this was written, so
-listen to each clip before adding it.
+The LJ Speech clips are in the app (#172); their transcripts were checked with speech recognition, not by ear. Nothing
+else is added yet. Hugging Face, openslr, Zenodo and Wikimedia downloads are blocked where this was written, so listen
+to each clip before adding it.
 
 | Use | Clip | Licence | Notes |
 |---|---|---|---|
 | Speech, with transcripts | `test_wavs/0.wav`, `1.wav`, `8k.wav` in the [Zipformer release](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2) | [LibriSpeech, CC BY 4.0](https://www.openslr.org/12) | Already on phones that have live speech. Downloadable here. The archive doesn't license the clips itself: they are taken to be LibriSpeech from the model's name and `trans.txt` |
+| Speech, with transcripts (**in the app**) | 18 clips of the [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/), in `assets/model-test-clips` | Public domain in the USA and, its author says, most likely elsewhere | A LibriVox reading. Copied from the test data of [coqui-ai/TTS](https://github.com/coqui-ai/TTS/tree/dev/tests/data/ljspeech). LibriSpeech is also made from LibriVox; whether the reader is in it wasn't checked |
 | Speech | `voice-zero/bill_boerst.wav`, `caro_davy.wav`, `peter_yearsley.wav`, `stuart_bell.wav` in [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices/tree/main/voice-zero) | CC0 | 0.5 to 1 MB each; no transcripts |
 | Music with singing | HoliznaCC0, [Highway Fever](https://freemusicarchive.org/music/holiznacc0/jesus-i-love-you-but-i-hate-myself/highway-fever) or [Sandman](https://freemusicarchive.org/music/holiznacc0/jesus-i-love-you-but-i-hate-myself/sandman) | CC0 1.0 | Cut a short excerpt. Instruments aren't listed |
 | Music with known parts | [BabySlakh](https://zenodo.org/records/4603870) | CC BY 4.0 | Synthesised, with a file per instrument, so separation can be scored. 16 kHz, one 883 MB archive |

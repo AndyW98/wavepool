@@ -1152,6 +1152,14 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   A custom model stays in use whatever is chosen beneath it (`usesCustom`). A file goes only when no other use case has it
   as its model: `delete` keeps a Whisper file that the other speech use case has and marks it removed for this one, and
   `deleteIfUnused` clears a replaced model. "Delete all AI data" removes the choices and the staging folder too.
+- **Testing a model (#172).** `AppContainer.modelTester` (`ai/optimize/ProcessModelTester`) runs each test in a new
+  process, `:modeltest`, through the unexported bound service `ModelTestService`. A model that crashes, hangs or runs out
+  of memory ends only that process: the test returns `ModelTestResult.Failed`, with `crashed` for a death. Cancelling a
+  test, a time-out and turning AI off kill the process. `StillwaterApp.onCreate` returns early there, so it has no
+  `AppContainer`, database or start-up work. Before a test, the tester waits for the device to cool (`HeatGate`: heat
+  forecast, else thermal status, else a fixed rest; at most 5 minutes) and for voice, chat and recording to finish, then
+  frees the app's own voice and chat model. `ModelTestRunner` does the work in the test process and
+  `ModelTestScoring.kt` holds the scoring. What each test measures is in [Testing](testing.md#model-tests-172).
 - **Jobs.** `OnDeviceJobs` holds the rules every model job follows: one at a time in the process
   (`oneAtATime`), `gate()` (stop with AI off, wait while recording or more urgent model work runs),
   `runUnlessRecording` and the work-folder rule (only the app's own cancel deletes it; a system stop resumes).

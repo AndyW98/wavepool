@@ -54,8 +54,8 @@ internal class SherpaVoiceEngine private constructor(
     companion object {
         /** Loads [model] from [dir], its installed folder; blocking. */
         @Throws(IOException::class)
-        fun open(model: UseCase, dir: File): SherpaVoiceEngine {
-            val config = sherpaVoiceConfig(model, dir, WhisperEngine.defaultThreads())
+        fun open(model: UseCase, dir: File, threads: Int = WhisperEngine.defaultThreads()): SherpaVoiceEngine {
+            val config = sherpaVoiceConfig(model, dir, threads)
             val name = OnDeviceVoices.of(model).name
             val reference = File(dir, ModelRegistry.VOICE_CLIP).takeIf { model == UseCase.VOICE_POCKET }?.let { readWav(it.readBytes()) }
             val words = File(dir, ModelRegistry.VOICE_LEXICON).takeIf { it.isFile }?.let(SpokenWords::load)

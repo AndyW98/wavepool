@@ -8,6 +8,7 @@ import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
 import app.stillwater.ai.AiSettings
 import app.stillwater.ai.actions.OpenLibraryFileAction
+import app.stillwater.ai.optimize.toolTestSpecs
 import app.stillwater.ai.plugins.AssistantPlugins
 import app.stillwater.ai.workspace.AiWorkspace
 import app.stillwater.ai.workspace.SandboxHttp
@@ -635,6 +636,19 @@ class AppContainer(context: Context) {
 
     private fun peerSourceFactory() = PeerSourceFactory { installId, state ->
         RemotePeerSource(installId, state, db.remote(), http, appScope, playback = playback)
+    }
+
+    /** #172: tests models for the optimizer in a process of their own. */
+    val modelTester: app.stillwater.ai.optimize.ModelTester by lazy {
+        app.stillwater.ai.optimize.ProcessModelTester(
+            app.stillwater.ai.optimize.BoundTestProcess(appContext), app.stillwater.ai.optimize.HeatGate.android(appContext),
+            enabled = aiSettings.enabled, busy = backgroundJobsMustWait(),
+            freeModels = {
+                withContext(Dispatchers.IO) { localReadAloud.releaseNow() }
+                localChatModel.releaseAndWait()
+            },
+            tools = { aiActions.actions.toolTestSpecs() },
+        )
     }
 
     // ---- backup ----

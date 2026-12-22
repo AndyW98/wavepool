@@ -96,6 +96,12 @@ internal class LocalChatModel(
 
     fun releaseNow() = schedule(0)
 
+    /** Frees the model and returns when its memory is back; a reply in progress is finished first. */
+    suspend fun releaseAndWait() {
+        keep()
+        lock.withLock { unload() }
+    }
+
     private fun schedule(afterMs: Long) = synchronized(releaseLock) {
         pendingRelease?.cancel()
         pendingRelease = scope.launch {
