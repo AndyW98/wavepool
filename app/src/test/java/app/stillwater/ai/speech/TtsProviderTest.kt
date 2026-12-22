@@ -61,7 +61,7 @@ class TtsProviderTest {
     }
 
     @Test fun `a backend can have only one provider`() {
-        val provider = KokoroTtsProvider(OnDeviceReadAloud(open = { FakeEngine(mutableListOf()) }, play = {}))
+        val provider = OnDeviceTtsProvider(OnDeviceReadAloud(open = { FakeEngine(mutableListOf()) }, play = {}))
         assertThrows(IllegalArgumentException::class.java) { TtsProviders(listOf(provider, provider)) }
     }
 

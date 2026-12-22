@@ -5,7 +5,16 @@ package app.stillwater.ai.models
  * [available] is false until the app can run the use case's engine: such use cases are listed in the registry
  * (and the licences screen) but not offered in Settings yet.
  */
-enum class UseCase(val id: String, val title: String, val available: Boolean = true) {
+enum class UseCase(
+    val id: String,
+    val title: String,
+    val available: Boolean = true,
+    /**
+     * A voice model that can read aloud instead of [READ_ALOUD]'s Kokoro (#163). Each is a use case of its own so that
+     * several can be on the phone to compare; they're offered in the speech settings, not in the list of uses.
+     */
+    val extraVoice: Boolean = false,
+) {
     ISOLATE_PART("isolate-part", "Isolate a part in recordings"),
     SPEAK_TO_ASSISTANT("speak-to-assistant", "Speak to the assistant"),
     TRANSCRIBE_RECORDINGS("transcribe-recordings", "Transcribe recordings"),
@@ -14,6 +23,11 @@ enum class UseCase(val id: String, val title: String, val available: Boolean = t
 
     /** Streaming speech recognition (sherpa-onnx, #72): partial results while you speak. English only for now. */
     LIVE_SPEECH("live-speech", "Live speech recognition (English, preview)"),
+    VOICE_KITTEN_NANO("voice-kitten-nano", "KittenTTS Nano voices", extraVoice = true),
+    VOICE_KITTEN_MINI("voice-kitten-mini", "KittenTTS Mini voices", extraVoice = true),
+    VOICE_SUPERTONIC("voice-supertonic", "Supertonic 3 voices", extraVoice = true),
+    VOICE_POCKET("voice-pocket", "Pocket TTS voice", extraVoice = true),
+    VOICE_PIPER("voice-piper", "Piper voice", extraVoice = true),
 }
 
 /** One file to download: [sizeBytes] and [sha256] are checked when known (null skips the check). */
@@ -37,6 +51,12 @@ enum class ModelPreparation {
      * its test clips next to the installed file, which is written last.
      */
     SHERPA_ARCHIVE,
+
+    /**
+     * `downloads[0]` is a sherpa-onnx voice release (`.tar.bz2`); the others go beside its files: archives are extracted,
+     * single files are copied under their own name (see [SherpaVoiceArchive]).
+     */
+    SHERPA_VOICE,
 }
 
 /** The file format an engine loads; "Use a file from this device" checks a picked file's header against it. */
@@ -225,6 +245,85 @@ object ModelRegistry {
         sourceUrl = "https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-transducer/zipformer-transducer-models.html",
     )
 
+    private const val SHERPA_VOICES = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models"
+
+    /** The names the voice models' extra downloads are installed under. */
+    const val VOICE_LEXICON = "lexicon-en-us.txt"
+    const val VOICE_RULES = "english_tn.fst"
+    const val VOICE_CLIP = "voice.wav"
+
+    /**
+     * sherpa-onnx 2 no longer includes eSpeak: KittenTTS and Piper read words from this pronunciation list, after these
+     * rules have written out numbers, times and symbols.
+     */
+    private val englishReading = listOf(
+        ModelDownload(
+            "$SHERPA_VOICES/$VOICE_LEXICON", VOICE_LEXICON, sizeBytes = 6_305_773L,
+            sha256 = "8b67ae549a465eee78f92ecb74644ad90c3c58ce65f19c68baf85878a10ef73a",
+        ),
+        ModelDownload(
+            "$SHERPA_VOICES/english-tn.tar.bz2", "english-tn.tar.bz2", sizeBytes = 359_717L,
+            sha256 = "d8155f6f4ce83840b740061691594beff9d2d6513e254c727022152457b8d3d0",
+        ),
+    )
+
+    private fun sherpaVoice(
+        id: String, name: String, archive: String, sizeBytes: Long, sha256: String, installedFile: String, installedBytes: Long,
+        licence: ModelLicence, sourceUrl: String, extra: List<ModelDownload> = emptyList(),
+    ) = ModelSpec(
+        id = id, name = name,
+        downloads = listOf(ModelDownload("$SHERPA_VOICES/$archive", archive, sizeBytes, sha256)) + extra,
+        preparation = ModelPreparation.SHERPA_VOICE,
+        installedFileName = "$id/$installedFile", installedBytes = installedBytes, format = ModelFormat.SHERPA_ONNX,
+        licence = licence, sourceUrl = sourceUrl,
+    )
+
+    val kittenNano = sherpaVoice(
+        "kitten-nano-en-v0_8", "KittenTTS Nano 0.8 (int8)", "kitten-nano-en-v0_8-int8.tar.bz2", 31_220_690L,
+        "6fa5be852612ce761094ba74ee6123b4fc4acfefa79bf64dc63acae4a83af2fd", "tokens.txt", 39_600_000L,
+        ModelLicence("Apache-2.0", "https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8"),
+        "https://huggingface.co/KittenML/kitten-tts-nano-0.8-int8", englishReading,
+    )
+
+    val kittenMini = sherpaVoice(
+        "kitten-mini-en-v0_8", "KittenTTS Mini 0.8", "kitten-mini-en-v0_8.tar.bz2", 67_547_594L,
+        "518f9b130320f690d5b5476df77bde4215fca67773cda16710318e5081234b9d", "tokens.txt", 93_500_000L,
+        ModelLicence("Apache-2.0", "https://huggingface.co/KittenML/kitten-tts-mini-0.8"),
+        "https://huggingface.co/KittenML/kitten-tts-mini-0.8", englishReading,
+    )
+
+    val supertonic = sherpaVoice(
+        "supertonic-3", "Supertonic 3 (int8)", "sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2", 128_774_318L,
+        "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427", "tts.json", 145_300_000L,
+        ModelLicence("OpenRAIL-M", "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"),
+        "https://huggingface.co/Supertone/supertonic-3",
+    )
+
+    /**
+     * Pocket TTS speaks in the voice of a clip. The clips in its release state no licence and aren't kept; this one is
+     * Alba McKenna's from Kyutai's voice collection, CC BY 4.0.
+     */
+    val pocketTts = sherpaVoice(
+        "pocket-tts", "Pocket TTS (int8)", "sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2", 98_337_865L,
+        "f4da7c7bd465f7b91e89191487fe90504396a51d6f0bcf94d0787633e2657293", "vocab.json", 199_300_000L,
+        ModelLicence("CC BY 4.0", "https://huggingface.co/kyutai/pocket-tts"),
+        "https://huggingface.co/kyutai/pocket-tts",
+        listOf(
+            ModelDownload(
+                "https://huggingface.co/kyutai/tts-voices/resolve/88a3419b6b950493d4eb4aaf8791ff24b6ccb1e9/alba-mackenna/casual.wav",
+                VOICE_CLIP, sizeBytes = 958_542L, sha256 = "46264e83cb99115c3d210260e029117566d9c64f20266d10daa78107759ede3e",
+            ),
+        ),
+    )
+
+    /** Kristin is trained from scratch on public domain recordings; many other Piper voices start from research-only data. */
+    val piperKristin = sherpaVoice(
+        "piper-en-us-kristin", "Piper Kristin medium (int8)", "vits-piper-en_US-kristin-medium-int8.tar.bz2", 20_882_061L,
+        "16289d7ee8e6b2311a0a0af6531a55f498f82499644a1bb6fddb991fe6fa950c", "tokens.txt", 31_200_000L,
+        ModelLicence("Public domain data", "https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/kristin/medium/MODEL_CARD"),
+        "https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/kristin/medium", englishReading,
+    )
+
     /**
      * Gemma needs about 4.1 GB free, which a 6 GB phone rarely has. Phones sold as 8 GB report
      * about 7.4 GB total, so the cut-off sits at 7 GB rather than 8.
@@ -239,6 +338,11 @@ object ModelRegistry {
         UseCase.READ_ALOUD -> kokoro
         UseCase.CHAT_ON_DEVICE -> chatModel
         UseCase.LIVE_SPEECH -> liveSpeech
+        UseCase.VOICE_KITTEN_NANO -> kittenNano
+        UseCase.VOICE_KITTEN_MINI -> kittenMini
+        UseCase.VOICE_SUPERTONIC -> supertonic
+        UseCase.VOICE_POCKET -> pocketTts
+        UseCase.VOICE_PIPER -> piperKristin
     }
 
     /** Every default model once (use cases may share one), for the licences screen. */

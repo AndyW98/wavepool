@@ -37,7 +37,7 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * Audio uses the selected connection's endpoint and encrypted credentials, Android's speech services, or
- * ([SpeechBackend.ON_DEVICE]) Whisper for recognition and Kokoro for speech output. Speech output goes through
+ * ([SpeechBackend.ON_DEVICE]) Whisper for recognition and the chosen voice model for speech output. Speech output goes through
  * a [TtsProvider] chosen by [SpeechSettings.output].
  */
 class AiSpeech internal constructor(
@@ -46,7 +46,7 @@ class AiSpeech internal constructor(
     private val keys: AiKeyStore,
     private val onDevice: OnDeviceSpeech? = null,
     private val readOnDevice: OnDeviceReadAloud? = null,
-    /** Microphone and playback levels for the waveform. On this device, Kokoro's player reports into it too. */
+    /** Microphone and playback levels for the waveform. On this device, the voice player reports into it too. */
     val levels: SpeechLevels = SpeechLevels(),
     /** More text-to-speech providers (a cloud voice service, or fakes in tests). */
     extraTts: List<TtsProvider> = emptyList(),
@@ -64,7 +64,7 @@ class AiSpeech internal constructor(
                     playSpeech(audio, onLevel)
                 },
             ),
-            readOnDevice?.let(::KokoroTtsProvider),
+            readOnDevice?.let(::OnDeviceTtsProvider),
         ) + extraTts,
     )
 
@@ -143,7 +143,7 @@ class AiSpeech internal constructor(
         text: Flow<String>,
         settings: SpeechSettings,
         connection: AiConnectionEntity?,
-        /** #24: the chat's sandbox allows only on-device models, so only Kokoro on this device may speak. */
+        /** #24: the chat's sandbox allows only on-device models, so only the voices on this device may speak. */
         onDeviceOnly: Boolean = false,
         onPlaying: () -> Unit = {},
     ) {

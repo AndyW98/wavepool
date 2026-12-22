@@ -62,7 +62,8 @@ offline once the voice is installed.
 It's offered for books and for PDFs with no file type set, not for other PDFs
 (see [file types](organizing.md#file-types-books-and-other-pdfs)).
 
-1. Turn on AI in **Settings → AI** and set up **Read aloud** there (a one-time voice download).
+1. Turn on AI in **Settings → AI** and set up **Read aloud** there (a one-time voice download). To use a different
+   voice, see [Read aloud on this device](ai-assistant.md#read-aloud-on-this-device).
 2. In the reader, open **⋮ → Read aloud**. Reading starts at the page you are on.
 3. A bar at the top shows the sentence being read. Use it to **pause and resume**, change the **speed**
    (0.75× to 2×, applied from the next sentence), **skip to the next page**, or **stop**.

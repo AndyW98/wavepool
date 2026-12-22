@@ -229,12 +229,31 @@ on the phone). It recognises words while you are still speaking, on the phone it
 
 ### Read aloud on this device
 
-Choose **On this device** for **Text to speech** and set up **Read aloud** in **Settings → AI**. Kokoro
-downloads once (about 200 MB) and reads English on the phone. While it sets up, the **Set up** button itself fills with the download
-progress; tap it to cancel. Choose a voice from the **Voice** drop-down under **Speech**. It lists readable names
-such as "Michael · American English, male", and shows Kokoro's usual voices until the model is set up,
-then the voices the model actually has. **Test** speaks a short sample with the chosen voice (it shows
-**Loading…**, then **Speaking…**; tap it to stop). Until the model is set up, the button offers **Set up** instead.
+In **Settings → AI → Speech**, choose **On this device** for **Text to speech**, then pick a **Voice model**. Each
+one is a separate download that reads English on the phone:
+
+| Voice model | Download | Voices | Licence | Good to know |
+| --- | --- | --- | --- | --- |
+| Kokoro | about 200 MB | the most; readable names such as "Michael · American English, male" | Apache-2.0 | The default |
+| KittenTTS Nano | about 40 MB | 8 | Apache-2.0 | Small |
+| KittenTTS Mini | about 70 MB | 8 | Apache-2.0 | Larger than Nano |
+| Supertonic 3 | about 130 MB | 10 | OpenRAIL-M | The licence rules out some uses; read it before you rely on the voice |
+| Pocket TTS | about 100 MB | 1 | CC BY 4.0 | The heaviest to run. **Speaking speed** doesn't change it |
+| Piper Kristin | about 30 MB | 1 | public domain recordings | Small |
+
+While a model sets up, the **Set up** button itself fills with the download progress; tap it to cancel. Then choose
+a **Voice**; Wave Pool remembers the voice you chose for each model. **Test** reads a short sample (it shows
+**Loading…**, then **Speaking…**; tap it to stop). Changing the voice model, or testing a voice, stops anything being
+read aloud. **Delete** removes a model from the phone. Chats, notes, voice mode and PDFs all use the voice you choose
+here. If that model isn't set up, Wave Pool says so; it never switches to another voice by itself.
+
+KittenTTS and Piper look words up in a pronunciation list. A word that isn't in it, such as a product name, is
+split into words they know ("Wave pool") or spelled out letter by letter.
+
+**Compare voices** has every voice model on the phone read the same sentence. **Play** lets you hear one, and
+**Measure** times it without sound: how long until the first sound, how fast it makes speech (below 1× real time
+means faster than it plays), and the memory and processor it uses. **Copy results** copies the figures as a table.
+
 In a Markdown note, the speaker reads the version you are viewing. Tap **Stop reading** to stop playback.
 
 In a chat, the microphone (**Dictate**) adds speech to the draft and the speaker (**Read aloud**)

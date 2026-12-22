@@ -266,6 +266,7 @@ class AppContainer(context: Context) {
         preparers = mapOf(
             app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT to app.stillwater.isolation.CheckpointConverter.preparer,
             app.stillwater.ai.models.ModelPreparation.SHERPA_ARCHIVE to app.stillwater.ai.models.SherpaArchive.preparer,
+            app.stillwater.ai.models.ModelPreparation.SHERPA_VOICE to app.stillwater.ai.models.SherpaVoiceArchive.preparer,
         ),
     )
 
@@ -350,17 +351,17 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** Microphone and playback levels shared by chat speech and Kokoro playback (the voice waveform). */
+    /** Microphone and playback levels shared by chat speech and on-device playback (the voice waveform). */
     val speechLevels = app.stillwater.ai.speech.SpeechLevels()
 
-    internal val localReadAloud = app.stillwater.ai.speech.OnDeviceReadAloud(play = { samples ->
-        app.stillwater.ai.speech.playKokoroPcm(samples, speechLevels::output)
-    }, open = {
-        val useCase = app.stillwater.ai.models.UseCase.READ_ALOUD
+    internal val localReadAloud = app.stillwater.ai.speech.OnDeviceReadAloud(play = { audio ->
+        app.stillwater.ai.speech.playSpeechPcm(audio, speechLevels::output)
+    }, open = { useCase ->
         if (!aiSettings.enabled.value) throw app.stillwater.ai.provider.AiProviderException("AI is off.")
         val file = modelStore.readyFile(useCase)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
-        app.stillwater.ai.speech.KokoroEngine.open(file)
+        if (useCase == app.stillwater.ai.models.UseCase.READ_ALOUD) app.stillwater.ai.speech.KokoroEngine.open(file)
+        else app.stillwater.ai.speech.SherpaVoiceEngine.open(useCase, checkNotNull(file.parentFile))
     }, scheduler = onDeviceScheduler)
     /** The owner's ElevenLabs key for cloud voices (#103); wiped with the other AI keys. */
     internal val elevenLabsKey = app.stillwater.ai.speech.ElevenLabsKey(appContext, aiKeyStore)

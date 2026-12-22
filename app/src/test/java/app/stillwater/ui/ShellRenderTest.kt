@@ -37,6 +37,7 @@ import androidx.compose.ui.test.click
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.speech.SpeechBackend
 import app.stillwater.ai.speech.SpeechSettings
 import app.stillwater.core.model.FileKind
@@ -222,13 +223,13 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletLibrary() {
-        render("tablet-library", WindowWidthSizeClass.Expanded)
+        render("tablet-library", WindowWidthSizeClass.Expanded, waitForText = "Lisbon sunset walk")
         compose.onNodeWithContentDescription("AI assistant").assertDoesNotExist()
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletAiLibrary() {
-        render("tablet-library-ai", WindowWidthSizeClass.Expanded) { c.aiSettings.setEnabled(true) }
+        render("tablet-library-ai", WindowWidthSizeClass.Expanded, waitForText = "Lisbon sunset walk") { c.aiSettings.setEnabled(true) }
         compose.onNodeWithContentDescription("AI assistant").assertExists()
     }
 
@@ -315,6 +316,24 @@ class ShellRenderTest {
         }
     }
 
+    // #163: Settings → AI → Speech: the voice model and voice for reading aloud, and the comparison of two models.
+    @Config(qualifiers = "w412dp-h1100dp-port-xhdpi")
+    @Test fun phoneSettingsVoices() {
+        for (useCase in listOf(UseCase.READ_ALOUD, UseCase.VOICE_KITTEN_NANO)) {
+            c.modelStore.defaultFile(useCase).apply { parentFile!!.mkdirs(); writeText("model") }
+            c.modelStore.finishSetup(useCase)
+        }
+        render("phone-settings-voices", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Compare voices", beforeCapture = {
+            compose.onNodeWithText("Compare voices ›").performScrollTo().performClick()
+            compose.mainClock.advanceTimeBy(500)
+            compose.onNodeWithText("Measure all").performScrollTo()
+        }) {
+            c.aiSettings.setEnabled(true)
+            c.aiSettings.setSpeech(SpeechSettings(output = SpeechBackend.ON_DEVICE, onDeviceVoice = "voice-kitten-nano/Bella"))
+            it.open(Screen.Settings(SettingsPage.Ai))
+        }
+    }
+
     // #88: a phone act's confirmation: the chat's approval card and the overlay shown over the app in front.
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneControlConfirmation() {
@@ -386,7 +405,7 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletAssistantWorkspace() {
-        render("tablet-assistant-workspace", WindowWidthSizeClass.Expanded) {
+        render("tablet-assistant-workspace", WindowWidthSizeClass.Expanded, waitForText = "Lisbon sunset walk") {
             c.aiSettings.setEnabled(true)
             c.aiSettings.setSpeech(SpeechSettings(input = SpeechBackend.ANDROID, output = SpeechBackend.ANDROID))
             val dao = c.db.ai()
@@ -551,7 +570,7 @@ class ShellRenderTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletPeer() = render("tablet-peer", WindowWidthSizeClass.Expanded) { it.selectSource(SourceId.Peer("a")) }
+    @Test fun tabletPeer() = render("tablet-peer", WindowWidthSizeClass.Expanded, waitForText = "Lisbon sunset walk") { it.selectSource(SourceId.Peer("a")) }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletSettings() = render("tablet-settings", WindowWidthSizeClass.Expanded, onlinePeer = false) { it.open(Screen.Settings()) }
@@ -602,15 +621,15 @@ class ShellRenderTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletDaylight() = render("tablet-daylight", WindowWidthSizeClass.Expanded, palette = Palettes.Daylight)
+    @Test fun tabletDaylight() = render("tablet-daylight", WindowWidthSizeClass.Expanded, palette = Palettes.Daylight, waitForText = "Lisbon sunset walk")
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
-    @Test fun phonePlum() = render("phone-plum", WindowWidthSizeClass.Compact, palette = Palettes.Plum)
-    @Test fun phoneRoyalPurple() = render("phone-royal-purple", WindowWidthSizeClass.Compact, palette = Palettes.RoyalPurple)
-    @Test fun phoneRoyalBlue() = render("phone-royal-blue", WindowWidthSizeClass.Compact, palette = Palettes.RoyalBlue)
+    @Test fun phonePlum() = render("phone-plum", WindowWidthSizeClass.Compact, palette = Palettes.Plum, waitForText = "Lisbon sunset walk")
+    @Test fun phoneRoyalPurple() = render("phone-royal-purple", WindowWidthSizeClass.Compact, palette = Palettes.RoyalPurple, waitForText = "Lisbon sunset walk")
+    @Test fun phoneRoyalBlue() = render("phone-royal-blue", WindowWidthSizeClass.Compact, palette = Palettes.RoyalBlue, waitForText = "Lisbon sunset walk")
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
-    @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact)
+    @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact, waitForText = "Lisbon sunset walk")
 
     /** #151: a sandbox in the same file browser as the library, on a phone and on an unfolded foldable. */
     private fun renderSandboxFiles(name: String, width: WindowWidthSizeClass) {

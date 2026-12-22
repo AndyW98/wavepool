@@ -8,11 +8,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** About 50 ms of Kokoro audio: the window the playback level is measured over. */
-private const val LEVEL_WINDOW = KOKORO_SAMPLE_RATE / 20
+/** One sentence of mono speech, as an on-device engine made it. */
+internal class SpeechAudio(val samples: FloatArray, val sampleRate: Int)
 
 /** Plays one sentence and releases its audio immediately when the read is stopped. */
-internal suspend fun playKokoroPcm(samples: FloatArray, onLevel: (Float) -> Unit = {}) = withContext(Dispatchers.IO) {
+internal suspend fun playSpeechPcm(audio: SpeechAudio, onLevel: (Float) -> Unit = {}) = withContext(Dispatchers.IO) {
+    val samples = audio.samples
+    // About 50 ms: the window the playback level is measured over.
+    val levelWindow = audio.sampleRate / 20
     val track = try {
         AudioTrack.Builder()
             .setAudioAttributes(
@@ -21,7 +24,7 @@ internal suspend fun playKokoroPcm(samples: FloatArray, onLevel: (Float) -> Unit
             )
             .setAudioFormat(
                 AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                    .setSampleRate(KOKORO_SAMPLE_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+                    .setSampleRate(audio.sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
             )
             .setTransferMode(AudioTrack.MODE_STATIC)
             .setBufferSizeInBytes(samples.size * Float.SIZE_BYTES)
@@ -34,14 +37,14 @@ internal suspend fun playKokoroPcm(samples: FloatArray, onLevel: (Float) -> Unit
             throw AiProviderException("Couldn't play speech on this device.")
         }
         track.play()
-        val finishedBy = android.os.SystemClock.elapsedRealtime() + samples.size * 1_000L / KOKORO_SAMPLE_RATE + 2_000
+        val finishedBy = android.os.SystemClock.elapsedRealtime() + samples.size * 1_000L / audio.sampleRate + 2_000
         while (true) {
             val head = track.playbackHeadPosition
             if (head >= samples.size) break
             if (android.os.SystemClock.elapsedRealtime() >= finishedBy) {
                 throw AiProviderException("Speech playback didn't finish.")
             }
-            onLevel(audioLevel(samples, head, head + LEVEL_WINDOW))
+            onLevel(audioLevel(samples, head, head + levelWindow))
             delay(30)
         }
     } finally {

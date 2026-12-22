@@ -57,8 +57,8 @@ internal fun AiUseCases(store: ModelStore, hf: HuggingFaceModels? = null) {
     }
 }
 
-/** Use cases the app can run on this device now (the others arrive with their engines). */
-private val offeredUseCases get() = UseCase.entries.filter { it.available }
+/** Use cases the app can run on this device now (the voices to compare are in the speech settings). */
+private val offeredUseCases get() = UseCase.entries.filter { it.available && !it.extraVoice }
 
 @Composable
 private fun UseCaseRow(store: ModelStore, useCase: UseCase) {

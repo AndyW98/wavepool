@@ -64,6 +64,19 @@ class ModelRegistryTest {
         }
     }
 
+    @Test fun `the voices to compare are pinned sherpa-onnx releases with their own folders`() {
+        val voices = UseCase.entries.filter { it.extraVoice }.map(ModelRegistry::defaultFor)
+        assertEquals(5, voices.size)
+        for (spec in voices) {
+            assertEquals(ModelPreparation.SHERPA_VOICE, spec.preparation)
+            assertEquals(ModelFormat.SHERPA_ONNX, spec.format)
+            assertTrue(spec.installedFileName, spec.installedFileName.startsWith("${spec.id}/"))
+            assertTrue(spec.downloads.all { (it.sizeBytes ?: 0L) > 0L && it.sha256.orEmpty().matches(Regex("[0-9a-f]{64}")) })
+        }
+        assertEquals(listOf("Apache-2.0", "Apache-2.0", "OpenRAIL-M", "CC BY 4.0", "Public domain data"), voices.map { it.licence.name })
+        assertEquals(ModelRegistry.kokoro, ModelRegistry.defaultFor(UseCase.READ_ALOUD))
+    }
+
     @Test fun `all use cases have engines and default model notices`() {
         assertEquals(UseCase.entries.toList(), UseCase.entries.filter { it.available })
         assertEquals(UseCase.entries.size, ModelRegistry.all.size)

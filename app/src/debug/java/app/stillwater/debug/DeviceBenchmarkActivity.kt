@@ -2,13 +2,7 @@ package app.stillwater.debug
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.os.BatteryManager
-import android.os.Build
 import android.os.Bundle
-import android.os.Debug
-import android.os.PowerManager
-import android.os.Process
-import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import android.widget.ScrollView
@@ -16,18 +10,22 @@ import android.widget.TextView
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
 import app.stillwater.ai.data.AiRole
+import app.stillwater.ai.models.AndroidDeviceProbe
 import app.stillwater.ai.models.BenchmarkScenario
 import app.stillwater.ai.models.BenchmarkWorkload
 import app.stillwater.ai.models.DeviceBenchmark
-import app.stillwater.ai.models.DeviceProbe
-import app.stillwater.ai.models.DeviceSample
 import app.stillwater.ai.models.JobPriority
 import app.stillwater.ai.models.OnDeviceScheduler
 import app.stillwater.ai.models.UseCase
+import app.stillwater.ai.models.deviceName
 import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.speech.KokoroEngine
+import app.stillwater.ai.speech.OnDeviceVoice
+import app.stillwater.ai.speech.OnDeviceVoices
+import app.stillwater.ai.speech.SherpaVoiceEngine
 import app.stillwater.ai.speech.SpeechToText
+import app.stillwater.ai.speech.TextToSpeechEngine
 import app.stillwater.ai.speech.WhisperEngine
 import app.stillwater.ai.speech.asr.BenchmarkClip
 import app.stillwater.ai.speech.asr.SherpaOnnxDecoder
@@ -105,13 +103,13 @@ class DeviceBenchmarkActivity : Activity() {
                 }
             }
             val benchmark = DeviceBenchmark(
-                AndroidDeviceProbe(), durationMs = seconds * 1_000L, coolDownMs = coolDown * 1_000L,
+                AndroidDeviceProbe(this@DeviceBenchmarkActivity), durationMs = seconds * 1_000L, coolDownMs = coolDown * 1_000L,
                 newScheduler = { OnDeviceScheduler(container.onDeviceScheduler.voiceDispatcher) },
             )
             val results = withContext(Dispatchers.Default) { benchmark.runAll(scenarios, ::show) }
             val report = DeviceBenchmark.report(
                 results,
-                device = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                device = deviceName(),
                 durationMs = seconds * 1_000L,
             )
             val saved = File(getExternalFilesDir(null), "device-benchmark-${System.currentTimeMillis()}.md")
@@ -133,8 +131,10 @@ class DeviceBenchmarkActivity : Activity() {
             }
         }
         if ("tts" in wanted) {
-            c.modelStore.readyFile(UseCase.READ_ALOUD)?.let { add(KokoroWorkload(it)) }
-                ?: show("Read aloud: skipped (set up ${UseCase.READ_ALOUD.title} first)")
+            // The voice chosen in Settings, so each voice model can be measured beside the chat model (#163).
+            val voice = OnDeviceVoice.parse(c.aiSettings.speech.value.onDeviceVoice)
+            c.modelStore.readyFile(voice.model)?.let { add(ReadAloudWorkload(it, voice)) }
+                ?: show("Read aloud: skipped (set up ${voice.model.title} first)")
         }
         if ("chat" in wanted) {
             c.modelStore.readyFile(UseCase.CHAT_ON_DEVICE)?.let { add(ChatWorkload(c, it)) }
@@ -185,16 +185,17 @@ class DeviceBenchmarkActivity : Activity() {
         override suspend fun close() { engine?.close() }
     }
 
-    private class KokoroWorkload(private val model: File) : BenchmarkWorkload {
-        override val name = "Read aloud (Kokoro)"
+    private class ReadAloudWorkload(private val model: File, private val voice: OnDeviceVoice) : BenchmarkWorkload {
+        override val name = "Read aloud (${OnDeviceVoices.of(voice.model).name})"
         override val priority = JobPriority.VOICE
-        private var engine: KokoroEngine? = null
-        private var voice = ""
+        private var engine: TextToSpeechEngine? = null
         override suspend fun open() {
-            engine = withContext(Dispatchers.IO) { KokoroEngine.open(model) }
-            voice = checkNotNull(engine).voices().let { v -> v.firstOrNull { it == "af_heart" } ?: v.min() }
+            engine = withContext(Dispatchers.IO) {
+                if (voice.model == UseCase.READ_ALOUD) KokoroEngine.open(model)
+                else SherpaVoiceEngine.open(voice.model, checkNotNull(model.parentFile))
+            }
         }
-        override suspend fun runOnce() { checkNotNull(engine).synthesize(SENTENCE, voice, 1f) }
+        override suspend fun runOnce() { checkNotNull(engine).synthesize(SENTENCE, voice.voice, 1f) }
         override suspend fun close() { engine?.close() }
     }
 
@@ -208,19 +209,6 @@ class DeviceBenchmarkActivity : Activity() {
             }
         }
         override suspend fun close() { c.localChatModel.releaseNow() }
-    }
-
-    private inner class AndroidDeviceProbe : DeviceProbe {
-        private val battery = getSystemService(BatteryManager::class.java)
-        private val power = getSystemService(PowerManager::class.java)
-        override fun sample() = DeviceSample(
-            atMs = SystemClock.elapsedRealtime(),
-            cpuMs = Process.getElapsedCpuTime(),
-            pssKb = Debug.getPss(),
-            batteryMicroAmps = battery?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)?.takeIf { it != Long.MIN_VALUE },
-            batteryPercent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 },
-            thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power?.currentThermalStatus else null,
-        )
     }
 
     override fun onDestroy() {
