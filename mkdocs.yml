@@ -79,6 +79,7 @@ nav:
       - Building: developer/building.md
       - Testing: developer/testing.md
       - Peer protocol: developer/peer-protocol.md
+      - Model licences: developer/model-licences.md
       - Releasing: developer/releasing.md
       - CI and Pages: developer/ci-and-pages.md
       - Design decisions: developer/decisions.md
