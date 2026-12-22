@@ -457,7 +457,7 @@ internal fun switchLabel(value: SandboxSwitch) = when (value) {
 /** #86/#88: what a sandbox's phone-control grant allows, in plain words. */
 internal const val PHONE_CONTROL_EXPLANATION =
     "Whether chats here can read the app on your screen (its text and buttons, never password fields) and send it to " +
-        "this sandbox's model. Read and act will also let them tap and type once that arrives; for now it only reads. " +
+        "this sandbox's model. Read and act also lets them open apps, tap, type and scroll. " +
         "Needs phone control turned on in Android (see Phone control above)."
 
 internal fun phoneControlLabel(value: PhoneControlGrant) = when (value) {
