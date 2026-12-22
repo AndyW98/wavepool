@@ -379,6 +379,7 @@ class ChatSession(
                 sandboxFolder = ::sandboxFolder, activity = ::recordActivity, browserSandbox = ::browserSandbox,
                 sandboxId = { dao.getChat(chatId)?.let { it.sandboxId ?: Sandboxes.DEFAULT_ID } },
                 sandboxGrantActivity = { id, entry -> activityLog?.record(id, chatId, entry) },
+                chatId = chatId,
                 beforeStep = {
                     awaitResume()
                     val latest = dao.getChat(chatId)

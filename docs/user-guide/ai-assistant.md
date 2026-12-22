@@ -617,7 +617,8 @@ With **Phone control** set to **Read and act**, the assistant can also:
 It acts only on the real screen in front of you, one step at a time, and reads the screen again after every step. It
 doesn't use a hidden or virtual screen, doesn't act while the phone is locked, and never taps by screen position: only
 on buttons and fields the app exposes to accessibility services. If the app, the window or the item changed since it
-last read the screen, or the app doesn't accept the action, nothing is done and it reads again or tells you.
+last read the screen, or the app doesn't accept the action, nothing is done and it reads again or tells you. Each chat
+goes by its own last read, and an action in one chat makes the others read the screen again.
 
 **What always asks.** Every tap, every bit of typing and every app or link it opens asks you first, with **Allow once**
 or **Deny**: never **Always allow**. The question shows the app, what will be tapped or typed (and the text), and, in

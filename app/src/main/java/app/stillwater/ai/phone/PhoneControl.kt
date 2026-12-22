@@ -35,7 +35,7 @@ class PhoneControl(
     /** #87: true while a tool is acting on the phone (tapping, typing, scrolling, opening). */
     val acting: Flow<Boolean> = actors.map { it > 0 }
 
-    /** #87: what the model last saw of the screen; acts check it and clear it. */
+    /** #87: what the model last saw of the screen in each chat; acts check it and clear it. */
     override val memory = PhoneScreenMemory()
 
     private val _pending = MutableStateFlow<PendingPhoneConfirmation?>(null)
@@ -103,7 +103,7 @@ class PhoneControl(
      */
     suspend fun stop(): Int {
         stops++
-        memory.forget()
+        memory.forgetAll()
         // A pending confirmation is answered "no" at once.
         _pending.value?.answer?.complete(false)
         _pending.value = null

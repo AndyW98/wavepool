@@ -86,6 +86,20 @@ class PhoneActAgentTest {
         assertTrue(events.any { it is AgentEvent.ActionStarted && LiveTask.labelFor(it.id) == "Tap on your phone" })
     }
 
+    @Test fun `the agent runs each act against its own chat's read`() = runBlocking<Unit> {
+        fun runIn(chat: String, vararg calls: Pair<String, String>) = runBlocking {
+            val read = PhoneReadScreenAction(RememberingPhoneScreen({ hands.screen }, session.memory), { true }, ownPackage = "app.wavepool")
+            AiAgent(AiActionRegistry(tools + read), AiApprovals(db.ai())).run(
+                Scripted(calls.mapIndexed { i, (tool, args) -> AiToolCall("$i", tool, args) }), "model", emptyList(), true,
+                { SandboxSettings.ALL_OFF.copy(phoneControl = grant) }, chatId = chat,
+            ) { Decision.ALLOW_ONCE }.toList().filterIsInstance<AgentEvent.ToolRound>().map { it.results.single().text }
+        }
+        runIn("one", PhoneReadScreenAction.ID to "{}")
+        assertEquals(PhoneActTool.READ_FIRST, runIn("two", PhoneTapAction.ID to """{"target":4}""").single())
+        assertTrue(hands.performed.isEmpty())
+        assertTrue(runIn("one", PhoneTapAction.ID to """{"target":4}""").single().startsWith("Tapped"))
+    }
+
     @Test fun `Always allow on a tap is never saved`() = runBlocking<Unit> {
         run(PhoneTapAction.ID, """{"target":4}""") { Decision.ALWAYS_ALLOW }
         assertNull(db.ai().getApproval(PhoneTapAction.ID))

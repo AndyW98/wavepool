@@ -20,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -69,7 +70,9 @@ class PhoneControlTest {
         sandboxes.setPhoneControl(a.id, PhoneControlGrant.READ)
         sandboxes.setPhoneControl(b.id, PhoneControlGrant.READ_AND_ACT)
         sandboxes.setPhoneControl(Sandboxes.DEFAULT_ID, PhoneControlGrant.READ)
+        for (chat in listOf("one", "two")) control.memory.remember(chat, chatScreen(), control.memory.era)
         assertEquals(3, control.stop())
+        for (chat in listOf("one", "two")) assertNull(control.memory.seen(chat))
         assertEquals(1, disabled)
         assertTrue(sandboxes.all().all { it.phoneControl == PhoneControlGrant.OFF })
         assertFalse(control.allowed())

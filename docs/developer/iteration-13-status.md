@@ -25,7 +25,6 @@ sensitive-action taxonomy. Code is in `ai/phone`; [architecture](architecture.md
 ## Known limits
 
 - Keyword and package lists are English-only and best effort.
-- The last read is shared across chats, so two chats acting at once could compare against each other's read.
 - `support.google.com` was unreachable here: the Play policy pages and the restricted-settings and Advanced
   Protection help pages are cited from search summaries (marked in the policy review).
 

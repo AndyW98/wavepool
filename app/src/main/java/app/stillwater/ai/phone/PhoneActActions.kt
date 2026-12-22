@@ -8,6 +8,8 @@ import app.stillwater.ai.sandbox.SandboxVerdict
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -82,6 +84,8 @@ class PhonePlan internal constructor(
     internal val nodeOp: NodeOp?,
     internal val intent: PhoneIntent?,
     internal val stopCount: Long,
+    /** #165: the era of the read the plan was checked against ([PhoneScreenMemory.era]); null for acts that need no read. */
+    internal val era: Long? = null,
 ) {
     val categories: Set<SensitiveCategory> get() = confirmation.categories
 }
@@ -104,7 +108,13 @@ class PhoneActContext(
     val ownPackage: String,
     /** Pause before re-reading after the owner answered the overlay, while it closes. */
     val settleMs: Long = 250,
-)
+) {
+    /**
+     * #165: one tool uses the screen at a time. The items of a read can be acted on only until the next read, so another
+     * chat's read must not come between an act's last check and the act.
+     */
+    internal val screen = Mutex()
+}
 
 /** The six act tools, in the order they are offered. */
 fun phoneActTools(context: PhoneActContext): List<PhoneActAction> = listOf(
@@ -135,7 +145,11 @@ abstract class PhoneActTool(protected val ctx: PhoneActContext) : PhoneActAction
     protected fun JsonObject.int(key: String): Int? = (get(key) as? JsonPrimitive)?.intOrNull
 
     /** The window in front for acting, or the refusal. Never acts on the lock screen or Wave Pool itself. */
-    protected suspend fun window(allowOwnApp: Boolean = false): Pair<ScreenSnapshot?, String?> = when (val read = ctx.hands.read()) {
+    protected suspend fun window(allowOwnApp: Boolean = false): Pair<ScreenSnapshot?, String?> =
+        ctx.screen.withLock { windowNow(allowOwnApp) }
+
+    /** [window] for a caller that already holds [PhoneActContext.screen]. */
+    protected suspend fun windowNow(allowOwnApp: Boolean = false): Pair<ScreenSnapshot?, String?> = when (val read = ctx.hands.read()) {
         ScreenRead.NotConnected -> null to NOT_CONNECTED
         ScreenRead.NotAllowed -> null to NOT_ALLOWED
         ScreenRead.NoWindow -> null to NO_WINDOW
@@ -149,10 +163,11 @@ abstract class PhoneActTool(protected val ctx: PhoneActContext) : PhoneActAction
     protected fun plan(
         confirmation: PhoneConfirmation, op: PhoneOp? = null, snapshot: ScreenSnapshot? = null, target: Int? = null,
         targetPrint: String? = null, nodeOp: NodeOp? = null, intent: PhoneIntent? = null,
+        era: Long? = null,
     ) = PhonePrepared.Ready(
         PhonePlan(
             confirmation, op, snapshot?.packageName, snapshot?.let { PhoneScreenMemory.fingerprint(it.windowTitle.orEmpty()) },
-            target, targetPrint, nodeOp, intent, ctx.session.stopCount,
+            target, targetPrint, nodeOp, intent, ctx.session.stopCount, era,
         ),
     )
 
@@ -168,6 +183,19 @@ abstract class PhoneActTool(protected val ctx: PhoneActContext) : PhoneActAction
     protected suspend fun stillAllowed(plan: PhonePlan): String? {
         if (ctx.session.stopCount != plan.stopCount) return STOPPED
         return gate()
+    }
+
+    /**
+     * Runs the act itself. Every chat's last read is cleared before it, since the screen is about to change, and again
+     * after it, for a chat that read the screen meanwhile (#165).
+     */
+    protected suspend fun <T> changingScreen(act: suspend () -> T): T {
+        ctx.session.memory.forgetAll()
+        try {
+            return act()
+        } finally {
+            ctx.session.memory.forgetAll()
+        }
     }
 
     companion object {
@@ -203,25 +231,28 @@ abstract class PhoneActTool(protected val ctx: PhoneActContext) : PhoneActAction
 
 /** A tool that acts on a node of the screen in front (tap, type, scroll) or on its app (Back). */
 abstract class PhoneScreenTool(ctx: PhoneActContext) : PhoneActTool(ctx) {
-    /** Reads the window and checks it against the model's last read. Returns the snapshot and its outline. */
-    protected suspend fun current(): Pair<Pair<ScreenSnapshot, ScreenOutline.Outline>?, String?> {
+    /** The window in front, its outline, and the chat's own last read, which it matches. */
+    protected data class Current(val snapshot: ScreenSnapshot, val outline: ScreenOutline.Outline, val seen: PhoneScreenMemory.Seen)
+
+    /** Reads the window and checks it against what the model last read in this chat. */
+    protected suspend fun current(): Pair<Current?, String?> {
         val (snapshot, refusal) = window()
         if (snapshot == null) return null to refusal
         PhoneDenylist.actRefusal(snapshot.packageName)?.let { return null to denied(ScreenOutline.appName(snapshot), it) }
-        val seen = ctx.session.memory.seen ?: return null to READ_FIRST
+        val seen = ctx.session.memory.seen(phoneChatId()) ?: return null to READ_FIRST
         if (seen.packageName != snapshot.packageName || seen.window != PhoneScreenMemory.fingerprint(snapshot.windowTitle.orEmpty())) {
             return null to APP_CHANGED
         }
         val outline = ScreenOutline.build(snapshot)
         if (outline.listed == 0) return null to NOTHING_READABLE
-        return (snapshot to outline) to null
+        return Current(snapshot, outline, seen) to null
     }
 
     /** The node `[index]` if it is the one the model saw. */
-    protected fun target(outline: ScreenOutline.Outline, index: Int?): Pair<ScreenNode?, String?> {
+    protected fun target(current: Current, index: Int?): Pair<ScreenNode?, String?> {
         if (index == null) return null to INVALID_TARGET
-        val seen = ctx.session.memory.seen?.nodes ?: return null to READ_FIRST
-        val node = outline.nodes.getOrNull(index - 1)
+        val seen = current.seen.nodes
+        val node = current.outline.nodes.getOrNull(index - 1)
         if (node == null || index > seen.size || PhoneScreenMemory.fingerprint(node) != seen[index - 1]) return null to TARGET_CHANGED
         if (node.sensitive) return null to PROTECTED_FIELD
         return node to null
@@ -229,15 +260,17 @@ abstract class PhoneScreenTool(ctx: PhoneActContext) : PhoneActTool(ctx) {
 
     /**
      * After the approval: reads again, refuses if the app, the window or the target changed, or if the act now falls
-     * in a category the owner wasn't asked about; else acts with [act]. The memory is cleared either way.
+     * in a category the owner wasn't asked about, or if any chat acted on the phone meanwhile; else acts with [act]. This
+     * chat's read is cleared either way, and every chat's once it acts.
      */
-    protected suspend fun recheckAndAct(plan: PhonePlan, act: suspend (ScreenNode?, List<ScreenNode>) -> Boolean): String? {
+    protected suspend fun recheckAndAct(plan: PhonePlan, act: suspend (ScreenNode?, List<ScreenNode>) -> Boolean): String? = ctx.screen.withLock {
         stillAllowed(plan)?.let { return it }
-        ctx.session.memory.forget()
+        ctx.session.memory.forget(phoneChatId())
+        if (plan.era != ctx.session.memory.era) return SCREEN_CHANGED
         var snapshot: ScreenSnapshot? = null
         // Right after the owner answers on the overlay, Wave Pool's own window may still be in front for a moment.
         for (attempt in 0..2) {
-            val (read, refusal) = window()
+            val (read, refusal) = windowNow()
             if (read != null) { snapshot = read; break }
             if (refusal != OWN_APP || attempt == 2) return refusal
             delay(ctx.settleMs)
@@ -251,8 +284,7 @@ abstract class PhoneScreenTool(ctx: PhoneActContext) : PhoneActTool(ctx) {
         if (plan.target != null && (node == null || PhoneScreenMemory.fingerprint(node) != plan.targetPrint)) return TARGET_CHANGED
         val now = PhoneSensitivity.forScreen(plan.op ?: PhoneOp.TAP, snapshot.packageName, node, outline.nodes)
         if (!plan.categories.containsAll(now)) return SCREEN_CHANGED
-        if (!act(node, outline.nodes)) return BLOCKED
-        return null
+        if (changingScreen { act(node, outline.nodes) }) null else BLOCKED
     }
 
     companion object {
@@ -276,12 +308,12 @@ class PhoneTapAction(ctx: PhoneActContext) : PhoneScreenTool(ctx) {
         val (read, refusal) = current()
         val (snapshot, outline) = read ?: return PhonePrepared.Refused(refusal!!)
         val index = args.int("target")
-        val (node, why) = target(outline, index)
+        val (node, why) = target(read, index)
         node ?: return PhonePrepared.Refused(why!!)
         if (!node.enabled) return PhonePrepared.Refused("Couldn't tap: that item is disabled. Read the screen again.")
         val categories = PhoneSensitivity.forScreen(PhoneOp.TAP, snapshot.packageName, node, outline.nodes)
         val confirmation = PhoneConfirmation(ScreenOutline.appName(snapshot), "Tap", PhoneSensitivity.labelOf(node), categories = categories)
-        return plan(confirmation, PhoneOp.TAP, snapshot, index, PhoneScreenMemory.fingerprint(node), NodeOp.Click)
+        return plan(confirmation, PhoneOp.TAP, snapshot, index, PhoneScreenMemory.fingerprint(node), NodeOp.Click, era = read.seen.era)
     }
 
     override suspend fun perform(plan: PhonePlan, confirmed: Boolean): String = ctx.session.acting {
@@ -311,7 +343,7 @@ class PhoneTypeAction(ctx: PhoneActContext) : PhoneScreenTool(ctx) {
         val (read, refusal) = current()
         val (snapshot, outline) = read ?: return PhonePrepared.Refused(refusal!!)
         val index = args.int("target")
-        val (node, why) = target(outline, index)
+        val (node, why) = target(read, index)
         node ?: return PhonePrepared.Refused(why!!)
         if (!node.editable) return PhonePrepared.Refused("Couldn't type: that item isn't a text field. Pick an edit field from the read.")
         if (ScreenOutline.redaction(node) != null) {
@@ -319,7 +351,7 @@ class PhoneTypeAction(ctx: PhoneActContext) : PhoneScreenTool(ctx) {
         }
         val categories = PhoneSensitivity.forScreen(PhoneOp.TYPE, snapshot.packageName, node, outline.nodes)
         val confirmation = PhoneConfirmation(ScreenOutline.appName(snapshot), "Type into", PhoneSensitivity.labelOf(node), text, categories)
-        return plan(confirmation, PhoneOp.TYPE, snapshot, index, PhoneScreenMemory.fingerprint(node), NodeOp.SetText(text))
+        return plan(confirmation, PhoneOp.TYPE, snapshot, index, PhoneScreenMemory.fingerprint(node), NodeOp.SetText(text), era = read.seen.era)
     }
 
     override suspend fun perform(plan: PhonePlan, confirmed: Boolean): String = ctx.session.acting {
@@ -356,14 +388,14 @@ class PhoneScrollAction(ctx: PhoneActContext) : PhoneScreenTool(ctx) {
         val (snapshot, outline) = read ?: return PhonePrepared.Refused(refusal!!)
         val index = args.int("target") ?: (outline.nodes.indexOfFirst { it.scrollable } + 1).takeIf { it > 0 }
             ?: return PhonePrepared.Refused("Couldn't scroll: nothing on this screen scrolls.")
-        val (node, why) = target(outline, index)
+        val (node, why) = target(read, index)
         node ?: return PhonePrepared.Refused(why!!)
         if (!node.scrollable) return PhonePrepared.Refused("Couldn't scroll: that item doesn't scroll. Pick a list from the read.")
         val categories = PhoneSensitivity.forScreen(PhoneOp.SCROLL, snapshot.packageName, node, outline.nodes)
         val confirmation = PhoneConfirmation(
             ScreenOutline.appName(snapshot), if (forward) "Scroll down" else "Scroll up", PhoneSensitivity.labelOf(node), categories = categories,
         )
-        return plan(confirmation, PhoneOp.SCROLL, snapshot, index, PhoneScreenMemory.fingerprint(node), NodeOp.Scroll(forward))
+        return plan(confirmation, PhoneOp.SCROLL, snapshot, index, PhoneScreenMemory.fingerprint(node), NodeOp.Scroll(forward), era = read.seen.era)
     }
 
     override suspend fun perform(plan: PhonePlan, confirmed: Boolean): String = ctx.session.acting {
@@ -406,18 +438,21 @@ class PhoneNavigateAction(ctx: PhoneActContext) : PhoneScreenTool(ctx) {
         val (read, refusal) = current()
         val (snapshot, outline) = read ?: return PhonePrepared.Refused(refusal!!)
         val categories = PhoneSensitivity.forScreen(PhoneOp.BACK, snapshot.packageName, null, outline.nodes)
-        return plan(PhoneConfirmation(ScreenOutline.appName(snapshot), "Go back", categories = categories), op, snapshot)
+        return plan(PhoneConfirmation(ScreenOutline.appName(snapshot), "Go back", categories = categories), op, snapshot, era = read.seen.era)
     }
 
     override suspend fun perform(plan: PhonePlan, confirmed: Boolean): String = ctx.session.acting {
         val op = plan.op ?: PhoneOp.HOME
         if (op != PhoneOp.BACK) {
-            stillAllowed(plan)?.let { return@acting it }
-            ctx.session.memory.forget()
-            val (_, refusal) = window(allowOwnApp = true)
-            refusal?.let { return@acting it }
-            return@acting if (ctx.hands.global(op)) done(if (op == PhoneOp.HOME) "Went home" else "Showed recent apps", plan.confirmation.app, plan, confirmed)
-            else BLOCKED
+            return@acting ctx.screen.withLock {
+                stillAllowed(plan)?.let { return@acting it }
+                ctx.session.memory.forget(phoneChatId())
+                val (_, refusal) = windowNow(allowOwnApp = true)
+                refusal?.let { return@acting it }
+                if (changingScreen { ctx.hands.global(op) }) {
+                    done(if (op == PhoneOp.HOME) "Went home" else "Showed recent apps", plan.confirmation.app, plan, confirmed)
+                } else BLOCKED
+            }
         }
         recheckAndAct(plan) { _, _ -> ctx.hands.global(PhoneOp.BACK) } ?: done("Went back", plan.confirmation.app, plan, confirmed)
     }
@@ -433,10 +468,12 @@ abstract class PhoneOpenTool(ctx: PhoneActContext) : PhoneActTool(ctx) {
     override val navigation = false
 
     override suspend fun perform(plan: PhonePlan, confirmed: Boolean): String = ctx.session.acting {
-        stillAllowed(plan)?.let { return@acting it }
-        ctx.session.memory.forget()
         val intent = plan.intent ?: return@acting LAUNCH_FAILED
-        when (ctx.hands.launch(intent)) {
+        val launched = ctx.screen.withLock {
+            stillAllowed(plan)?.let { return@acting it }
+            changingScreen { ctx.hands.launch(intent) }
+        }
+        when (launched) {
             LaunchResult.STARTED -> buildString {
                 append("Opened").append(if (intent is PhoneIntent.Launch) "" else " a link").append(" in ").append(plan.confirmation.app)
                 plan.categories.firstOrNull()?.let { append(" · ").append(it.label.lowercase()) }

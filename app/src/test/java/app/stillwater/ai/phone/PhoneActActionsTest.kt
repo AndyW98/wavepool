@@ -28,8 +28,8 @@ class PhoneActActionsTest {
     private val openApp = PhoneOpenAppAction(ctx)
     private val openLink = PhoneOpenLinkAction(ctx)
 
-    private fun <T> inSandbox(block: suspend () -> T): T = runBlocking {
-        withContext(SandboxCall({ null }, { SandboxSettings.ALL_OFF.copy(phoneControl = grant) }) { _, _ -> false }) { block() }
+    private fun <T> inSandbox(chat: String? = null, block: suspend () -> T): T = runBlocking {
+        withContext(SandboxCall({ null }, { SandboxSettings.ALL_OFF.copy(phoneControl = grant) }, chatId = chat) { _, _ -> false }) { block() }
     }
 
     /** The model reads the screen (as `phone_read_screen` would, through [RememberingPhoneScreen]). */
@@ -39,6 +39,85 @@ class PhoneActActionsTest {
     private fun ready(action: PhoneActAction, args: String) = (prepare(action, args) as PhonePrepared.Ready).plan
     private fun refused(action: PhoneActAction, args: String) = (prepare(action, args) as PhonePrepared.Refused).text
     private fun perform(action: PhoneActAction, plan: PhonePlan) = inSandbox { action.perform(plan, confirmed = true) }
+
+    private inner class Chat(private val id: String) {
+        fun read(duringRead: () -> Unit = {}) =
+            inSandbox(id) { RememberingPhoneScreen({ hands.screen.also { duringRead() } }, session.memory).read() }
+        fun prepare(action: PhoneActAction, args: String) = inSandbox(id) { action.prepare(args) }
+        fun ready(action: PhoneActAction, args: String) = (prepare(action, args) as PhonePrepared.Ready).plan
+        fun refused(action: PhoneActAction, args: String) = (prepare(action, args) as PhonePrepared.Refused).text
+        fun perform(action: PhoneActAction, plan: PhonePlan) = inSandbox(id) { action.perform(plan, confirmed = true) }
+    }
+
+    private val one = Chat("one")
+    private val two = Chat("two")
+    private val send = """{"target":4}"""
+
+    @Test fun `a read in one chat never allows an act in another`() {
+        one.read()
+        assertEquals(PhoneActTool.READ_FIRST, two.refused(tap, send))
+        one.ready(tap, send)
+    }
+
+    @Test fun `each chat is checked against its own read`() {
+        one.read()
+        hands.screen = ScreenRead.Window(chatScreen(send = "Call"))
+        two.read()
+        // The screen is as chat two saw it; chat one saw another button in that place.
+        assertEquals(PhoneActTool.TARGET_CHANGED, one.refused(tap, send))
+        assertEquals("Call", two.ready(tap, send).confirmation.target)
+    }
+
+    @Test fun `an act in one chat makes every chat read again`() {
+        val acts = listOf(
+            tap to send, type to """{"target":3,"text":"Hi"}""", scroll to """{"direction":"down"}""",
+            navigate to """{"action":"back"}""", navigate to """{"action":"home"}""", openApp to """{"app":"Chrome"}""",
+        )
+        for ((action, args) in acts) {
+            two.read()
+            one.read()
+            one.perform(action, one.ready(action, args))
+            assertEquals(action.id, PhoneActTool.READ_FIRST, one.refused(tap, send))
+            assertEquals(action.id, PhoneActTool.READ_FIRST, two.refused(tap, send))
+        }
+        two.read()
+        two.ready(tap, send)
+    }
+
+    @Test fun `an act that is refused leaves the other chat's read alone`() {
+        one.read()
+        two.read()
+        val plan = one.ready(tap, send)
+        hands.screen = ScreenRead.Window(chatScreen(send = "Call"))
+        assertEquals(PhoneActTool.TARGET_CHANGED, one.perform(tap, plan))
+        hands.screen = ScreenRead.Window(chatScreen())
+        two.ready(tap, send)
+        assertEquals(PhoneActTool.READ_FIRST, one.refused(tap, send))
+    }
+
+    @Test fun `an act approved before another chat acted is refused, even if the screen looks the same`() {
+        one.read()
+        two.read()
+        val waiting = one.ready(tap, send)
+        two.perform(scroll, two.ready(scroll, """{"direction":"down"}"""))
+        val done = hands.performed.size
+        assertEquals(PhoneActTool.SCREEN_CHANGED, one.perform(tap, waiting))
+        assertEquals(done, hands.performed.size)
+    }
+
+    @Test fun `a read that overlaps another chat's act doesn't count`() {
+        two.read()
+        one.read(duringRead = { two.perform(tap, two.ready(tap, send)) })
+        assertEquals(PhoneActTool.READ_FIRST, one.refused(tap, send))
+    }
+
+    @Test fun `Stop clears every chat's read`() {
+        one.read()
+        two.read()
+        session.stop()
+        assertEquals(PhoneActTool.READ_FIRST, one.refused(tap, send))
+        assertEquals(PhoneActTool.READ_FIRST, two.refused(tap, send))
+    }
 
     @Test fun `run alone never acts`() = runBlocking {
         read()
@@ -59,7 +138,7 @@ class PhoneActActionsTest {
         assertEquals("Send", hands.performed.single().first.contentDescription)
         assertEquals(ActivityOutcome.DONE, actionOutcome(result))
         // Each act needs a fresh read.
-        assertNull(session.memory.seen)
+        assertNull(session.memory.seen(null))
         assertEquals(PhoneActTool.READ_FIRST, refused(tap, """{"target":4}"""))
     }
 

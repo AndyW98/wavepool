@@ -711,13 +711,15 @@ Reading the phone's screen through an opt-in `AccessibilityService`. Policy back
   No `dispatchGesture`, so the service XML still has no `canPerformGestures`. Opening uses only intents Wave Pool builds
   (`PhoneIntent`: launcher entry, `ACTION_VIEW` http(s) with `CATEGORY_BROWSABLE`, `ACTION_DIAL`, `ACTION_SENDTO`
   mailto/sms, store `ACTION_VIEW`), started from the service (`<queries>` lists launcher activities).
-- **Interference (#87).** `RememberingPhoneScreen` wraps the read tool's screen and stores `PhoneScreenMemory`: package,
+- **Interference (#87).** `RememberingPhoneScreen` wraps the read tool's screen and stores `PhoneScreenMemory`: per chat
+  (`SandboxCall.chatId`, #165), the package,
   window-title hash and one SHA-256 fingerprint per listed node (`ScreenOutline.Outline.nodes`, description without
   bounds, so a node that only moved still matches; the view id is part of the description). `prepare` refuses when
   there was no read, the package or window changed, or `[n]` no longer fingerprints the same; `perform` re-reads (after
   a short settle if Wave Pool's overlay was still in front) and refuses if the package, window or target changed, or if
-  re-classification finds a category the owner wasn't asked about. Every act clears the memory, so each act needs a
-  fresh read. A `false` from Android is reported as blocked and the model is told to stop; nothing falls back to
+  re-classification finds a category the owner wasn't asked about. Every act and Stop clear every
+  chat's read and start a new era, so each act needs a fresh read in its own chat; a read or a plan from an earlier era
+  is refused. `PhoneActContext.screen` lets one tool use the screen at a time, from an act's last check until it is done. A `false` from Android is reported as blocked and the model is told to stop; nothing falls back to
   gestures, coordinates or screenshots. Protected (`isAccessibilityDataSensitive`) targets are refused; typing into
   redacted fields is refused.
 - **Confirmations (#88).** `PhoneSensitivity` implements the taxonomy of the policy review (§4) as `SensitiveCategory`
