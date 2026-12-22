@@ -60,14 +60,22 @@ object ModelPool {
     fun specsFor(useCase: UseCase): List<ModelSpec> = pool.values.flatten().filter { it.useCase == useCase }.map { it.spec }
 
     private val pool: Map<OptimizerJob, List<ModelCandidate>> = mapOf(
-        OptimizerJob.CHAT to listOf(ModelRegistry.chatModel, ModelRegistry.compactChatModel).map {
+        // Ordered by the publishers' own scores (docs/developer/model-licences.md). PROVISIONAL between Gemma 4 E2B and
+        // Qwen3.5 2B: two publishers' tables, and none for these quantized files.
+        OptimizerJob.CHAT to listOf(
+            ModelRegistry.largeChatModel, ModelRegistry.chatModel, ModelRegistry.mediumChatModel, ModelRegistry.compactChatModel,
+        ).map {
             // The rule the app applies before it loads a chat model.
             ModelCandidate(
                 it, UseCase.CHAT_ON_DEVICE, ModelLanguages.MULTILINGUAL, localMemoryRequirement(it.installedBytes), memoryIsEstimate = false,
             )
         },
         OptimizerJob.SPEAK_TO_ASSISTANT to whisper(UseCase.SPEAK_TO_ASSISTANT),
-        OptimizerJob.TRANSCRIBE_RECORDINGS to whisper(UseCase.TRANSCRIBE_RECORDINGS),
+        // Only here (#175): turbo runs large v3's whole encoder on every clip, which short questions would wait for.
+        // Estimate: the file plus what whisper.cpp's README lists for large beyond its file size (3.9 GB for 3.1 GB).
+        OptimizerJob.TRANSCRIBE_RECORDINGS to listOf(
+            ModelCandidate(ModelRegistry.whisperTurbo, UseCase.TRANSCRIBE_RECORDINGS, ModelLanguages.MULTILINGUAL, 1_400_000_000L),
+        ) + whisper(UseCase.TRANSCRIBE_RECORDINGS),
         // PROVISIONAL ORDER: nobody has compared these voices by listening yet, so this is a placeholder and not a
         // finding. Replace it with the result of a blind listening test.
         OptimizerJob.READ_ALOUD to listOf(
