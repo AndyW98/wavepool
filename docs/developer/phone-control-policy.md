@@ -4,7 +4,7 @@ Policy and safety review for phone control (issue #88, Iteration 13, tracker #10
 constrains #86 (read the screen through an opt-in `AccessibilityService`) and #87 (app
 navigation and actions). This page is docs only; no code changed.
 
-Wave Pool is a private single-user app shipped as signed APKs on GitHub Releases
+Wave Pool is a private app, one person per phone, shipped as signed APKs on GitHub Releases
 ([releasing](releasing.md)), not on Google Play. Virtual phones are out of scope (#88).
 
 **Review date:** 2026-12-20. Platform behaviour was read from developer.android.com reference

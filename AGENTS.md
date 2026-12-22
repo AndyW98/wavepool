@@ -1,7 +1,7 @@
 # AGENTS.md
 
-Guidance for AI coding agents (and humans) working on **Wave Pool**: a private, single-user AI file
-manager for Android. It keeps a file library (videos, PDFs, notes and other files), streams between
+Guidance for AI coding agents (and humans) working on **Wave Pool**: a private AI file manager for
+Android that other people may install and use; each phone belongs to one person. It keeps a file library (videos, PDFs, notes and other files), streams between
 the owner's own devices over the LAN, and has an optional AI assistant with an in-app browser,
 on-device models (speech, chat, part isolation) and a sandboxed Python workspace.
 Full docs: `docs/` (published to GitHub Pages). Architecture: `docs/developer/architecture.md`.
@@ -127,8 +127,10 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
 - **Never edit `CHANGELOG.md` or `app/version.properties` by hand.** The release workflow owns them.
 - **Database changes:** bump `StillwaterDatabase.version`, add an `AutoMigration(from, to)`, commit the
   new `app/schemas/.../<n>.json`, and bump `MigrationTest.LATEST`.
-- Backward compatibility with older installs isn't required while the owner is the only user; bump
-  `PeerProtocol.VERSION` on breaking changes.
+- **Updates must keep people's data and settings.** Other people install Wave Pool, so an update never loses or
+  resets what they already have. Bump `PeerProtocol.VERSION` on breaking changes to the peer protocol.
+- **The optimizer adapts to the device it runs on** and is never tuned for a specific device: no phone names and
+  no phone-specific settings.
 - **Every ingest goes through `IngestPipeline`.** The only per-origin branch is the `MediaAcquirer`.
 - UI colours come from `Sw.*` tokens (current `SwPalette`), never hard-coded theme colours.
 - Long-running actions use `ProgressButton` (progress fills the button), not a separate bar or spinner.

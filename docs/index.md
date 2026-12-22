@@ -31,5 +31,5 @@ in-app browser, run models on the phone and work with your files.
 
 ## What it isn't
 
-Wave Pool is a personal tool: one person, their own devices, one home network. There is no
+Wave Pool is a personal tool: each phone belongs to one person, with their own devices on one home network. There is no
 web or desktop version, no account or cloud sync, and no server component yet.
