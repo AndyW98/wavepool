@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -39,8 +40,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -50,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -71,6 +75,7 @@ import app.stillwater.ai.speech.clampSpeechRate
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.theme.Sw
+import app.stillwater.ui.theme.SwBorder
 import app.stillwater.ui.theme.SwRadius
 import app.stillwater.ui.theme.SwSize
 import app.stillwater.ui.theme.SwSpace
@@ -142,7 +147,7 @@ internal fun OptimizerSection(
 /** The accent card that stands out from the settings below it. */
 @Composable
 private fun HeroCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = Sw.AccentDeep, contentColor = Sw.Text, shape = SwRadius.card, border = BorderStroke(1.dp, Sw.Accent), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Sw.AccentDeep, contentColor = Sw.Text, shape = SwRadius.card, border = BorderStroke(SwBorder.width, Sw.Accent), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(SwSpace.xl), verticalArrangement = Arrangement.spacedBy(SwSpace.sm)) {
             Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             content()
@@ -158,6 +163,14 @@ private fun BigButton(label: String, onClick: () -> Unit, enabled: Boolean = tru
     ) { Text(label, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center) }
 }
 
+/** An outlined action whose edge stays visible on every palette. */
+@Composable
+private fun PlainButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick, modifier.heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium, border = BorderStroke(SwBorder.width, Sw.BorderStrong),
+    ) { Text(label, color = Sw.Text) }
+}
+
 /** Opens the confirmation, which first has to look at the device. */
 @Composable
 private fun PlanButton(label: String, loading: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
@@ -167,7 +180,7 @@ private fun PlanButton(label: String, loading: Boolean, enabled: Boolean = true,
 }
 
 @Composable
-private fun Note(text: String, color: androidx.compose.ui.graphics.Color) {
+private fun Note(text: String, color: Color) {
     Text(
         text, style = MaterialTheme.typography.bodyMedium, color = color,
         modifier = Modifier.padding(horizontal = SwSpace.md).semantics { liveRegion = LiveRegionMode.Polite },
@@ -267,14 +280,14 @@ private fun RunningCards(running: OptimizerState.Running, onStop: () -> Unit) {
     SettingsCard {
         // Announced when the step changes. The percentage and time left aren't, or TalkBack would never stop.
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; heading() }) {
-            Text(headline(running), style = MaterialTheme.typography.headlineSmall)
+            Text(headline(running), style = MaterialTheme.typography.headlineSmall, color = Sw.Text)
             Text(activity(running), style = MaterialTheme.typography.bodyMedium, color = if (running.pause == null) Sw.TextDim else Sw.Warning)
         }
         ProgressButton(
             "Optimizing", {}, Modifier.fillMaxWidth().padding(vertical = SwSpace.sm).heightIn(min = 56.dp),
             running = true, progress = running.progress, runningLabel = "${(running.progress.coerceIn(0f, 1f) * 100).roundToInt()}% done",
         )
-        if (running.pause == null) Text(remainingLabel(running.remainingMs), style = MaterialTheme.typography.bodyMedium)
+        if (running.pause == null) Text(remainingLabel(running.remainingMs), style = MaterialTheme.typography.bodyMedium, color = Sw.Text)
         Text("You can leave this screen. Plugged in and on Wi-Fi is best.", style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim)
     }
     SettingsCard {
@@ -283,9 +296,7 @@ private fun RunningCards(running: OptimizerState.Running, onStop: () -> Unit) {
             StepRow(label, step)
         }
     }
-    OutlinedButton(onClick = { askStop = true }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium) {
-        Text("Stop", color = Sw.Text)
-    }
+    PlainButton("Stop", Modifier.fillMaxWidth()) { askStop = true }
     Text(
         "Your current setup stays until this finishes.", Modifier.fillMaxWidth(),
         style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim, textAlign = TextAlign.Center,
@@ -302,15 +313,19 @@ private fun RunningCards(running: OptimizerState.Running, onStop: () -> Unit) {
     }
 }
 
+/** An icon as tall as the row's first line, so it stays beside it at any text size. */
+@Composable
+private fun rowIcon(): Dp = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+
 @Composable
 private fun StepRow(label: String, step: StepState) = Row(
     Modifier.fillMaxWidth().heightIn(min = SwSize.minTouch).semantics(mergeDescendants = true) { stateDescription = step.label },
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SwSpace.md),
 ) {
-    Box(Modifier.size(20.dp)) {
+    Box(Modifier.size(rowIcon())) {
         when (step) {
-            StepState.DONE -> Icon(Icons.Rounded.Check, null, tint = Sw.Accent)
-            StepState.CURRENT -> Icon(Icons.Rounded.RadioButtonChecked, null, tint = Sw.Accent)
+            StepState.DONE -> Icon(Icons.Rounded.Check, null, Modifier.fillMaxSize(), tint = Sw.Accent)
+            StepState.CURRENT -> Icon(Icons.Rounded.RadioButtonChecked, null, Modifier.fillMaxSize(), tint = Sw.Accent)
             StepState.WAITING -> Unit
         }
     }
@@ -358,12 +373,9 @@ private fun Results(
         if (undo == UndoState.Working) {
             ProgressButton("Undo", {}, button, running = true, runningLabel = "Undoing…", onCancel = onCancelUndo)
         } else if (summary.canUndo) {
-            OutlinedButton(onUndo, button, shape = MaterialTheme.shapes.medium) { Text("Undo", color = Sw.Text) }
+            PlainButton("Undo", button, onUndo)
         }
-        OutlinedButton(
-            { details = !details }, button.semantics { stateDescription = if (details) "Expanded" else "Collapsed" },
-            shape = MaterialTheme.shapes.medium,
-        ) { Text("Details", color = Sw.Text) }
+        PlainButton("Details", button.semantics { stateDescription = if (details) "Expanded" else "Collapsed" }) { details = !details }
     }
     if (details) SettingsCard {
         summary.outcomes.forEachIndexed { i, outcome ->
@@ -383,10 +395,10 @@ private fun OutcomeRow(outcome: JobOutcome, action: @Composable ColumnScope.() -
         JobVerdict.SLOW -> Icons.Rounded.HourglassBottom to Sw.Warning
         JobVerdict.OFF -> Icons.Rounded.Block to Sw.TextMuted
     }
-    Icon(icon, null, Modifier.size(20.dp), tint = tint)
+    Icon(icon, null, Modifier.size(rowIcon()), tint = tint)
     Column(Modifier.weight(1f)) {
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text(outcome.job.title, style = MaterialTheme.typography.bodyLarge)
+            Text(outcome.job.title, style = MaterialTheme.typography.bodyLarge, color = Sw.Text)
             Text(outcomeLine(outcome), style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim)
         }
         action()
@@ -417,8 +429,8 @@ private fun HearAnother(speech: SpeechSettings, onSpeech: (SpeechSettings) -> Un
 
 @Composable
 private fun OutcomeDetails(outcome: JobOutcome) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SwSpace.xs)) {
-    Text(outcome.job.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-    Text(outcome.model?.let { "Using $it" } ?: "Using nothing", style = MaterialTheme.typography.bodyMedium)
+    Text(outcome.job.title, style = MaterialTheme.typography.titleSmall, color = Sw.Text, modifier = Modifier.semantics { heading() })
+    Text(outcome.model?.let { "Using $it" } ?: "Using nothing", style = MaterialTheme.typography.bodyMedium, color = Sw.Text)
     val metrics = outcome.metrics
     if (outcome.tried.isEmpty() && metrics != null) DetailLine(figures(outcome.job, metrics))
     outcome.tried.forEach { DetailLine("${it.name}: ${triedLine(outcome.job, it)}") }
@@ -430,8 +442,8 @@ private fun DetailLine(text: String) = Text(text, style = MaterialTheme.typograp
 @Composable
 private fun FailedCard(message: String, loading: Boolean, onRetry: () -> Unit, onClose: () -> Unit) = SettingsCard {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; heading() }) {
-        Text("That didn't work", style = MaterialTheme.typography.headlineSmall)
-        Text(message, style = MaterialTheme.typography.bodyLarge)
+        Text("That didn't work", style = MaterialTheme.typography.headlineSmall, color = Sw.Text)
+        Text(message, style = MaterialTheme.typography.bodyLarge, color = Sw.Text)
         Text("Nothing changed: your AI is set up as it was before.", style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim)
     }
     PlanButton("Try again", loading, onClick = onRetry)
@@ -447,8 +459,8 @@ private fun LastRunCard(
 ) {
     var results by rememberSaveable { mutableStateOf(false) }
     SettingsCard {
-        Text("Optimized on ${runDate(last)}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(SwSpace.sm), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text("Optimized on ${runDate(last)}", style = MaterialTheme.typography.titleMedium, color = Sw.Text, modifier = Modifier.semantics { heading() })
+        FlowRow(Modifier.padding(top = SwSpace.xs), horizontalArrangement = Arrangement.spacedBy(SwSpace.sm), itemVerticalAlignment = Alignment.CenterVertically) {
             ProgressButton(
                 "Run again", onRunAgain, Modifier.heightIn(min = SwSize.minTouch), running = loading,
                 runningLabel = "Checking your device…", enabled = undo != UndoState.Working,
