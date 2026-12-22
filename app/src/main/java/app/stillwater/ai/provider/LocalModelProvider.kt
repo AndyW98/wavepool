@@ -72,8 +72,10 @@ internal class LocalChatModel(
             val key = "${file.absolutePath}:${file.length()}:${file.lastModified()}"
             val engine = loaded?.takeIf { it.key == key }?.engine ?: run {
                 unload()
-                checkMemory(file)
-                val fresh = withContext(io) { create(file) }
+                val fresh = withContext(io) {
+                    checkMemory(file) // may free another model first (#169)
+                    create(file)
+                }
                 loadOrClose(fresh)
                 loaded = Loaded(key, fresh)
                 fresh

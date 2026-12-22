@@ -284,7 +284,10 @@ class AppContainer(context: Context) {
     internal val localChatModel = app.stillwater.ai.provider.LocalChatModel(
         create = { file -> app.stillwater.ai.provider.LlamaEngine.create(file) },
         checkMemory = { file ->
-            app.stillwater.ai.provider.ensureLocalModelMemory(app.stillwater.ai.provider.modelMemory(appContext), file.length())
+            // A voice kept loaded after reading (#169) is given up before the chat model is refused.
+            app.stillwater.ai.provider.ensureMemoryAfterFreeing(free = { localReadAloud.releaseNow() }) {
+                app.stillwater.ai.provider.ensureLocalModelMemory(app.stillwater.ai.provider.modelMemory(appContext), file.length())
+            }
         },
         scope = appScope,
         scheduler = onDeviceScheduler,
@@ -354,15 +357,29 @@ class AppContainer(context: Context) {
     /** Microphone and playback levels shared by chat speech and on-device playback (the voice waveform). */
     val speechLevels = app.stillwater.ai.speech.SpeechLevels()
 
+    private fun voiceFile(useCase: app.stillwater.ai.models.UseCase): java.io.File {
+        if (!aiSettings.enabled.value) throw app.stillwater.ai.provider.AiProviderException("AI is off.")
+        return modelStore.readyFile(useCase)
+            ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
+    }
+
+    /** Reads aloud on this device; the voice stays loaded for a minute after a read (#169). */
     internal val localReadAloud = app.stillwater.ai.speech.OnDeviceReadAloud(play = { audio ->
         app.stillwater.ai.speech.playSpeechPcm(audio, speechLevels::output)
     }, open = { useCase ->
-        if (!aiSettings.enabled.value) throw app.stillwater.ai.provider.AiProviderException("AI is off.")
-        val file = modelStore.readyFile(useCase)
-            ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
+        val file = voiceFile(useCase)
         if (useCase == app.stillwater.ai.models.UseCase.READ_ALOUD) app.stillwater.ai.speech.KokoroEngine.open(file)
         else app.stillwater.ai.speech.SherpaVoiceEngine.open(useCase, checkNotNull(file.parentFile))
-    }, scheduler = onDeviceScheduler)
+    }, scheduler = onDeviceScheduler, files = { useCase ->
+        val file = voiceFile(useCase)
+        "${file.absolutePath}:${file.length()}:${file.lastModified()}"
+    }, scope = appScope).also { read ->
+        aiSettings.onDisabled {
+            read.stopCurrent()
+            read.releaseNow()
+        }
+        modelStore.onFilesChanging { useCase -> read.releaseNow(useCase) }
+    }
     /** The owner's ElevenLabs key for cloud voices (#103); wiped with the other AI keys. */
     internal val elevenLabsKey = app.stillwater.ai.speech.ElevenLabsKey(appContext, aiKeyStore)
     internal val elevenLabs = app.stillwater.ai.speech.ElevenLabsTtsProvider(

@@ -1448,9 +1448,9 @@ upstream resource ownership, allocates graphs for the current sentence, and supp
 through predicted phoneme durations. The default model is the ungated Kokoro 82M Q8 GGUF
 with its built-in English phonemizer. The registry pins its revision, size and SHA-256.
 
-`OnDeviceReadAloud` owns one model per playback session. It synthesizes sentence-sized chunks
-and releases the `AudioTrack` and model when playback stops. Cancellation signals ggml to stop
-the current synthesis graph before freeing the runner. Markdown read aloud parses the displayed version
+`OnDeviceReadAloud` holds at most one voice model. It synthesizes sentence-sized chunks and releases the
+`AudioTrack` when playback stops; the model stays loaded for a while (see "One engine at a time" below).
+Cancellation signals ggml to stop the current synthesis graph before freeing the runner. Markdown read aloud parses the displayed version
 locally and skips link destinations and fenced code.
 
 ### On-device voice models (#163)
@@ -1467,9 +1467,17 @@ list of uses. They run through `SherpaVoiceEngine` on the bundled sherpa-onnx AA
   size and SHA-256.
 - **Unknown words.** sherpa-onnx skips a word the lexicon doesn't have, without an error. `SpokenWords` rewrites such
   words before synthesis: split into known words, else spelled out.
-- **One engine at a time.** `OnDeviceReadAloud` opens the engine the voice names, for one read, and never tries
-  another model. `stopCurrent()` ends the read in progress when the model is changed, deleted, tested or compared.
+- **One engine at a time.** `OnDeviceReadAloud` opens the engine the voice names and never tries another model.
+  `stopCurrent()` ends the read in progress when the model is changed, deleted, tested or compared.
   sherpa-onnx can only be stopped between chunks of audio, so its engine is closed when the current one ends.
+- **Kept loaded (#169).** After a read the engine stays for `RELEASE_GRACE_MS` (60 s: a turn of a conversation),
+  so the next read of the same model doesn't load it again. Before each read the `files` check refuses with AI off or
+  the model not set up, and a changed file loads afresh. It is closed first for another model; by `releaseNow` when
+  AI is turned off, when Android is short of memory (`StillwaterApp.onTrimMemory`, `isShortOfMemory`), before
+  `ModelStore` deletes or replaces its files (`onFilesChanging`), and when the chat model's memory guard would
+  otherwise refuse (`ensureMemoryAfterFreeing`). A read in progress isn't interrupted by those except for AI off;
+  its engine is closed when it ends. An engine stopped or failed while synthesizing is closed, never reused (both
+  engines' stop flags are sticky).
 - **Pocket TTS** speaks in the voice of a reference clip: Alba McKenna's from Kyutai's voice collection (CC BY 4.0),
   pinned to a revision. The clips in the sherpa-onnx release state no licence and aren't installed. There is no way to
   supply another clip, so the app can't clone a voice. It ignores the speed setting.
@@ -1477,7 +1485,7 @@ list of uses. They run through `SherpaVoiceEngine` on the bundled sherpa-onnx AA
   Piper's Kristin is trained from scratch on public domain LibriVox recordings. Several other Piper voices start from
   the Lessac data, which has its own research licence. The licence of `lexicon-en-us.txt` isn't stated where it is
   published. Phonon isn't offered.
-- **Measuring.** `OnDeviceReadAloud.measure` times the load, the first sentence cold and warm and the whole sample,
+- **Measuring.** `OnDeviceReadAloud.measure` closes a kept engine, times a cold load, the first sentence cold and warm and the whole sample,
   and samples memory and CPU through `DeviceProbe`. `DeviceBenchmarkActivity` uses the chosen voice, which covers
   reading aloud while the chat model writes.
 
