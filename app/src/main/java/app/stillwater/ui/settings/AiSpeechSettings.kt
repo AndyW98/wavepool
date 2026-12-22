@@ -271,7 +271,7 @@ private fun AndroidVoicePicker(
 
 /** Speaks a short sample; the button shows Loading until audio starts, then Speaking, and can be cancelled. */
 @Composable
-internal fun VoiceTestButton(label: String = "Test", modifier: Modifier = Modifier, speak: suspend (onPlaying: () -> Unit) -> Unit) {
+internal fun VoiceTestButton(modifier: Modifier = Modifier, label: String = "Test", speak: suspend (onPlaying: () -> Unit) -> Unit) {
     var test by remember { mutableStateOf(VoiceTest.Idle) }
     var testError by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }

@@ -421,7 +421,7 @@ private fun HearAnother(speech: SpeechSettings, onSpeech: (SpeechSettings) -> Un
     val next = nextVoice(speech) ?: return
     val current = OnDeviceVoice.parse(speech.onDeviceVoice)
     Text("Now: ${OnDeviceVoices.of(current.model).labelOf(current.voice)}", style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim)
-    VoiceTestButton("Hear another", Modifier.padding(top = SwSpace.xs).heightIn(min = SwSize.minTouch)) { onPlaying ->
+    VoiceTestButton(Modifier.padding(top = SwSpace.xs).heightIn(min = SwSize.minTouch), "Hear another") { onPlaying ->
         onSpeech(next)
         preview(next, onPlaying)
     }
