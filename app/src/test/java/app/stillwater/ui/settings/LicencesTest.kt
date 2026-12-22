@@ -38,7 +38,7 @@ class LicencesTest {
             models.map { it.licence },
         )
         assertTrue(models.all { it.url.startsWith("https://") })
-        assertTrue(models[2].detail.startsWith("For: Transcribe recordings"))
+        assertTrue(models[2].detail.startsWith("For: Speak to the assistant, Transcribe recordings"))
     }
 
     @Test fun `the licences open from About`() {

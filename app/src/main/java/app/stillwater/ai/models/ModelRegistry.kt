@@ -345,8 +345,8 @@ object ModelRegistry {
         UseCase.VOICE_PIPER -> piperKristin
     }
 
-    /** Every default model once (use cases may share one), for the licences screen. */
-    val all: List<ModelSpec> get() = UseCase.entries.map(::defaultFor).distinctBy { it.id }
+    /** Every model the app can download, once (use cases may share one), for the licences screen. */
+    val all: List<ModelSpec> get() = (UseCase.entries.map(::defaultFor) + compactChatModel).distinctBy { it.id }
 }
 
 /** "1.4 GB" / "730 MB": decimal units, as phones show storage. */

@@ -79,7 +79,7 @@ class ModelRegistryTest {
 
     @Test fun `all use cases have engines and default model notices`() {
         assertEquals(UseCase.entries.toList(), UseCase.entries.filter { it.available })
-        assertEquals(UseCase.entries.size, ModelRegistry.all.size)
+        assertEquals(UseCase.entries.size + 1, ModelRegistry.all.size) // and the compact chat model
         assertTrue(ModelRegistry.all.all { it.licence.url.startsWith("https://") && it.sourceUrl.startsWith("https://") })
     }
 }

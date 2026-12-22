@@ -1138,6 +1138,20 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   default), in `filesDir/models/` (app-private: never in the library, peer catalogs or backups).
   `ModelSetupWorker` runs `ModelSetup` (resumable `Range` downloads, free-space check, SHA-256, preparation)
   as unique work per use case. `setUpFirstMessage(useCase)` is the error a feature shows without its model.
+- **Pool and choice (#171).** `ModelPool.candidates(job)` lists the models the optimizer may test for an `OptimizerJob`,
+  best quality first: spec, the use case it installs under, languages, licence status and free memory needed. The voices'
+  order is a placeholder until people have compared them by listening. Only the chat memory figures are rules the app
+  applies (`localMemoryRequirement`); the others are estimates. `LIVE_SPEECH` isn't in the pool: it's an English-only
+  preview that voice mode uses in place of Whisper when it's installed, while the microphone button still needs Whisper.
+  `ModelStore.choose(useCase, specId)` saves which one a use case has; `defaultSpec`, `activeSpec`, `defaultFile` and
+  `readyFile` follow it, and with nothing saved they return the app's defaults as before. Keep a retired model in the
+  pool as `LEFT_OUT`, because a saved choice of a model that's gone from it falls back to the default.
+- **Models under test (#171).** `ModelStore.fetchCandidate` runs `ModelSetup` into `filesDir/models/.candidates/<spec id>/`
+  (`download/`, then `unfinished/`, renamed to `ready/` when complete), so the models in use don't change. `adopt` renames
+  the result into place and chooses it; `discardCandidate` deletes it. An installed model is tested where it is.
+  A custom model stays in use whatever is chosen beneath it (`usesCustom`). A file goes only when no other use case has it
+  as its model: `delete` keeps a Whisper file that the other speech use case has and marks it removed for this one, and
+  `deleteIfUnused` clears a replaced model. "Delete all AI data" removes the choices and the staging folder too.
 - **Jobs.** `OnDeviceJobs` holds the rules every model job follows: one at a time in the process
   (`oneAtATime`), `gate()` (stop with AI off, wait while recording or more urgent model work runs),
   `runUnlessRecording` and the work-folder rule (only the app's own cancel deletes it; a system stop resumes).
@@ -1155,7 +1169,7 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   benchmark ([Testing](testing.md#on-device-model-benchmark-95)).
 - **UI.** `ui/settings/AiModelsSection` ("What do you want to use it for?", "Customise models ›") and
   Settings → About → **Open-source licences** (`ui/settings/LicencesSection`, engines plus every model in
-  the registry).
+  the registry, with the use cases it can serve).
 
 ## Native engines (`app/src/main/cpp`)
 
