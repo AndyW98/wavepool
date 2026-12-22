@@ -3,6 +3,8 @@ package app.stillwater.ai.provider
 import android.app.ActivityManager
 import android.content.Context
 import androidx.annotation.Keep
+import app.stillwater.ai.ArmBuild
+import app.stillwater.ai.loadEngine
 import app.stillwater.ai.models.formatModelSize
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.contentOrNull
@@ -58,16 +60,7 @@ internal class LlamaEngine private constructor(
     override fun close() = nativeClose(handle)
 
     companion object {
-        private val loadError by lazy {
-            try {
-                System.loadLibrary("stillwater_llama")
-                null
-            } catch (e: UnsatisfiedLinkError) {
-                e
-            } catch (e: SecurityException) {
-                e
-            }
-        }
+        private val loadError by lazy { loadEngine("stillwater_llama", setOf(ArmBuild.DOTPROD, ArmBuild.I8MM)) }
 
         /** An engine for [model]; nothing is read until [load]. */
         fun create(model: File): LlamaEngine {
