@@ -170,6 +170,16 @@ class LocalModelProviderTest {
         assertTrue(engines.single().closed)
     }
 
+    @Test fun `releasing and waiting returns once the memory is back`() = runTest {
+        val engines = mutableListOf<FakeEngine>()
+        val file = modelFile()
+        val model = holder(engines, { FakeEngine() })
+        LocalModelProvider({ "Local" }, { file }, model).chat(AiRequest("local", emptyList())).toList()
+        model.releaseAndWait()
+        assertTrue(engines.single().closed)
+        assertFalse(model.isLoaded)
+    }
+
     @Test fun `a different model file replaces the loaded one`() = runTest {
         val engines = mutableListOf<FakeEngine>()
         val first = modelFile("a.gguf")

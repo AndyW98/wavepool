@@ -156,6 +156,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- #172: tests a model in a process of its own, so that one that crashes or runs out of memory doesn't close the app. -->
+        <service
+            android:name=".ai.optimize.ModelTestService"
+            android:exported="false"
+            android:process=":modeltest" />
+
         <service
             android:name=".ai.speech.VoiceCallService"
             android:exported="false"

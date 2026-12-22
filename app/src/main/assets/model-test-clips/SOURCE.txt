@@ -1,0 +1,7 @@
+18 clips of the LJ Speech Dataset 1.1 (https://keithito.com/LJ-Speech-Dataset/), which its author says is in the public
+domain in the USA and most likely elsewhere. Reader: Linda Johnson, for LibriVox. Text: William Morris and others, "Arts and
+Crafts Essays" (1893). Alignment and transcripts: Keith Ito.
+
+The audio was copied from tests/data/ljspeech/wavs in https://github.com/coqui-ai/TTS (commit dbf1a08a) and resampled
+from 22.05 to 16 kHz with ffmpeg; trans.txt was copied from filelists/ in https://github.com/NVIDIA/tacotron2 (commit
+185cd24e). LJ001-0007, -0008 and -0018 are left out.

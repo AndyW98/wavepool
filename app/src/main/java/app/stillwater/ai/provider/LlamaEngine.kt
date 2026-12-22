@@ -73,9 +73,9 @@ internal class LlamaEngine private constructor(
         private val loadError by lazy { loadEngine("stillwater_llama", setOf(ArmBuild.DOTPROD, ArmBuild.I8MM)) }
 
         /** An engine for [model]; nothing is read until [load]. */
-        fun create(model: File): LlamaEngine {
+        fun create(model: File, threads: Int = minOf(4, Runtime.getRuntime().availableProcessors())): LlamaEngine {
             loadError?.let { throw IOException("On-device chat isn't supported on this device.", it) }
-            val handle = nativeCreate(LOCAL_CONTEXT_TOKENS, minOf(4, Runtime.getRuntime().availableProcessors()))
+            val handle = nativeCreate(LOCAL_CONTEXT_TOKENS, threads)
             if (handle == 0L) throw IOException("Couldn't start the on-device chat engine.")
             return LlamaEngine(handle, model)
         }

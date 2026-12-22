@@ -123,6 +123,32 @@ These need real devices on a real network:
   phone's recognition service accepts fed audio, gives partials, and works in airplane mode. Then run the
   speech recognition benchmark below.
 
+## Model tests (#172)
+
+The optimizer's tests of on-device models (`ai/optimize`) run in a separate process. The JVM tests use fakes for the
+engines and for the process: `ModelTestScoringTest`, `ModelTestRunnerTest`, `HeatGateTest`, `ProcessModelTesterTest`
+(crash, hang, time-out, cancel, AI off) and `ModelTestProcessTest` (the app starts nothing in the test process).
+
+| Job | Test | Measures |
+|---|---|---|
+| Read aloud | Three fixed sentences, five runs with the voice loaded | `waitMs` and `worstWaitMs` to the first audible sound; middle `totalMs`; `realTimeFactor` without silences of 0.2 s or more; `spokenInFull`: Whisper hears every sentence reach its last words in every run |
+| Speak to the assistant | The ten shortest clips, loading the model for each as the app does | Wait for the text; word error rate |
+| Transcribe recordings | All clips as one recording of two minutes, in 30 s pieces | Time, real-time factor, word error rate |
+| Chat | One longer reply and five questions with known answers, then the 13 tool tasks below | Wait for the first words, tokens a second, `answersCorrect`, `tasksCorrect`. Questions carry the chat's instruction and tools, because reading those is part of the wait |
+| Isolate a part | One 22 s window of generated notes, which moves a song on by 20 s | Time and real-time factor; `songEstimateMs` turns that into a song's time |
+
+`peakMemoryBytes` is the test process's `VmHWM`: the most RAM it had, mapped model files included. A quick test does one
+round and no word check. `testTogether` loads all models into one process and repeats each one's work until every
+model has done five rounds.
+
+The speech clips are in `assets/model-test-clips` with their source. They are one reader reading an essay, not spoken
+requests, and other accents, languages and noise aren't covered. Whisper base.en got 2.7% of their words wrong on a PC.
+
+Check on a device: that every engine runs in the test process; that a forced crash (`adb shell run-as app.wavepool
+kill -SEGV <pid of app.wavepool:modeltest>` during a test of a debug build) leaves the app open, whether Android shows a crash
+message, and that the next test starts; a model too big for the device; times with the screen on and off; and that times
+match those in the app's own process. Record results from phones with low, middle and high memory. None are recorded yet.
+
 ## Tool-call benchmark (on-device models, #22)
 
 How well the on-device chat models call tools can only be measured with the real models on a phone.

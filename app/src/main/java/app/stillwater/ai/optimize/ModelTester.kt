@@ -2,6 +2,9 @@ package app.stillwater.ai.optimize
 
 import app.stillwater.ai.models.ModelSpec
 import app.stillwater.ai.models.OptimizerJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.serialization.Serializable
 import java.io.File
 
 /** A model to test on this device for [job]. [file] is its installed or staged file ([app.stillwater.ai.models.ModelStore.candidateFile]). */
@@ -18,6 +21,7 @@ data class ModelTestRequest(
 )
 
 /** What a test measured. Times are milliseconds; null where a job has no such figure or it couldn't be read. */
+@Serializable
 data class ModelMetrics(
     /** The wait a person notices: first audible sound, first words of a reply, or text after they stop speaking. */
     val waitMs: Long? = null,
@@ -35,6 +39,9 @@ data class ModelMetrics(
     val tasksCorrect: Int? = null,
     val tasksTotal: Int? = null,
     val peakMemoryBytes: Long? = null,
+    /** Chat: short questions with known answers, apart from the tool tasks in [tasksCorrect]. */
+    val answersCorrect: Int? = null,
+    val answersTotal: Int? = null,
 )
 
 sealed interface ModelTestResult {
@@ -46,6 +53,9 @@ sealed interface ModelTestResult {
 
 /** Tests models on this device, away from the app's own process (#172). One test at a time. */
 interface ModelTester {
+    /** True while a test waits for the device to cool before it starts. */
+    val cooling: Flow<Boolean> get() = flowOf(false)
+
     suspend fun test(request: ModelTestRequest): ModelTestResult
 
     /** Listening, thinking and speaking at once, as in voice mode: one result per request, in order. */

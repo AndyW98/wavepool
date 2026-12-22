@@ -12,9 +12,14 @@ open class StillwaterApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // #172: models are tested in a process of their own, which must not open the databases or start any work.
+        if (app.stillwater.ai.optimize.isModelTestProcess(processName())) return
         container = AppContainer(this)
         startBackgroundWork()
     }
+
+    /** Overridden in tests. */
+    protected open fun processName(): String? = app.stillwater.ai.optimize.currentProcessName()
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

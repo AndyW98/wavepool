@@ -21,9 +21,9 @@ internal class KokoroEngine private constructor(private val handle: Long) : Text
     companion object {
         private val load by lazy { loadEngine("stillwater_kokoro", setOf(ArmBuild.DOTPROD)) }
 
-        fun open(file: File): KokoroEngine {
+        fun open(file: File, threads: Int = WhisperEngine.defaultThreads()): KokoroEngine {
             load?.let { throw IOException("Reading aloud isn't supported on this device.", it) }
-            val handle = nativeOpen(file.path, WhisperEngine.defaultThreads())
+            val handle = nativeOpen(file.path, threads)
             if (handle == 0L) throw IOException("Choose a Kokoro GGUF model with built-in phonemization.")
             return KokoroEngine(handle)
         }
