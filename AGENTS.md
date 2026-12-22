@@ -99,7 +99,8 @@ app/src/main/cpp      native engines, one JNI library each with its own static g
                       exports); top-level CMakeLists.txt adds stems/ (libstillwater_stems.so: BSRoformer.cpp,
                       vendored + patched in bsroformer/PATCHES.md, + checkpoint converter) and whisper/
                       (libstillwater_whisper.so), kokoro/ (libstillwater_kokoro.so), and llama/
-                      (libstillwater_llama.so) as separate ExternalProjects; NDK 30.0.16248370 + CMake 3.31.6
+                      (libstillwater_llama.so) as separate ExternalProjects; kokoro and llama also have
+                      faster arm64 builds, chosen by ai/EngineLibrary.kt from cpu/ (libstillwater_cpu.so); NDK 30.0.16248370 + CMake 3.31.6
 app/src/test/         JVM + Robolectric tests (testing/TestLibrary.kt is the shared fixture)
 docs/                 MkDocs Material site        scripts/  release + screenshot scripts
 ```

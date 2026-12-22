@@ -1164,18 +1164,30 @@ with its own pinned ggml, linked statically with hidden symbols (`-fvisibility=h
 `--exclude-libs,ALL`): only `Java_*` entry points are exported, so engines that pin different ggml
 revisions never clash. Always Release (`-DCMAKE_BUILD_TYPE=Release`), `c++_static`, NDK 30.0.16248370,
 CMake 3.31.6; the ABIs (arm64-v8a, armeabi-v7a, x86_64) come from the APK splits. ggml is CPU-only, without
-OpenMP or host-specific code; arm64 is built for ARMv8.2-A with dot product, x86_64 for SSE4.2, and each
-engine checks those CPU features at run time before any ggml code runs.
+OpenMP or host-specific code. x86_64 is built for the ABI's SSE4.2; the arm64 builds are in the table.
 
-| Directory | Library | Engine |
-|---|---|---|
-| `stems/` (sources in `bsroformer/`, `convert/`, `jni/`) | `libstillwater_stems.so` | BSRoformer.cpp + checkpoint converter on ggml pinned by `FetchContent` |
-| `whisper/` | `libstillwater_whisper.so` | whisper.cpp `v1.9.6` with the ggml it bundles |
+| Directory | Library | Engine | arm64 builds |
+|---|---|---|---|
+| `stems/` (sources in `bsroformer/`, `convert/`, `jni/`) | `libstillwater_stems.so` | BSRoformer.cpp + checkpoint converter on ggml pinned by `FetchContent` | ARMv8.2-A with dot product |
+| `whisper/` | `libstillwater_whisper.so` | whisper.cpp `v1.9.6` with the ggml it bundles | ARMv8.2-A with dot product |
+| `kokoro/` | `libstillwater_kokoro.so` | TTS.cpp with its older ggml fork, changed by `android-kokoro.patch` | baseline, `_dotprod` |
+| `llama/` | `libstillwater_llama.so` | llama.cpp with the ggml it bundles | baseline, `_dotprod`, `_i8mm` |
+| `cpu/` | `libstillwater_cpu.so` | none: reports the processor's features | baseline |
+
+- **Stems and whisper** have one arm64 build. Each checks for dot product before any ggml code runs and
+  reports that the device isn't supported without it.
+- **Kokoro and llama** also run on arm64 processors without dot product. Each has a build for the plain ABI
+  and faster ones beside it (`libstillwater_llama_i8mm.so` and so on) with the same JNI entry points.
+  `loadEngine` (`ai/EngineLibrary.kt`) loads exactly one: the best build whose instructions
+  `libstillwater_cpu.so` reports, or the next one down to the baseline if a library doesn't load. Only
+  ggml's `ggml-cpu` library is compiled again for a faster build; the rest is linked from the baseline build.
+- **Kokoro has no i8mm build.** Its older ggml can write past a result when threads get an odd number of
+  rows with those kernels. SVE and SME aren't used by any engine.
 
 whisper.cpp is an `ExternalProject` (its own CMake run with the same toolchain, ABI and platform),
 because its bundled ggml defines the same target names as the stems engine's ggml; only its static
-`whisper`, `ggml`, `ggml-base` and `ggml-cpu` libraries are built and linked into the JNI library. Later
-Kokoro and the local LLM use the same isolation.
+`whisper`, `ggml`, `ggml-base` and `ggml-cpu` libraries are built and linked into the JNI library. Kokoro
+and llama are built the same way.
 
 ## Speech to text (`ai/speech`, whisper.cpp)
 
