@@ -1,9 +1,10 @@
 # AGENTS.md
 
 Guidance for AI coding agents (and humans) working on **Wave Pool**: a private AI file manager for
-Android that other people may install and use; each phone belongs to one person. It keeps a file library (videos, PDFs, notes and other files), streams between
-the owner's own devices over the LAN, and has an optional AI assistant with an in-app browser,
-on-device models (speech, chat, part isolation) and a sandboxed Python workspace.
+Android that other people may install and use; each phone belongs to one person. It keeps a file library
+(videos, PDFs, notes and other files), streams between the owner's own devices over the LAN, and has an
+optional AI assistant with an in-app browser, on-device models (speech, chat, part isolation) and a
+sandboxed Python workspace.
 Full docs: `docs/` (published to GitHub Pages). Architecture: `docs/developer/architecture.md`.
 
 > **Product direction:** [docs/DESIGN.md](docs/DESIGN.md) is a short product note. The roadmap lives in the
@@ -85,6 +86,8 @@ app/src/main/java/app/stillwater/
   ai/connect          one-click cloud connections: CloudProvider presets (key pages, model preference), OpenRouter PKCE sign-in
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)
+  ai/optimize         one-tap optimizer (#177): ModelTester (tests a model in a separate process, #172) and Optimizer
+                      (chooses and sets up the best models for the device it runs on, #173); candidates in ai/models/ModelPool
   ai/speech           speech in the chat (AiSpeech, SpeechBackend incl. ON_DEVICE); WhisperEngine (JNI),
                       KokoroEngine and SherpaVoiceEngine (read aloud; models in OnDeviceVoices), RecordingTranscriber + TranscriptionWorker (transcript_of notes)
   ai/provider         HTTP and local text providers, including LlamaEngine (JNI)
