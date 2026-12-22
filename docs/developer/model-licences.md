@@ -111,6 +111,11 @@ For a later issue. Today **Settings → About → Open-source licences** lists e
 | Nemotron, if added | A copy of the agreement and "Licensed by NVIDIA Corporation under the NVIDIA Open Model License". Use must follow NVIDIA's Trustworthy AI terms and trade law; rights end if a safety guardrail is bypassed without a replacement, or on suing over the model |
 | LFM2.5, if added | A copy of the licence and the revenue limit in plain words before download |
 
+**Supertonic 3 today:** the confirmation of **Optimize my AI** (`ui/settings/OptimizerSection.kt`) shows a short plain summary, a
+link to the licence and an **I accept these terms** box that starts empty; without it the model isn't tried. The full text
+isn't in the app yet, because it couldn't be fetched word for word where this was built. The speech settings' own
+**Set up Supertonic 3** button doesn't ask at all.
+
 ## Test clips that may ship
 
 No audio is added yet. Hugging Face, openslr, Zenodo and Wikimedia downloads are blocked where this was written, so

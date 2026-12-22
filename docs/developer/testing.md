@@ -69,6 +69,8 @@ test is opt-in:
 Robolectric's native graphics sometimes abort the test JVM during start-up
 (`JniConstants: Class not found: java/nio/…Buffer`), which looks like a race inside its native
 runtime. The script runs each render in its own Gradle invocation and retries up to four times.
+The six `*Optimizer*` renders write every state of **Optimize my AI**, dark and light and at double text size, to
+`app/build/optimizer-renders/` for review; only the user guide's three go to `docs/assets/screens/`.
 The browser render uses a fake `BrowserPage` to show the tab row and Take over control.
 
 !!! note "Screenshots waiting for a re-render"
