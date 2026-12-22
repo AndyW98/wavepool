@@ -38,6 +38,10 @@ fun setUpFirstMessage(useCase: UseCase) = "Set up ${useCase.title} in Settings â
  * library, in peer catalogs or in backups). The default model is downloaded and prepared by [ModelSetupWorker];
  * use cases with the same default model share its installed file. A ready-made model file from this device (in
  * the use case's [ModelFormat]) can stand in for it ([useCustom]).
+ *
+ * The optimizer (#177) can choose another model of the [ModelPool] for a use case ([choose]); "default" below then means
+ * that one. It downloads models under test into a staging folder of their own ([fetchCandidate]), so what's in use
+ * doesn't change until [adopt]. None of that touches a custom model, which stays in use on top of the choice.
  */
 class ModelStore(
     val root: File,
@@ -74,8 +78,117 @@ class ModelStore(
         UseCase.entries.filter { pending(it) }.forEach { jobs.enqueue(it, on, replace = true) }
     }
 
+    /** The model chosen for [useCase] ([choose]), else the app's default. */
     fun defaultSpec(useCase: UseCase): ModelSpec =
-        if (useCase == UseCase.CHAT_ON_DEVICE) chatDefault else ModelRegistry.defaultFor(useCase)
+        choice(useCase)?.let { id -> ModelPool.specsFor(useCase).firstOrNull { it.id == id } }
+            ?: if (useCase == UseCase.CHAT_ON_DEVICE) chatDefault else ModelRegistry.defaultFor(useCase)
+
+    /** The [ModelSpec.id] saved for [useCase], or null while it follows the app's default. */
+    fun choice(useCase: UseCase): String? = prefs.getString(choiceKey(useCase), null)
+
+    /**
+     * Makes the [ModelPool] model [specId] the one [useCase] uses, or goes back to the app's default with null. Moves and
+     * deletes no installed file: a model that isn't on the phone leaves the use case [ModelState.Missing]. A set-up of the
+     * model it replaces is cancelled; a custom model (or its download) stays. Saved before it returns, so call it off the
+     * main thread.
+     */
+    @Throws(IOException::class)
+    fun choose(useCase: UseCase, specId: String?) {
+        require(specId == null || ModelPool.specsFor(useCase).any { it.id == specId }) { "$specId isn't a model for ${useCase.id}" }
+        val before = defaultSpec(useCase)
+        val saved = prefs.edit().putString(choiceKey(useCase), specId).remove(removedKey(useCase)).commit()
+        if (!saved) throw IOException("Couldn't save the model choice")
+        if (!pending(useCase)) {
+            states.getValue(useCase).value = resolve(useCase)
+        } else if (prefs.getString(hfSpecKey(useCase), null) == null && (defaultSpec(useCase) != before || defaultFile(useCase).isFile)) {
+            cancelSetup(useCase)
+        }
+    }
+
+    /** Whether [useCase] has a model the person picked themselves, in use or being downloaded. */
+    fun usesCustom(useCase: UseCase): Boolean =
+        prefs.getString(hfSpecKey(useCase), null) != null || (prefs.getBoolean(customKey(useCase), false) && customFile(useCase).isFile)
+
+    /**
+     * Whether any use case of [job] has a custom model, so the optimizer should leave the job alone. For reading aloud
+     * that's a custom Kokoro, also while another voice is the one selected in the speech settings.
+     */
+    fun usesCustom(job: OptimizerJob): Boolean = ModelPool.candidates(job).any { usesCustom(it.useCase) }
+
+    /** [spec]'s installed file, whether or not a use case uses it now, or null. */
+    fun installedFile(spec: ModelSpec): File? = File(root, spec.installedFileName).takeIf { it.isFile }
+
+    /** The file to test [spec] with: the installed one, else the one [fetchCandidate] downloaded, or null. */
+    fun candidateFile(spec: ModelSpec): File? =
+        installedFile(spec) ?: File(stagedDir(spec), spec.installedFileName).takeIf { it.isFile }
+
+    /**
+     * Gets [spec] onto the phone for a test without changing what any use case uses, and returns its [candidateFile].
+     * Downloads nothing when it's already there; an interrupted download resumes. Fails like [ModelSetup.run]. The caller
+     * checks the AI switch and [wifiOnly], and stops it before [deleteAll].
+     */
+    suspend fun fetchCandidate(spec: ModelSpec, setup: ModelSetup, report: (ModelState) -> Unit = {}): File = withContext(Dispatchers.IO) {
+        candidateFile(spec)?.let { return@withContext it }
+        val dir = candidateDir(spec)
+        // Prepared under another name first, so an interrupted run never leaves something that looks ready.
+        val unfinished = File(dir, "unfinished").apply { deleteRecursively() }
+        setup.run(spec, File(dir, "download"), File(unfinished, spec.installedFileName), report)
+        stagedDir(spec).deleteRecursively()
+        if (!unfinished.renameTo(stagedDir(spec))) throw IOException("Can't save the model")
+        File(stagedDir(spec), spec.installedFileName)
+    }
+
+    /**
+     * Puts [spec] into use for [useCase]: moves the fetched model into place (a rename, no second download) unless it's
+     * already installed, ticks the use case and [choose]s it. Interrupted part-way, the old model is still in use and
+     * calling it again finishes the job. The old model's file stays; see [deleteIfUnused]. Call it off the main thread.
+     */
+    @Throws(IOException::class)
+    fun adopt(useCase: UseCase, spec: ModelSpec): File {
+        require(spec in ModelPool.specsFor(useCase)) { "${spec.id} isn't a model for ${useCase.id}" }
+        val file = File(root, spec.installedFileName)
+        if (!file.isFile) {
+            // A model of several files is moved as its whole folder.
+            val top = spec.installedFileName.substringBefore('/')
+            val target = File(root, top)
+            if (candidateFile(spec) == null) throw IOException("${spec.name} hasn't been downloaded")
+            if (target.isDirectory) target.deleteRecursively()
+            if (!File(stagedDir(spec), top).renameTo(target) || !file.isFile) throw IOException("Can't install ${spec.name}")
+        }
+        choose(useCase, spec.id)
+        setSelected(useCase, true)
+        discardCandidate(spec)
+        // Other use cases with this model needn't download it any more.
+        sharing(spec).filter { pending(it) && prefs.getString(hfSpecKey(it), null) == null }.forEach(::cancelSetup)
+        refreshSharing(spec)
+        return file
+    }
+
+    /** Deletes what [fetchCandidate] downloaded of [spec], finished or not. An installed model stays. */
+    fun discardCandidate(spec: ModelSpec) {
+        candidateDir(spec).deleteRecursively()
+    }
+
+    /**
+     * Deletes [spec]'s installed file, e.g. the model an [adopt] replaced. Returns false and keeps it while it's any use
+     * case's model (chosen, or the default beneath a custom one); use [delete] to stop using a model.
+     */
+    fun deleteIfUnused(spec: ModelSpec): Boolean = deleteInstalled(spec, except = null)
+
+    private fun deleteInstalled(spec: ModelSpec, except: UseCase?): Boolean {
+        val sharing = sharing(spec)
+        if (sharing.any { it != except && !prefs.getBoolean(removedKey(it), false) }) return false
+        val file = File(root, spec.installedFileName)
+        file.delete()
+        // A model made of several files lives in its own folder, with the installed file inside it.
+        file.parentFile?.takeIf { it != root }?.deleteRecursively()
+        prefs.edit().apply { sharing.forEach { remove(removedKey(it)) } }.apply()
+        return true
+    }
+
+    /** Models under test, out of reach of every use case. */
+    private fun candidateDir(spec: ModelSpec) = File(root, ".candidates/${spec.id}")
+    private fun stagedDir(spec: ModelSpec) = File(candidateDir(spec), "ready")
 
     fun defaultFile(useCase: UseCase) = File(root, defaultSpec(useCase).installedFileName)
     fun customFile(useCase: UseCase) = File(root, "custom-${useCase.id}.${defaultSpec(useCase).format.extension}")
@@ -87,6 +200,11 @@ class ModelStore(
     fun setUp(useCase: UseCase) {
         setSelected(useCase, true)
         val state = states.getValue(useCase)
+        if (prefs.getBoolean(removedKey(useCase), false)) {
+            // Deleted here, but kept for another use case: there may be nothing to download.
+            prefs.edit().remove(removedKey(useCase)).apply()
+            state.value = resolve(useCase)
+        }
         if (state.value is ModelState.Ready || pending(useCase)) return
         prefs.edit().putBoolean(pendingKey(useCase), true).apply()
         state.value = ModelState.Downloading(downloadedFraction(useCase))
@@ -175,16 +293,19 @@ class ModelStore(
         states.getValue(useCase).value = if (pending(useCase)) ModelState.Downloading(downloadedFraction(useCase)) else resolve(useCase)
     }
 
-    /** Deletes every file of [useCase]'s model (and stops its set-up). */
+    /**
+     * Deletes every model file of [useCase], also ones it no longer uses, and stops its set-up. A file that's another use
+     * case's model stays on the phone, but no longer counts for this one until it's set up again.
+     */
     fun delete(useCase: UseCase) {
         cancelSetup(useCase)
         prefs.edit().putBoolean(customKey(useCase), false).remove(customShaKey(useCase)).apply()
         customFile(useCase).delete()
-        defaultFile(useCase).delete()
-        // A model made of several files lives in its own folder, with the installed file inside it.
-        defaultFile(useCase).parentFile?.takeIf { it != root }?.deleteRecursively()
+        val spec = defaultSpec(useCase)
+        (ModelPool.specsFor(useCase) + spec).distinct().forEach { deleteInstalled(it, except = useCase) }
+        if (defaultFile(useCase).isFile) prefs.edit().putBoolean(removedKey(useCase), true).apply()
         states.getValue(useCase).value = ModelState.Missing
-        refreshSharing(useCase)
+        refreshSharing(spec)
     }
 
     /** "Delete all AI data": stops every set-up and deletes every model file and choice made here. */
@@ -228,15 +349,15 @@ class ModelStore(
         }
         prefs.edit().putBoolean(pendingKey(useCase), false).apply()
         states.getValue(useCase).value = resolve(useCase)
-        refreshSharing(useCase)
+        refreshSharing(defaultSpec(useCase))
     }
 
-    /** Other use cases with the same default model see its file arrive or go. */
-    private fun refreshSharing(useCase: UseCase) {
-        val file = defaultSpec(useCase).installedFileName
-        UseCase.entries.filter { it != useCase && defaultSpec(it).installedFileName == file && !pending(it) }
-            .forEach { states.getValue(it).value = resolve(it) }
-    }
+    /** The use cases whose model is [spec]. */
+    private fun sharing(spec: ModelSpec) = UseCase.entries.filter { defaultSpec(it).installedFileName == spec.installedFileName }
+
+    /** Use cases with the same model see its file arrive or go. */
+    private fun refreshSharing(spec: ModelSpec) =
+        sharing(spec).filter { !pending(it) }.forEach { states.getValue(it).value = resolve(it) }
 
     internal fun failSetup(useCase: UseCase, message: String) {
         prefs.edit().putBoolean(pendingKey(useCase), false).remove(hfSpecKey(useCase)).apply()
@@ -254,7 +375,7 @@ class ModelStore(
         val custom = customFile(useCase)
         if (prefs.getBoolean(customKey(useCase), false) && custom.isFile) return ModelState.Ready(custom, isCustom = true)
         val default = defaultFile(useCase)
-        return if (default.isFile) ModelState.Ready(default, isCustom = false) else ModelState.Missing
+        return if (default.isFile && !prefs.getBoolean(removedKey(useCase), false)) ModelState.Ready(default, isCustom = false) else ModelState.Missing
     }
 
     private fun checkDownloaded(file: File, spec: ModelSpec): String? {
@@ -274,6 +395,10 @@ class ModelStore(
     private fun pendingKey(u: UseCase) = "pending_${u.id}"
     private fun customKey(u: UseCase) = "custom_${u.id}"
     private fun customShaKey(u: UseCase) = "custom_sha256_${u.id}"
+    private fun choiceKey(u: UseCase) = "choice_${u.id}"
+
+    /** Set when the owner deleted the use case's model but its file stayed for another use case. */
+    private fun removedKey(u: UseCase) = "removed_${u.id}"
     private fun hfSpecKey(u: UseCase) = "hf_spec_${u.id}"
 
     private fun encodeSpec(spec: ModelSpec): String {

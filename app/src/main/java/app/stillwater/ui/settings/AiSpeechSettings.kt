@@ -25,7 +25,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiProviderType
-import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.models.sizeLine
@@ -222,7 +221,7 @@ private fun OnDeviceSpeechNote(useCase: UseCase) {
             ModelSetupButton(s, { store.setUp(useCase) }, label = "Set up speech model", onCancel = { store.cancelSetup(useCase) })
         is ModelState.Failed, ModelState.Missing -> {
             Text(
-                "Needs the ${useCase.title} model (${sizeLine(ModelRegistry.defaultFor(useCase))}).",
+                "Needs the ${useCase.title} model (${sizeLine(store.defaultSpec(useCase))}).",
                 color = Sw.Warning, style = MaterialTheme.typography.bodySmall,
             )
             ModelSetupButton(s, { store.setUp(useCase) }, label = "Set up speech model")
