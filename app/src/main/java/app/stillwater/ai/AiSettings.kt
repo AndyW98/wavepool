@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The AI master switch (off by default) and the owner's custom instructions, persisted per device. */
@@ -40,15 +41,17 @@ class AiSettings(context: Context) {
     ))
     val speech: StateFlow<SpeechSettings> = _speech.asStateFlow()
 
-    fun setSpeech(value: SpeechSettings) {
-        prefs.edit().putString("speech_input", value.input.name).putString("speech_output", value.output.name)
+    /** With [now] the settings are on disk when it returns; call that off the main thread. */
+    fun setSpeech(value: SpeechSettings, now: Boolean = false) {
+        val edit = prefs.edit().putString("speech_input", value.input.name).putString("speech_output", value.output.name)
             .putString("speech_input_connection", value.inputConnectionId)
             .putString("speech_output_connection", value.outputConnectionId).putString("transcription_model", value.transcriptionModel)
             .putString("speech_model", value.speechModel).putString("speech_voice", value.voice)
             .putString("on_device_voice", value.onDeviceVoice)
             .putStringSet("on_device_voices", value.onDeviceVoices.map { (model, voice) -> "$model=$voice" }.toSet())
             .putString("android_voice", value.androidVoice).putFloat("speech_rate", value.speechRate)
-            .putString("elevenlabs_voice", value.elevenLabsVoice).putString("elevenlabs_model", value.elevenLabsModel).apply()
+            .putString("elevenlabs_voice", value.elevenLabsVoice).putString("elevenlabs_model", value.elevenLabsModel)
+        if (!now) edit.apply() else if (!edit.commit()) throw IOException("Couldn't save the speech settings")
         _speech.value = value
     }
 

@@ -178,6 +178,7 @@ class AppContainer(context: Context) {
     internal val assistantPlugins = AssistantPlugins(appContext)
     val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient, beforeWipe = {
         if (!sandboxFileGrants.clear()) throw java.io.IOException("Couldn't remove saved file access. Try deleting AI data again.")
+        deviceOptimizer.deleteAll()
     }) { deleteLocalAiData() }
 
     /** The on-device part of "Delete all AI data" (the wiper deletes the database rows and keys). */
@@ -258,6 +259,10 @@ class AppContainer(context: Context) {
         openUri = { uri -> appContext.contentResolver.openInputStream(Uri.parse(uri)) },
     ).also { store -> aiSettings.onDisabled { store.cancelAllSetups() } }
 
+    /** The thread count the optimizer found best here, else the engines' usual one. */
+    private fun threads(useCase: app.stillwater.ai.models.UseCase): Int =
+        modelStore.threads(useCase) ?: app.stillwater.ai.speech.WhisperEngine.defaultThreads()
+
     /** Looks up a public Hugging Face repo's files when the owner asks (Settings → AI → Customise models). */
     val huggingFaceModels = app.stillwater.ai.models.HuggingFaceModels(http)
 
@@ -282,7 +287,7 @@ class AppContainer(context: Context) {
 
     /** The on-device chat model, kept loaded between replies; freed when the chat closes or AI turns off. */
     internal val localChatModel = app.stillwater.ai.provider.LocalChatModel(
-        create = { file -> app.stillwater.ai.provider.LlamaEngine.create(file) },
+        create = { file -> app.stillwater.ai.provider.LlamaEngine.create(file, threads(app.stillwater.ai.models.UseCase.CHAT_ON_DEVICE)) },
         checkMemory = { file ->
             // A voice kept loaded after reading (#169) is given up before the chat model is refused.
             app.stillwater.ai.provider.ensureMemoryAfterFreeing(free = { localReadAloud.releaseNow() }) {
@@ -314,7 +319,7 @@ class AppContainer(context: Context) {
     fun modelPartSeparator(): app.stillwater.isolation.PartSeparator {
         val file = modelStore.readyFile(app.stillwater.ai.models.UseCase.ISOLATE_PART)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.isolation.SET_UP_ISOLATE_PART)
-        return app.stillwater.isolation.GgufStemSeparator(file)
+        return app.stillwater.isolation.GgufStemSeparator(file, threads(app.stillwater.ai.models.UseCase.ISOLATE_PART))
     }
 
     /**
@@ -324,7 +329,7 @@ class AppContainer(context: Context) {
     var speechEngines = app.stillwater.ai.speech.SpeechEngines { useCase ->
         val file = modelStore.readyFile(useCase)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
-        app.stillwater.ai.speech.WhisperEngine.open(file)
+        app.stillwater.ai.speech.WhisperEngine.open(file, threads(useCase))
     }
 
     /**
@@ -368,8 +373,8 @@ class AppContainer(context: Context) {
         app.stillwater.ai.speech.playSpeechPcm(audio, speechLevels::output)
     }, open = { useCase ->
         val file = voiceFile(useCase)
-        if (useCase == app.stillwater.ai.models.UseCase.READ_ALOUD) app.stillwater.ai.speech.KokoroEngine.open(file)
-        else app.stillwater.ai.speech.SherpaVoiceEngine.open(useCase, checkNotNull(file.parentFile))
+        if (useCase == app.stillwater.ai.models.UseCase.READ_ALOUD) app.stillwater.ai.speech.KokoroEngine.open(file, threads(useCase))
+        else app.stillwater.ai.speech.SherpaVoiceEngine.open(useCase, checkNotNull(file.parentFile), threads(useCase))
     }, scheduler = onDeviceScheduler, files = { useCase ->
         val file = voiceFile(useCase)
         "${file.absolutePath}:${file.length()}:${file.lastModified()}"
@@ -442,6 +447,26 @@ class AppContainer(context: Context) {
      */
     fun backgroundJobsMustWait(): kotlinx.coroutines.flow.Flow<Boolean> =
         onDeviceScheduler.mustYield(app.stillwater.ai.models.JobPriority.BACKGROUND, recordingInProgress())
+
+    // PLACEHOLDER until #172 is merged: replace with its ModelTester. Every test fails, so a run finds nothing that works.
+    private val modelTester = object : app.stillwater.ai.optimize.ModelTester {
+        private val none = app.stillwater.ai.optimize.ModelTestResult.Failed("not available yet")
+        override suspend fun test(request: app.stillwater.ai.optimize.ModelTestRequest) = none
+        override suspend fun testTogether(requests: List<app.stillwater.ai.optimize.ModelTestRequest>) = requests.map { none }
+    }
+
+    /** Finds and sets up the best models for this device (#173). [deviceOptimizer] is for its background job. */
+    val optimizer: app.stillwater.ai.optimize.Optimizer get() = deviceOptimizer
+    internal val deviceOptimizer = app.stillwater.ai.optimize.DeviceOptimizer(
+        dir = File(appContext.noBackupFilesDir, "optimizer"),
+        store = modelStore, settings = aiSettings, dao = db.ai(), tester = modelTester,
+        device = app.stillwater.ai.optimize.AndroidOptimizerDevice(appContext),
+        jobs = app.stillwater.ai.optimize.WorkManagerOptimizerJobs(appContext),
+        scope = appScope,
+        fetch = { spec, report -> modelStore.fetchCandidate(spec, modelSetup, report) },
+        busy = ::backgroundJobsMustWait,
+        freeModels = { localChatModel.releaseNow(); localReadAloud.releaseNow() },
+    ).also { optimizer -> aiSettings.onDisabled { optimizer.onAiOff() } }
 
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =
