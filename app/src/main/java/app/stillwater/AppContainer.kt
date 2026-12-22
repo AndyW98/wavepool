@@ -449,12 +449,16 @@ class AppContainer(context: Context) {
     fun backgroundJobsMustWait(): kotlinx.coroutines.flow.Flow<Boolean> =
         onDeviceScheduler.mustYield(app.stillwater.ai.models.JobPriority.BACKGROUND, recordingInProgress())
 
-    // PLACEHOLDER until #172 is merged: replace with its ModelTester. Every test fails, so a run finds nothing that works.
-    private val modelTester = object : app.stillwater.ai.optimize.ModelTester {
-        private val none = app.stillwater.ai.optimize.ModelTestResult.Failed("not available yet")
-        override suspend fun test(request: app.stillwater.ai.optimize.ModelTestRequest) = none
-        override suspend fun testTogether(requests: List<app.stillwater.ai.optimize.ModelTestRequest>) = requests.map { none }
-    }
+    /** #172: tests models for the optimizer in a process of their own. */
+    val modelTester: app.stillwater.ai.optimize.ModelTester = app.stillwater.ai.optimize.ProcessModelTester(
+        app.stillwater.ai.optimize.BoundTestProcess(appContext), app.stillwater.ai.optimize.HeatGate.android(appContext),
+        enabled = aiSettings.enabled, busy = backgroundJobsMustWait(),
+        freeModels = {
+            withContext(Dispatchers.IO) { localReadAloud.releaseNow() }
+            localChatModel.releaseAndWait()
+        },
+        tools = { aiActions.actions.toolTestSpecs() },
+    )
 
     /** Finds and sets up the best models for this device (#173). [deviceOptimizer] is for its background job. */
     val optimizer: app.stillwater.ai.optimize.Optimizer get() = deviceOptimizer
@@ -661,19 +665,6 @@ class AppContainer(context: Context) {
 
     private fun peerSourceFactory() = PeerSourceFactory { installId, state ->
         RemotePeerSource(installId, state, db.remote(), http, appScope, playback = playback)
-    }
-
-    /** #172: tests models for the optimizer in a process of their own. */
-    val modelTester: app.stillwater.ai.optimize.ModelTester by lazy {
-        app.stillwater.ai.optimize.ProcessModelTester(
-            app.stillwater.ai.optimize.BoundTestProcess(appContext), app.stillwater.ai.optimize.HeatGate.android(appContext),
-            enabled = aiSettings.enabled, busy = backgroundJobsMustWait(),
-            freeModels = {
-                withContext(Dispatchers.IO) { localReadAloud.releaseNow() }
-                localChatModel.releaseAndWait()
-            },
-            tools = { aiActions.actions.toolTestSpecs() },
-        )
     }
 
     // ---- backup ----

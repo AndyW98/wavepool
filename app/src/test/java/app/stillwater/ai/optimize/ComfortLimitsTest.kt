@@ -29,6 +29,8 @@ class ComfortLimitsTest {
         val chat = ModelMetrics(waitMs = 3_000, tokensPerSecond = 8.0, tasksCorrect = 10, tasksTotal = 13)
         assertTrue(ok(OptimizerJob.CHAT, chat))
         assertFalse(ok(OptimizerJob.CHAT, chat.copy(tasksCorrect = 9)))
+        assertTrue(ok(OptimizerJob.CHAT, chat.copy(answersCorrect = 4, answersTotal = 5)))
+        assertFalse(ok(OptimizerJob.CHAT, chat.copy(answersCorrect = 3, answersTotal = 5)))
         assertFalse(ok(OptimizerJob.CHAT, chat.copy(tokensPerSecond = 7.9)))
         assertTrue(ComfortLimits.correct(OptimizerJob.CHAT, chat.copy(tokensPerSecond = 1.0)))
         assertTrue(ok(OptimizerJob.ISOLATE_PART, ModelMetrics()))

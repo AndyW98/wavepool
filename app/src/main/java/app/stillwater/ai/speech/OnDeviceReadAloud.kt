@@ -116,7 +116,7 @@ internal class OnDeviceReadAloud(
 
     /** [onPlaying] is called once, when the first audio is about to play (loading and synthesis are done). */
     suspend fun speak(text: String, voice: String, speed: Float = 1f, onPlaying: () -> Unit = {}) {
-        val chunks = withContext(Dispatchers.Default) { speechChunks(text, sentenceLimit = 180) }
+        val chunks = withContext(io) { speechChunks(text, sentenceLimit = 180) }
         if (chunks.isEmpty()) return
         val chosen = OnDeviceVoice.parse(voice)
         useEngine(chosen.model) { loaded ->

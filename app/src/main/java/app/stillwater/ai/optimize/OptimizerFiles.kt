@@ -24,13 +24,16 @@ internal data class StoredResult(
     val tasksCorrect: Int? = null,
     val tasksTotal: Int? = null,
     val peakMemoryBytes: Long? = null,
+    val answersCorrect: Int? = null,
+    val answersTotal: Int? = null,
     val reason: String? = null,
     val crashed: Boolean = false,
-    /** It couldn't be downloaded or prepared (e.g. no free space), which says nothing about how it runs. */
+    /** It couldn't be downloaded or prepared (e.g. no free space), or Android didn't start the test, which says nothing about how it runs. */
     val notSetUp: Boolean = false,
 ) {
     fun metrics() = ModelMetrics(
         waitMs, worstWaitMs, totalMs, realTimeFactor, tokensPerSecond, wordErrorRate, spokenInFull, tasksCorrect, tasksTotal, peakMemoryBytes,
+        answersCorrect, answersTotal,
     )
 
     fun measured(): ModelMetrics? = if (reason == null) metrics() else null
@@ -40,12 +43,15 @@ internal data class StoredResult(
     companion object {
         fun of(m: ModelMetrics) = StoredResult(
             m.waitMs, m.worstWaitMs, m.totalMs, m.realTimeFactor, m.tokensPerSecond, m.wordErrorRate, m.spokenInFull,
-            m.tasksCorrect, m.tasksTotal, m.peakMemoryBytes,
+            m.tasksCorrect, m.tasksTotal, m.peakMemoryBytes, m.answersCorrect, m.answersTotal,
         )
 
         fun of(r: ModelTestResult) = when (r) {
             is ModelTestResult.Measured -> of(r.metrics)
-            is ModelTestResult.Failed -> StoredResult(reason = r.reason, crashed = r.crashed)
+            is ModelTestResult.Failed -> StoredResult(
+                reason = r.reason, crashed = r.crashed,
+                notSetUp = r.reason == ProcessModelTester.START_FAILED || r.reason == ProcessModelTester.AI_OFF,
+            )
         }
     }
 }

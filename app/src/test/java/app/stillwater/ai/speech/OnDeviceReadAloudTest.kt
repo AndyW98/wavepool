@@ -95,7 +95,10 @@ class OnDeviceReadAloudTest {
     }
 
     /** Logs each load and close by number. [files] and [onSynthesize] stand in for the model store and the engine. */
-    private class Warm(scope: TestScope) {
+    private class Warm(
+        scope: TestScope,
+        scheduler: OnDeviceScheduler = OnDeviceScheduler(StandardTestDispatcher(scope.testScheduler)),
+    ) {
         val log = mutableListOf<String>()
         var files = "a"
         var onSynthesize: (String) -> Unit = {}
@@ -117,6 +120,7 @@ class OnDeviceReadAloudTest {
             },
             play = { onPlay() },
             files = { files.ifEmpty { throw IOException("Set it up first") } },
+            scheduler = scheduler,
             scope = scope.backgroundScope,
             graceMs = 1_000,
             io = StandardTestDispatcher(scope.testScheduler),
@@ -182,7 +186,7 @@ class OnDeviceReadAloudTest {
     }
 
     @Test fun `an engine stopped while synthesizing is closed, not reused`() = runTest {
-        val warm = Warm(this)
+        val warm = Warm(this, OnDeviceScheduler()) // real threads: it is stopped while it works
         val started = CountDownLatch(1)
         val stopped = CountDownLatch(1)
         warm.onSynthesize = { started.countDown(); stopped.await(5, TimeUnit.SECONDS) }

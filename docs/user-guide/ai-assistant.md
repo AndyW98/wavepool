@@ -4,6 +4,46 @@ Wave Pool's assistant talks to an AI model you connect: a cloud provider such as
 ChatGPT or Claude, a model on this phone, or your own server. The assistant is off by default. Turn
 it on in **Settings → AI → AI assistant**.
 
+## Optimize my AI
+
+The quickest way to get going without an account. **Optimize my AI**, the large card at the top of
+**Settings → AI**, tries AI models on your own device, keeps the best one that runs well for each job and sets
+them up: chat, listening to you, reading aloud, transcribing recordings and isolating a part. The choice comes
+from tests on the device in your hands, so another device may get a different setup.
+
+<div class="grid-2" markdown>
+![Optimize my AI at the top of the AI settings](../assets/screens/phone-optimizer-start.png){ .screen }
+
+![Progress while it runs](../assets/screens/phone-optimizer-running.png){ .screen }
+</div>
+
+1. Tap **Optimize**. One confirmation shows the most it may download, the free space it needs and how much you
+   have. If there isn't enough room, it says how much to free up.
+2. Plug the device in, stay on Wi-Fi and tap **Start**. It follows **Download on Wi-Fi only**, further down the page.
+3. The progress shows what it's doing and roughly how long is left. You can leave the screen. It waits by itself
+   when there's no Wi-Fi or the device gets warm. **Stop** ends it, and your setup stays as it was.
+
+**Choices with their own terms.** A voice may come with a licence you have to accept. The confirmation says what
+it's about in a few words, links to the full terms and has an **I accept these terms** box. Leave the box empty to
+go ahead without that voice.
+
+**Your own models.** If you added a model yourself, that job is left alone.
+
+When it's done, there's one line for each job. A job can also be marked as slow, or as off when nothing suits the
+device.
+
+![The results](../assets/screens/phone-optimizer-finished.png){ .screen }
+
+- **Try it** opens the chat.
+- **Hear another**, under **Reading aloud**, switches to the next speaker and plays a short sample. It's the same
+  voice as in the [speech settings](#read-aloud-on-this-device). It isn't shown when there's only one.
+- **Undo** puts back the setup from before. If part of it was removed to make room, it asks before downloading it
+  again.
+- **Details** lists the models it tried, with their speed and memory use.
+
+After that the card is small, with the date, **Run again** and **See results** (where **Undo** and **Hear
+another** still are). It grows again when an update of Wave Pool brings new models to try.
+
 ## Connect a provider
 
 Select **Add connection** in **Settings → AI** and choose one of these. Wave Pool shows each step

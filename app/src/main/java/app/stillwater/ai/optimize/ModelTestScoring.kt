@@ -1,7 +1,6 @@
 package app.stillwater.ai.optimize
 
 import app.stillwater.ai.speech.asr.scoringWords
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 // Scoring for ModelTestRunner: plain functions of what a test measured.
@@ -113,17 +112,4 @@ internal fun tokensPerSecond(replies: List<ReplyTiming>): Double? {
     val tokens = replies.sumOf { (it.pieces - 1).coerceAtLeast(0) }
     val ms = replies.sumOf { it.lastMs - it.firstMs }
     return if (tokens == 0 || ms <= 0) null else tokens * 1_000.0 / ms
-}
-
-/** How long isolating a part of a [songMs] song takes on this device, from the test of that model. */
-fun songEstimateMs(isolatePart: ModelMetrics, songMs: Long): Long? = isolatePart.realTimeFactor?.let { (it * songMs).toLong() }
-
-/**
- * Whether tests must pause while the app is closed: the same test with the screen [on] and [off] took times more than 10%
- * apart, or they can't be compared.
- */
-fun screenOffChangesResults(on: ModelMetrics, off: ModelMetrics): Boolean {
-    val a = on.totalMs?.takeIf { it > 0 } ?: return true
-    val b = off.totalMs ?: return true
-    return abs(b - a) * 10 > a
 }

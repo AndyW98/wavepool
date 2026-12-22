@@ -37,7 +37,11 @@ import androidx.compose.ui.test.click
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.models.OptimizerJob
 import app.stillwater.ai.models.UseCase
+import app.stillwater.ai.optimize.OptimizerPause
+import app.stillwater.ai.optimize.OptimizerStage
+import app.stillwater.ai.optimize.OptimizerState
 import app.stillwater.ai.speech.SpeechBackend
 import app.stillwater.ai.speech.SpeechSettings
 import app.stillwater.core.model.FileKind
@@ -54,6 +58,9 @@ import app.stillwater.source.LibrarySource
 import app.stillwater.source.SourceEntry
 import kotlinx.coroutines.flow.map
 import app.stillwater.source.SourceId
+import app.stillwater.testing.FakeOptimizer
+import app.stillwater.testing.optimizerPlan
+import app.stillwater.testing.optimizerSummary
 import app.stillwater.ui.shell.StillwaterRoot
 import app.stillwater.ui.settings.SettingsPage
 import app.stillwater.ui.theme.Palettes
@@ -333,6 +340,86 @@ class ShellRenderTest {
             it.open(Screen.Settings(SettingsPage.Ai))
         }
     }
+
+    /**
+     * #174: every state of "Optimize my AI" at the top of Settings → AI, dark and light, to build/optimizer-renders/ for
+     * review. [docs] also saves the pictures the user guide shows.
+     */
+    private fun renderOptimizer(prefix: String, width: WindowWidthSizeClass, docs: Boolean = false) {
+        c.aiSettings.setEnabled(true)
+        c.aiSettings.setSpeech(SpeechSettings(output = SpeechBackend.ON_DEVICE))
+        val optimizer = FakeOptimizer()
+        var palette by mutableStateOf(Palettes.default)
+        var shot by mutableStateOf("")
+        compose.setContent {
+            StillwaterTheme(palette) {
+                Surface(color = Sw.Content) {
+                    androidx.compose.runtime.key(shot) {
+                        app.stillwater.ui.settings.SettingsScreen(onBack = {}, widthClass = width, page = SettingsPage.Ai, optimizer = optimizer)
+                    }
+                }
+            }
+        }
+        fun capture(name: String, state: OptimizerState, dialog: Boolean = false, act: () -> Unit = {}) {
+            optimizer.state.value = state
+            shot = name + palette.id
+            compose.waitForIdle()
+            act()
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            val node = if (dialog) compose.onNode(androidx.compose.ui.test.isDialog()) else compose.onRoot()
+            val picture = node.captureToImage().asAndroidBitmap()
+            val save = { dir: String, file: String ->
+                File(File(dir).apply { mkdirs() }, "$file.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            save("build/optimizer-renders", "$prefix-$name-${if (palette.isDark) "dark" else "light"}")
+            if (docs && palette == Palettes.default && name in setOf("start", "running", "finished")) save("build/shell-renders", "$prefix-optimizer-$name")
+        }
+        val summary = optimizerSummary()
+        val mixed = optimizerSummary(mixed = true)
+        val running = OptimizerState.Running(
+            OptimizerStage.TESTING, OptimizerJob.READ_ALOUD, 2, 5, 0.42f, setOf(OptimizerJob.SPEAK_TO_ASSISTANT), 25 * 60_000,
+        )
+        for (p in listOf(Palettes.default, Palettes.Daylight)) {
+            palette = p
+            capture("start", OptimizerState.Idle())
+            capture("confirm", OptimizerState.Idle(), dialog = true) { compose.onNodeWithText("Optimize").performScrollTo().performClick() }
+            compose.onNodeWithText("Not now").performClick()
+            optimizer.plan = { optimizerPlan(free = 6_050_000_000L, wifiOnly = false, needsAcceptance = emptyList(), keptCustom = listOf(OptimizerJob.CHAT)) }
+            capture("no-room", OptimizerState.Idle(), dialog = true) { compose.onNodeWithText("Optimize").performScrollTo().performClick() }
+            compose.onNodeWithText("Not now").performClick()
+            optimizer.plan = { optimizerPlan() }
+            capture("running", running)
+            capture("paused", running.copy(stage = OptimizerStage.DOWNLOADING, pause = OptimizerPause.WIFI))
+            capture("finished", OptimizerState.Finished(summary))
+            capture("finished-mixed", OptimizerState.Finished(mixed))
+            capture("details", OptimizerState.Finished(mixed)) {
+                compose.onNodeWithText("Details").performScrollTo().performClick()
+                compose.onNodeWithText("Done").performScrollTo()
+            }
+            capture("failed", OptimizerState.Failed("A download stopped because the connection was lost."))
+            capture("last-run", OptimizerState.Idle(summary))
+            capture("better", OptimizerState.Idle(summary, betterModels = true))
+        }
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneOptimizer() = renderOptimizer("phone", WindowWidthSizeClass.Compact, docs = true)
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi", fontScale = 2f)
+    @Test fun phoneOptimizerLargeText() = renderOptimizer("phone-large-text", WindowWidthSizeClass.Compact)
+
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi")
+    @Test fun foldableOptimizer() = renderOptimizer("foldable", WindowWidthSizeClass.Medium)
+
+    @Config(qualifiers = "w673dp-h841dp-port-xhdpi", fontScale = 2f)
+    @Test fun foldableOptimizerLargeText() = renderOptimizer("foldable-large-text", WindowWidthSizeClass.Medium)
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletOptimizer() = renderOptimizer("tablet", WindowWidthSizeClass.Expanded)
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi", fontScale = 2f)
+    @Test fun tabletOptimizerLargeText() = renderOptimizer("tablet-large-text", WindowWidthSizeClass.Expanded)
 
     // #88: a phone act's confirmation: the chat's approval card and the overlay shown over the app in front.
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")

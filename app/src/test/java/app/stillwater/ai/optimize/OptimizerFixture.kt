@@ -140,14 +140,12 @@ internal class FakeDevice : OptimizerDevice {
     var language = "en"
     var unsupported = emptySet<OptimizerJob>()
     override var threadOptions = emptyList<Int>()
-    var hotChecks = 0
     var online = true
     var metered = false
     override fun freeMemoryBytes() = freeMemory
     override fun freeSpaceBytes() = freeSpace
     override fun language() = language
     override fun supports(job: OptimizerJob) = job !in unsupported
-    override fun tooHot() = hotChecks > 0 && hotChecks-- > 0
     override fun canDownload(wifiOnly: Boolean) = online && !(wifiOnly && metered)
 }
 
@@ -166,6 +164,8 @@ internal class FakeTester : ModelTester {
     var slowness = 1.0
     var step: () -> Unit = {}
     var broken = emptySet<ModelSpec>()
+    var failed: ModelTestResult.Failed? = null
+    override val cooling = kotlinx.coroutines.flow.MutableStateFlow(false)
     var onTest: suspend (ModelTestRequest) -> Unit = {}
     var together: (List<ModelTestRequest>) -> List<ModelTestResult>? = { null }
     val tested = mutableListOf<ModelTestRequest>()
@@ -188,6 +188,7 @@ internal class FakeTester : ModelTester {
     }
 
     fun result(request: ModelTestRequest): ModelTestResult {
+        failed?.let { return it }
         if (request.spec in broken) return ModelTestResult.Failed("It crashed", crashed = true)
         val threads = if (request.threads == 2) 0.5 else if (request.threads != null) 2.0 else 1.0
         val ms = (slowness * threads * when (request.spec) {

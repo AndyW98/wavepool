@@ -57,19 +57,6 @@ class ModelTestScoringTest {
         assertNull(tokensPerSecond(emptyList()))
     }
 
-    @Test fun `a song's time follows from the clip's`() {
-        assertEquals(360_000L, songEstimateMs(ModelMetrics(realTimeFactor = 1.5), 240_000))
-        assertNull(songEstimateMs(ModelMetrics(), 240_000))
-    }
-
-    @Test fun `tests pause while the app is closed when the screen changes times by more than a tenth`() {
-        fun took(ms: Long?) = ModelMetrics(totalMs = ms)
-        assertFalse(screenOffChangesResults(took(1_000), took(1_100)))
-        assertTrue(screenOffChangesResults(took(1_000), took(1_101)))
-        assertTrue(screenOffChangesResults(took(1_000), took(880)))
-        assertTrue(screenOffChangesResults(took(1_000), took(null)))
-    }
-
     @Test fun `peak memory is read from the process status`() {
         assertEquals(2_048L * 1_024, peakResidentBytes("Name:\tx\nVmPeak:\t  9999 kB\nVmHWM:\t    2048 kB\nVmRSS:\t 10 kB\n"))
         assertNull(peakResidentBytes("Name:\tx\n"))

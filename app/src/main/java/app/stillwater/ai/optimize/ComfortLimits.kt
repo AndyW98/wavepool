@@ -20,6 +20,9 @@ internal object ComfortLimits {
     /** At least 10 of the 13 tasks, or the same share of another number. */
     const val CHAT_TASKS = 10.0 / 13.0
 
+    /** The short questions a chat model must answer. */
+    const val CHAT_ANSWERS = 0.8
+
     /** The middle run counts against the limit; the slowest one may take this many times as long. */
     const val WORST_RUN = 2
 
@@ -28,7 +31,8 @@ internal object ComfortLimits {
         // Null when no speech model was there to listen; the missing check isn't held against the voice.
         OptimizerJob.READ_ALOUD -> m.spokenInFull != false
         OptimizerJob.SPEAK_TO_ASSISTANT, OptimizerJob.TRANSCRIBE_RECORDINGS -> m.wordErrorRate.check(lenient) { it <= WORD_ERRORS }
-        OptimizerJob.CHAT -> m.tasksCorrect.check(lenient) { it >= CHAT_TASKS * (m.tasksTotal ?: 13) - 1e-9 }
+        OptimizerJob.CHAT -> m.tasksCorrect.check(lenient) { it >= CHAT_TASKS * (m.tasksTotal ?: 13) - 1e-9 } &&
+            m.answersCorrect.check(true) { it >= CHAT_ANSWERS * (m.answersTotal ?: it) - 1e-9 }
         OptimizerJob.ISOLATE_PART -> true
     }
 

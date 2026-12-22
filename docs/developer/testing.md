@@ -69,6 +69,8 @@ test is opt-in:
 Robolectric's native graphics sometimes abort the test JVM during start-up
 (`JniConstants: Class not found: java/nio/…Buffer`), which looks like a race inside its native
 runtime. The script runs each render in its own Gradle invocation and retries up to four times.
+The six `*Optimizer*` renders write every state of **Optimize my AI**, dark and light and at double text size, to
+`app/build/optimizer-renders/` for review; only the user guide's three go to `docs/assets/screens/`.
 The browser render uses a fake `BrowserPage` to show the tab row and Take over control.
 
 !!! note "Screenshots waiting for a re-render"
@@ -135,7 +137,7 @@ engines and for the process: `ModelTestScoringTest`, `ModelTestRunnerTest`, `Hea
 | Speak to the assistant | The ten shortest clips, loading the model for each as the app does | Wait for the text; word error rate |
 | Transcribe recordings | All clips as one recording of two minutes, in 30 s pieces | Time, real-time factor, word error rate |
 | Chat | One longer reply and five questions with known answers, then the 13 tool tasks below | Wait for the first words, tokens a second, `answersCorrect`, `tasksCorrect`. Questions carry the chat's instruction and tools, because reading those is part of the wait |
-| Isolate a part | One 22 s window of generated notes, which moves a song on by 20 s | Time and real-time factor; `songEstimateMs` turns that into a song's time |
+| Isolate a part | One 22 s window of generated notes, which moves a song on by 20 s | Time and real-time factor; the screens turn that into a song's time |
 
 `peakMemoryBytes` is the test process's `VmHWM`: the most RAM it had, mapped model files included. A quick test does one
 round and no word check. `testTogether` loads all models into one process and repeats each one's work until every

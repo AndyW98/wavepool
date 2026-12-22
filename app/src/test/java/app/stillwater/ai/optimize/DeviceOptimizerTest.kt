@@ -322,14 +322,26 @@ class DeviceOptimizerTest {
         assertEquals(JobVerdict.WORKS to pocketTts.name, verdicts()[OptimizerJob.READ_ALOUD])
     }
 
+    @Test fun `a test Android didn't start isn't held against the model, and the next run repeats it`() = test {
+        val before = f.setup()
+        f.tester.failed = ModelTestResult.Failed(ProcessModelTester.START_FAILED)
+        assertEquals(RunEnd.FAILED, optimize())
+        assertEquals(before, f.setup())
+        f.tester.failed = null
+        assertEquals(RunEnd.DONE, optimize())
+        assertEquals(JobVerdict.WORKS, outcome(OptimizerJob.SPEAK_TO_ASSISTANT).verdict)
+    }
+
     @Test fun `it lets the device cool, and steps aside while the person uses a model`() = test {
-        f.device.hotChecks = 2
         val seen = mutableSetOf<OptimizerPause?>()
         backgroundScope.launch { f.optimizer.state.collect { seen += (it as? OptimizerState.Running)?.pause } }
         var interrupted = false
         f.tester.onTest = {
             if (!interrupted) {
                 interrupted = true
+                f.tester.cooling.value = true
+                kotlinx.coroutines.delay(1_000)
+                f.tester.cooling.value = false
                 f.busy.value = true
                 backgroundScope.launch { kotlinx.coroutines.delay(5_000); f.busy.value = false }
                 awaitCancellation()

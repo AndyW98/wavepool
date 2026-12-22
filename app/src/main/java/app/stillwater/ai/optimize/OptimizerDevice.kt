@@ -3,8 +3,6 @@ package app.stillwater.ai.optimize
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.os.Build
-import android.os.PowerManager
 import app.stillwater.ai.models.OptimizerJob
 import app.stillwater.ai.provider.modelMemory
 import app.stillwater.ai.speech.WhisperEngine
@@ -26,12 +24,10 @@ internal interface OptimizerDevice {
 
     /** Thread counts worth trying besides the engines' usual one. */
     val threadOptions: List<Int>
-    fun tooHot(): Boolean
     fun canDownload(wifiOnly: Boolean): Boolean
 }
 
 internal class AndroidOptimizerDevice(private val context: Context) : OptimizerDevice {
-    private val power = context.getSystemService(PowerManager::class.java)
     private val network = context.getSystemService(ConnectivityManager::class.java)
 
     override val totalMemoryBytes: Long get() = modelMemory(context).totalMem
@@ -53,25 +49,10 @@ internal class AndroidOptimizerDevice(private val context: Context) : OptimizerD
         threadOptions(fastCores(speeds), usual = WhisperEngine.defaultThreads())
     }
 
-    override fun tooHot(): Boolean {
-        val power = power ?: return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-        if (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return true
-        // NaN where the device has no forecast; comparing with it is false.
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && power.getThermalHeadroom(FORECAST_SECONDS) >= NEARLY_THROTTLING
-    }
-
     override fun canDownload(wifiOnly: Boolean): Boolean {
         val network = network ?: return false
         val now = network.getNetworkCapabilities(network.activeNetwork) ?: return false
         return now.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !(wifiOnly && network.isActiveNetworkMetered)
-    }
-
-    private companion object {
-        const val FORECAST_SECONDS = 10
-
-        /** 1 is where Android starts to throttle severely. */
-        const val NEARLY_THROTTLING = 0.95f
     }
 }
 

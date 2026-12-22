@@ -25,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -527,15 +528,9 @@ internal class DeviceOptimizer(
 
         private var testing = ""
 
-        /** Runs [test] once the device is cool and the person isn't using a model; starts again if they begin to. */
+        /** Runs [test] once the person isn't using a model; starts again if they begin to. */
         private suspend fun underQuiet(models: Int, vararg used: ModelCandidate, test: suspend () -> List<ModelTestResult>): List<StoredResult> {
             while (true) {
-                var waited = 0L
-                while (device.tooHot() && waited < COOLING_MS) {
-                    pause(OptimizerPause.COOLING)
-                    delay(COOLING_CHECK_MS)
-                    waited += COOLING_CHECK_MS
-                }
                 if (busy().first()) pause(OptimizerPause.BUSY)
                 busy().first { !it }
                 if (!oneAtATime.tryLock()) {
@@ -554,7 +549,7 @@ internal class DeviceOptimizer(
                     val results = try {
                         runUnlessRecording(busy()) {
                             try {
-                                test()
+                                showingCooling { test() }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -572,6 +567,12 @@ internal class DeviceOptimizer(
                     oneAtATime.unlock()
                 }
             }
+        }
+
+        /** The tester lets the device cool before a test starts. */
+        private suspend fun <T> showingCooling(test: suspend () -> T): T = coroutineScope {
+            val watcher = launch { tester.cooling.collect { pause(if (it) OptimizerPause.COOLING else null) } }
+            try { test() } finally { watcher.cancel() }
         }
 
         /** The rule the app applies before it loads such a model; what [freeModels] let go of may take a moment. */
@@ -593,7 +594,10 @@ internal class DeviceOptimizer(
         private suspend fun tuned(
             job: OptimizerJob, verdict: JobVerdict, c: ModelCandidate, metrics: ModelMetrics, tried: List<TriedModel>,
         ): Decision {
-            suspend fun time(threads: Int?) = test(job, c, threads, quick = true).measured()?.totalMs
+            // A voice may say the same text at a different length each time, so its work is counted per second of speech.
+            suspend fun time(threads: Int?) = test(job, c, threads, quick = true).measured()?.let {
+                if (job == OptimizerJob.READ_ALOUD) it.realTimeFactor else it.totalMs?.toDouble()
+            }
             val options = device.threadOptions
             val usual = if (options.isEmpty()) null else time(null)
             val threads = if (usual == null) null else {
@@ -622,6 +626,7 @@ internal class DeviceOptimizer(
                     report(OptimizerStage.TOGETHER)
                     underQuiet(team.size) { tester.testTogether(requests) }
                 }
+                results.firstOrNull { it.notSetUp }?.let { throw unchanged(it.reason) }
                 val fine = team.mapIndexed { i, (job, d) ->
                     val metrics = results.getOrNull(i)?.measured()
                     metrics != null && if (d.verdict == JobVerdict.WORKS) ComfortLimits.comfortable(job, metrics, lenient = true)
@@ -755,10 +760,6 @@ internal class DeviceOptimizer(
         private const val DOWNLOAD_TRIES = 4
         private const val RETRY_MS = 15_000L
         private const val FREEING_MS = 2_000L
-        private const val COOLING_CHECK_MS = 15_000L
-
-        /** A device that is still hot after this is tested as it is, since that's how the person uses it. */
-        private const val COOLING_MS = 15 * 60_000L
 
         /** A stopped run can be taken up again for this long; then its downloads are deleted. */
         private const val KEEP_STOPPED_MS = 7 * 24 * 60 * 60_000L
