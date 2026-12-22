@@ -497,6 +497,7 @@ fun StillwaterRoot(
                                             onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) },
                                             widthClass = widthClass, page = s.page,
                                             onOpenSandboxActivity = { vm.open(Screen.SandboxActivity(it)) },
+                                            onOpenChat = { vm.goHome() },
                                         )
                                         Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
                                         is Screen.Sandbox -> androidx.compose.runtime.key(s.sandboxId, s.path) {

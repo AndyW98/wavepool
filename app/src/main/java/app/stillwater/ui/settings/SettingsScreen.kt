@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.ai.optimize.Optimizer
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SwCard
@@ -72,6 +73,9 @@ fun SettingsScreen(
     page: SettingsPage? = null,
     /** Opens a sandbox's activity log (#20) from Settings › AI › Sandboxes. */
     onOpenSandboxActivity: (String) -> Unit = {},
+    /** "Try it" after an optimizer run (#174). */
+    onOpenChat: () -> Unit = {},
+    optimizer: Optimizer? = appOptimizer(),
 ) {
     val prefs = appContainer().settingsPrefs
     var current by rememberSaveable(page) { mutableStateOf(page ?: prefs.lastPage.value) }
@@ -103,7 +107,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                SettingsPageBody(current, onOpenStorage, onOpenSandboxActivity)
+                SettingsPageBody(current, onOpenStorage, onOpenSandboxActivity, onOpenChat, optimizer)
             }
         } else {
             PrimaryScrollableTabRow(
@@ -117,13 +121,15 @@ fun SettingsScreen(
                     )
                 }
             }
-            SettingsPageBody(current, onOpenStorage, onOpenSandboxActivity)
+            SettingsPageBody(current, onOpenStorage, onOpenSandboxActivity, onOpenChat, optimizer)
         }
     }
 }
 
 @Composable
-private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit, onOpenSandboxActivity: (String) -> Unit) {
+private fun SettingsPageBody(
+    page: SettingsPage, onOpenStorage: () -> Unit, onOpenSandboxActivity: (String) -> Unit, onOpenChat: () -> Unit, optimizer: Optimizer?,
+) {
     val c = appContainer()
     val assistantEnabled by c.aiSettings.enabled.collectAsStateWithLifecycle()
     val overview by c.localLibrary.folderOverview().collectAsStateWithLifecycle(null)
@@ -172,7 +178,7 @@ private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit, onOp
                     LinkDownloaderSection()
                 }
                 SettingsPage.Ai -> {
-                    AiSection()
+                    AiSection(optimizer, onTryIt = onOpenChat)
                     if (assistantEnabled) {
                         PhoneControlSection()
                         SandboxesSection(onOpenActivity = onOpenSandboxActivity)
