@@ -6,6 +6,7 @@ import androidx.annotation.Keep
 import app.stillwater.ai.ArmBuild
 import app.stillwater.ai.loadEngine
 import app.stillwater.ai.models.formatModelSize
+import app.stillwater.ai.speech.WhisperEngine
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -73,7 +74,7 @@ internal class LlamaEngine private constructor(
         private val loadError by lazy { loadEngine("stillwater_llama", setOf(ArmBuild.DOTPROD, ArmBuild.I8MM)) }
 
         /** An engine for [model]; nothing is read until [load]. */
-        fun create(model: File, threads: Int = minOf(4, Runtime.getRuntime().availableProcessors())): LlamaEngine {
+        fun create(model: File, threads: Int = WhisperEngine.defaultThreads()): LlamaEngine {
             loadError?.let { throw IOException("On-device chat isn't supported on this device.", it) }
             val handle = nativeCreate(LOCAL_CONTEXT_TOKENS, threads)
             if (handle == 0L) throw IOException("Couldn't start the on-device chat engine.")

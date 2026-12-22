@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import java.io.File
 import org.json.JSONObject
 import java.io.IOException
@@ -19,6 +20,18 @@ sealed interface ModelState {
     data class Ready(val file: File, val isCustom: Boolean) : ModelState
     data class Failed(val message: String) : ModelState
 }
+
+/** How a use case is set up apart from its files, so an optimizer run (#173) can be switched over and undone exactly. */
+@Serializable
+data class SavedUse(
+    /** [ModelStore.choice]. */
+    val choice: String? = null,
+    val selected: Boolean = false,
+    /** Its model was deleted here while another use case kept the file. */
+    val removed: Boolean = false,
+    /** [ModelStore.threads]. */
+    val threads: Int? = null,
+)
 
 /** Runs [ModelSetup] in the background (WorkManager in the app, a fake in tests). */
 interface ModelSetupJobs {
@@ -188,12 +201,44 @@ class ModelStore(
     private fun deleteInstalled(spec: ModelSpec, except: UseCase?): Boolean {
         val sharing = sharing(spec)
         if (sharing.any { it != except && !prefs.getBoolean(removedKey(it), false) }) return false
+        deleteInstalledFile(spec)
+        prefs.edit().apply { sharing.forEach { remove(removedKey(it)) } }.apply()
+        return true
+    }
+
+    /** Processor threads the optimizer found fastest for [useCase] on this device, or null for the engine's default. */
+    fun threads(useCase: UseCase): Int? = prefs.getInt(threadsKey(useCase), 0).takeIf { it > 0 }
+
+    fun savedUse(useCase: UseCase) =
+        SavedUse(choice(useCase), selected(useCase).value, prefs.getBoolean(removedKey(useCase), false), threads(useCase))
+
+    /**
+     * Sets [useCase] to exactly [saved]. Like [choose] it moves no file, leaves a custom model in use and has saved
+     * everything before it returns; call it off the main thread.
+     */
+    @Throws(IOException::class)
+    fun restoreUse(useCase: UseCase, saved: SavedUse) {
+        // A model this version of the app no longer has can't be chosen again; the default stands in for it.
+        choose(useCase, saved.choice?.takeIf { id -> ModelPool.specsFor(useCase).any { it.id == id } })
+        val done = prefs.edit().putBoolean(selectedKey(useCase), saved.selected).putBoolean(removedKey(useCase), saved.removed)
+            .apply { if (saved.threads == null) remove(threadsKey(useCase)) else putInt(threadsKey(useCase), saved.threads) }
+            .commit()
+        if (!done) throw IOException("Couldn't save the model settings")
+        selections.getValue(useCase).value = saved.selected
+        if (!pending(useCase)) states.getValue(useCase).value = resolve(useCase)
+    }
+
+    /** Deletes [spec]'s installed file even where it's a use case's model, which is then [ModelState.Missing]. */
+    internal fun uninstall(spec: ModelSpec) {
+        deleteInstalledFile(spec)
+        refreshSharing(spec)
+    }
+
+    private fun deleteInstalledFile(spec: ModelSpec) {
         val file = File(root, spec.installedFileName)
         file.delete()
         // A model made of several files lives in its own folder, with the installed file inside it.
         file.parentFile?.takeIf { it != root }?.deleteRecursively()
-        prefs.edit().apply { sharing.forEach { remove(removedKey(it)) } }.apply()
-        return true
     }
 
     /** Models under test, out of reach of every use case. */
@@ -411,6 +456,7 @@ class ModelStore(
     private fun customKey(u: UseCase) = "custom_${u.id}"
     private fun customShaKey(u: UseCase) = "custom_sha256_${u.id}"
     private fun choiceKey(u: UseCase) = "choice_${u.id}"
+    private fun threadsKey(u: UseCase) = "threads_${u.id}"
 
     /** Set when the owner deleted the use case's model but its file stayed for another use case. */
     private fun removedKey(u: UseCase) = "removed_${u.id}"

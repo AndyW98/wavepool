@@ -20,6 +20,7 @@ app.stillwater
 ├── source            LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
 ├── ai/models         on-device model manager: use cases, registry, store, set-up worker, job rules
+├── ai/optimize       the optimizer: comfort limits, run, switch-over and undo, worker
 ├── ai/speech         speech in the chat, Whisper transcription and Kokoro read aloud
 ├── isolation         "Isolate a part": stem engine, checkpoint converter, worker
 └── ui                Compose: theme, adaptive shell, grid, add sheet, player, PDF reader, settings
@@ -1162,6 +1163,26 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   forecast, else thermal status, else a fixed rest; at most 5 minutes) and for voice, chat and recording to finish, then
   frees the app's own voice and chat model. `ModelTestRunner` does the work in the test process and
   `ModelTestScoring.kt` holds the scoring. What each test measures is in [Testing](testing.md#model-tests-172).
+- **Optimizer (#173).** `DeviceOptimizer` (`AppContainer.optimizer`) implements the `Optimizer` contract in `ai/optimize`.
+    - **Choosing.** For each job it tests candidates best first and keeps the first one within `ComfortLimits`, else the one
+      with the lowest `totalMs` that works correctly (`SLOW`), else nothing (`OFF`). The smallest Whisper and chat models get
+      a quick test first; a larger model is skipped only when its estimate misses the limit more than four times over. Then
+      it compares thread counts (`ModelStore.threads`, used wherever an engine is opened) and tests listening, chat and
+      reading aloud together, stepping the heaviest down if they fall behind.
+    - **Resuming.** `RunRecord` holds only measurements, saved after every test. A restarted run executes the same code and
+      takes finished tests from the record. A test that was begun twice without an end (the app died each time) counts as
+      failed. `OptimizerFiles` are in `noBackupFilesDir/optimizer/`, each replaced whole.
+    - **Switching.** `SetupSwitch` writes a `SwitchJournal` (old setup, new setup, models to adopt and delete) before it
+      changes anything. All steps can be repeated, so `recover()` at the app's start completes a switch that was cut short;
+      if one can't be completed the old setup is put back. Replaced models are deleted only after that. Undo is the same
+      switch the other way. The test ends the "process" at every step of both.
+    - **A job that is `OFF`** has its speech setting turned off, so it isn't left with a server. Chat connections stay.
+    - **Background.** `OptimizerWorker` is a dataSync foreground job. Android 15+ allows those 6 hours in 24 in the
+      background; WorkManager then stops the job and queues it again, and the run resumes. While it waits for a network
+      the job ends and a constrained one takes over. Turning AI off stops the run and deletes its record and downloads;
+      "Delete all AI data" also deletes the last result and its undo.
+    - **Not done.** Conversation length isn't tuned: `LOCAL_CONTEXT_TOKENS` is one constant for the engine, the message and
+      tool budgets and the connection row.
 - **Jobs.** `OnDeviceJobs` holds the rules every model job follows: one at a time in the process
   (`oneAtATime`), `gate()` (stop with AI off, wait while recording or more urgent model work runs),
   `runUnlessRecording` and the work-folder rule (only the app's own cancel deletes it; a system stop resumes).

@@ -272,6 +272,34 @@ class ModelChoiceTest {
         assertEquals(qwen.id, store.readyFile(chat)!!.readText())
     }
 
+    @Test fun `a use case can be put back exactly, thread count included`() {
+        install(gemma); install(qwen); install(base)
+        val store = store()
+        store.delete(speak) // base goes: it's no other use case's model
+        install(small)
+        val before = store.savedUse(chat)
+        assertEquals(SavedUse(), before)
+        val tuned = SavedUse(qwen.id, selected = true, threads = 2)
+        store.restoreUse(chat, tuned)
+        for (s in listOf(store, store())) {
+            assertEquals(tuned, s.savedUse(chat))
+            assertEquals(2, s.threads(chat))
+            assertEquals(qwen.id, s.readyFile(chat)!!.readText())
+        }
+        store.restoreUse(chat, before)
+        assertEquals(before, store().savedUse(chat))
+        assertNull(store.threads(chat))
+        assertEquals(gemma.id, store.readyFile(chat)!!.readText())
+
+        store.restoreUse(chat, SavedUse(removed = true))
+        assertEquals(ModelState.Missing, store.state(chat).value)
+        store.restoreUse(chat, SavedUse(choice = "gone from the app"))
+        assertEquals(gemma, store.defaultSpec(chat))
+        store.uninstall(gemma) // also while it's the model in use
+        assertEquals(ModelState.Missing, store.state(chat).value)
+        assertNull(store.installedFile(gemma))
+    }
+
     @Test fun `delete all removes choices and models under test`() = runBlocking {
         val store = store()
         serve("0123456789")

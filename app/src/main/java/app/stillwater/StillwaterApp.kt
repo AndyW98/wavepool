@@ -64,6 +64,8 @@ open class StillwaterApp : Application() {
         runCatching { app.stillwater.subscriptions.SubscriptionWorker.schedule(this, container.downloadSettings.value.value.wifiOnly) }
         runCatching { app.stillwater.watch.WatchFolderWorker.schedule(this) }
         container.appScope.launch { runCatching { container.watchFolders.scanAll() } }
+        // Completes an optimizer switch the last run was stopped in, and carries on with an unfinished run.
+        container.appScope.launch { runCatching { container.deviceOptimizer.recover() } }
         // Browser profiles of deleted sandboxes whose deletion failed, and per-session ones from before #25.
         if (container.aiSettings.enabled.value) {
             container.appScope.launch { runCatching { container.sweepBrowserProfiles() } }
