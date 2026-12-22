@@ -234,8 +234,9 @@ private fun Reader(
     val recordings = remember(fileId) { container.versionDao.observeRecordings(fileId) }
     val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
-    val voiceState by container.modelStore.state(app.stillwater.ai.models.UseCase.READ_ALOUD).collectAsStateWithLifecycle()
     val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
+    val voiceModel = app.stillwater.ai.speech.OnDeviceVoice.parse(speech.onDeviceVoice).model
+    val voiceState by container.modelStore.state(voiceModel).collectAsStateWithLifecycle()
     val readAloud = remember(vm) {
         PdfReadAloud(
             scope, app.stillwater.ai.speech.SpeakerSource { voice, block -> container.localReadAloud.withSpeaker(voice, block) },
@@ -291,7 +292,7 @@ internal fun <S> ReaderContent(
     recordOptions: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     swapPageTurn: Boolean = false,
     handleSide: HandleSide = HandleSide.RIGHT,
-    /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the Kokoro voice. */
+    /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the on-device voice's key. */
     readAloud: PdfReadAloud? = null,
     readAloudVoice: String = "",
     /** Identifies this document for its remembered half-page dividers. */

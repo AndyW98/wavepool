@@ -86,7 +86,7 @@ app/src/main/java/app/stillwater/
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)
   ai/speech           speech in the chat (AiSpeech, SpeechBackend incl. ON_DEVICE); WhisperEngine (JNI),
-                      KokoroEngine (read aloud), RecordingTranscriber + TranscriptionWorker (transcript_of notes)
+                      KokoroEngine and SherpaVoiceEngine (read aloud; models in OnDeviceVoices), RecordingTranscriber + TranscriptionWorker (transcript_of notes)
   ai/provider         HTTP and local text providers, including LlamaEngine (JNI)
   audio               shared Android codec port, PCM utilities and streaming resampling
   versions            Local and peer version metadata, content hashes and PDF ink layers

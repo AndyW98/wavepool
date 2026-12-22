@@ -73,7 +73,7 @@ failed page render at the same reading position.
 Read aloud for PDFs (#66): `PdfDoc.pageText(index)` returns the embedded text layer (no OCR) through
 `PdfRenderer.Page.getTextContents()`, Android 15 / API 35+ only (null below that, "" for a scan).
 `PdfSpeechText` tidies it (hyphens, whitespace, page numbers, repeated headers), and `PdfReadAloud`
-reads it sentence by sentence on one Kokoro engine (`OnDeviceReadAloud.withSpeaker`), with pause, speed and
+reads it sentence by sentence on one voice engine (`OnDeviceReadAloud.withSpeaker`), with pause, speed and
 next-page; its position is independent of scrolling. `pdfReadAloudOffered` is the single gate for the menu item.
 
 `SourceRegistry` holds "This device" plus one source per allowlisted peer; that list is the
@@ -711,13 +711,15 @@ Reading the phone's screen through an opt-in `AccessibilityService`. Policy back
   No `dispatchGesture`, so the service XML still has no `canPerformGestures`. Opening uses only intents Wave Pool builds
   (`PhoneIntent`: launcher entry, `ACTION_VIEW` http(s) with `CATEGORY_BROWSABLE`, `ACTION_DIAL`, `ACTION_SENDTO`
   mailto/sms, store `ACTION_VIEW`), started from the service (`<queries>` lists launcher activities).
-- **Interference (#87).** `RememberingPhoneScreen` wraps the read tool's screen and stores `PhoneScreenMemory`: package,
+- **Interference (#87).** `RememberingPhoneScreen` wraps the read tool's screen and stores `PhoneScreenMemory`: per chat
+  (`SandboxCall.chatId`, #165), the package,
   window-title hash and one SHA-256 fingerprint per listed node (`ScreenOutline.Outline.nodes`, description without
   bounds, so a node that only moved still matches; the view id is part of the description). `prepare` refuses when
   there was no read, the package or window changed, or `[n]` no longer fingerprints the same; `perform` re-reads (after
   a short settle if Wave Pool's overlay was still in front) and refuses if the package, window or target changed, or if
-  re-classification finds a category the owner wasn't asked about. Every act clears the memory, so each act needs a
-  fresh read. A `false` from Android is reported as blocked and the model is told to stop; nothing falls back to
+  re-classification finds a category the owner wasn't asked about. Every act and Stop clear every
+  chat's read and start a new era, so each act needs a fresh read in its own chat; a read or a plan from an earlier era
+  is refused. `PhoneActContext.screen` lets one tool use the screen at a time, from an act's last check until it is done. A `false` from Android is reported as blocked and the model is told to stop; nothing falls back to
   gestures, coordinates or screenshots. Protected (`isAccessibilityDataSensitive`) targets are refused; typing into
   redacted fields is refused.
 - **Confirmations (#88).** `PhoneSensitivity` implements the taxonomy of the policy review (§4) as `SensitiveCategory`
@@ -1438,7 +1440,7 @@ MusicXML (`.musicxml`, `.mxl`) is an ordinary `FileKind.OTHER` file: it is liste
   Spacing, corner, border and size tokens and the compact shared controls (`SwSelect`, `SwSegmented`,
   `SwCard`, `SwToggleRow`) are described in [Design system](design-system.md).
 
-## Read aloud (`ai/speech`, TTS.cpp)
+## Read aloud (`ai/speech`, TTS.cpp and sherpa-onnx)
 
 Kokoro uses TTS.cpp at `c04c77a` and its pinned ggml fork in `libstillwater_kokoro.so`.
 CMake builds it separately with the CPU backend and excludes eSpeak. The Android patch fixes
@@ -1450,6 +1452,34 @@ with its built-in English phonemizer. The registry pins its revision, size and S
 and releases the `AudioTrack` and model when playback stops. Cancellation signals ggml to stop
 the current synthesis graph before freeing the runner. Markdown read aloud parses the displayed version
 locally and skips link destinations and fenced code.
+
+### On-device voice models (#163)
+
+`OnDeviceVoices` lists the models to choose from. Kokoro is `UseCase.READ_ALOUD`; the others are use cases with
+`extraVoice = true`, so `ModelStore` can hold several at once, and they are offered under Speech rather than in the
+list of uses. They run through `SherpaVoiceEngine` on the bundled sherpa-onnx AAR (2.0.4, `OfflineTts`).
+`SpeechSettings.onDeviceVoice` holds an `OnDeviceVoice.key`: a plain Kokoro voice id, or `<use case id>/<voice>`.
+`onDeviceVoices` remembers the last voice of each model.
+
+- **Installing.** `ModelPreparation.SHERPA_VOICE` (`SherpaVoiceArchive`) keeps a release's top-level files and adds
+  the extra downloads. sherpa-onnx 2 no longer includes eSpeak, so the releases' `espeak-ng-data` is skipped, and
+  KittenTTS and Piper get `lexicon-en-us.txt` and the `english_tn.fst` text rules instead. Everything is pinned by
+  size and SHA-256.
+- **Unknown words.** sherpa-onnx skips a word the lexicon doesn't have, without an error. `SpokenWords` rewrites such
+  words before synthesis: split into known words, else spelled out.
+- **One engine at a time.** `OnDeviceReadAloud` opens the engine the voice names, for one read, and never tries
+  another model. `stopCurrent()` ends the read in progress when the model is changed, deleted, tested or compared.
+  sherpa-onnx can only be stopped between chunks of audio, so its engine is closed when the current one ends.
+- **Pocket TTS** speaks in the voice of a reference clip: Alba McKenna's from Kyutai's voice collection (CC BY 4.0),
+  pinned to a revision. The clips in the sherpa-onnx release state no licence and aren't installed. There is no way to
+  supply another clip, so the app can't clone a voice. It ignores the speed setting.
+- **Licences.** KittenTTS is Apache-2.0, Supertonic 3 is OpenRAIL-M (use restrictions), Pocket TTS is CC BY 4.0 and
+  Piper's Kristin is trained from scratch on public domain LibriVox recordings. Several other Piper voices start from
+  the Lessac data, which has its own research licence. The licence of `lexicon-en-us.txt` isn't stated where it is
+  published. Phonon isn't offered.
+- **Measuring.** `OnDeviceReadAloud.measure` times the load, the first sentence cold and warm and the whole sample,
+  and samples memory and CPU through `DeviceProbe`. `DeviceBenchmarkActivity` uses the chosen voice, which covers
+  reading aloud while the chat model writes.
 
 ### Streaming read-aloud
 
@@ -1476,7 +1506,7 @@ leave the phone), `voices()`, `selectedVoice`/`withVoice` (each provider keeps i
 | --- | --- | --- | --- |
 | `ANDROID` | `AndroidTtsProvider` (`AndroidTts.kt`) | `androidVoice` (engine voice name, null = default) | one `TextToSpeech` for the read, `setVoice` + `setSpeechRate` |
 | `SERVER` | `ServerTtsProvider` | `voice` (typed; `listsVoices` is false) | `/audio/speech` per chunk (`speed` sent only when not 1), `MediaPlayer` |
-| `ON_DEVICE` | `KokoroTtsProvider` | `onDeviceVoice` | `OnDeviceReadAloud.speakStream`, `AudioTrack` |
+| `ON_DEVICE` | `OnDeviceTtsProvider` | `onDeviceVoice` (an `OnDeviceVoice.key`: model and voice) | `OnDeviceReadAloud.speakStream`, `AudioTrack` |
 | `ELEVENLABS` | `ElevenLabsTtsProvider` (`ElevenLabsTts.kt`) | `elevenLabsVoice` (voice id) + `elevenLabsModel` | `POST /v1/text-to-speech/{voice}` per chunk (MP3 44.1 kHz/128 kbps), `MediaPlayer` |
 
 `SpeechSettings.speechRate` (stored as `speech_rate`, kept in 0.5–2 by `clampSpeechRate`) applies to every
@@ -1554,7 +1584,7 @@ while a turn runs). Scheduling ASR, TTS and the LLM on the device is #95.
 `SpeechLevels` (owned by `AppContainer`, exposed as `AiSpeech.levels`) holds two `StateFlow<Float>` levels,
 `input` and `output`, 0..1. `audioLevel` (pure, `SpeechLevels.kt`) is the RMS of a buffer in dBFS mapped
 linearly from -50 dB. Sources: `recordSpeech` measures each 20 ms `AudioRecord` read; Android recognition
-maps `onRmsChanged`; Kokoro's `playKokoroPcm` measures the 50 ms of samples at the `AudioTrack` play head;
+maps `onRmsChanged`; the on-device voices' `playSpeechPcm` measures the 50 ms of samples at the `AudioTrack` play head;
 Android TTS measures `onAudioAvailable` PCM (slightly ahead of what is heard); the server's `MediaPlayer`
 uses a `Visualizer` on its session when microphone permission is granted, else no level. Each source resets
 to 0 when it stops. `ui/ai/VoiceWaveform` draws seven bars from `waveformBars(mode, level, phase,

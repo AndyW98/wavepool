@@ -75,6 +75,39 @@ class SherpaArchiveTest {
         assertEquals("tokens.txt", SherpaArchive.installedName("$top/tokens.txt"))
     }
 
+    @Test fun `a voice is installed flat with its extra files, and keeps each licence`() {
+        fun tar(top: String, names: List<String>) = tmp.newFile("$top.tar.bz2").apply {
+            TarArchiveOutputStream(BZip2CompressorOutputStream(outputStream())).use { tar ->
+                for (name in names) {
+                    val body = "$top $name".toByteArray()
+                    tar.putArchiveEntry(TarArchiveEntry("$top/$name").apply { size = body.size.toLong() })
+                    tar.write(body)
+                    tar.closeArchiveEntry()
+                }
+            }
+        }
+        val voice = tar("kitten", listOf("model.onnx", "tokens.txt", "LICENSE", "README.md", "model.onnx.json", "espeak-ng-data/en_dict", "test_wavs/a.wav"))
+        val rules = tar("english-tn", listOf("english_tn.fst", "LICENSE"))
+        val lexicon = tmp.newFile("lexicon-en-us.txt").apply { writeText("words") }
+        val out = File(tmp.root, "models/voice/tokens.txt")
+        SherpaVoiceArchive.preparer.prepare(listOf(voice, lexicon, rules), out, {}) { false }
+        assertEquals(
+            listOf("LICENSE", "LICENSE-english-tn", "english_tn.fst", "lexicon-en-us.txt", "model.onnx", "tokens.txt"),
+            out.parentFile!!.list()!!.sorted(),
+        )
+        assertEquals("kitten LICENSE", File(out.parentFile, "LICENSE").readText())
+        assertNull(SherpaVoiceArchive.installedName("kitten/../../evil.onnx", first = true))
+
+        val bad = File(tmp.root, "models/bad/tokens.txt")
+        try {
+            SherpaVoiceArchive.preparer.prepare(listOf(rules), bad, {}) { false }
+            fail("expected a failure")
+        } catch (e: IOException) {
+            assertEquals("The model archive has no tokens.txt", e.message)
+        }
+        assertFalse(bad.parentFile!!.exists())
+    }
+
     @Test fun `the live speech model is pinned and can't be replaced by a picked file`() {
         val spec = ModelRegistry.defaultFor(UseCase.LIVE_SPEECH)
         assertEquals(ModelPreparation.SHERPA_ARCHIVE, spec.preparation)

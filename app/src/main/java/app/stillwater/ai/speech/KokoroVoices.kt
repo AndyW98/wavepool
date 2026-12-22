@@ -37,9 +37,3 @@ internal val KNOWN_KOKORO_VOICES = listOf(
 internal fun voiceChoices(modelVoices: List<String>?): List<KokoroVoice> =
     (modelVoices?.takeIf { it.isNotEmpty() } ?: KNOWN_KOKORO_VOICES).map(::parseKokoroVoice)
         .sortedWith(compareBy({ it.language ?: "~" }, { it.gender ?: "" }, { it.name }))
-
-/** What the Test button says. */
-internal fun voiceTestSample(voice: String): String {
-    val name = parseKokoroVoice(voice).name
-    return "Hello, I'm $name. This is how I sound."
-}

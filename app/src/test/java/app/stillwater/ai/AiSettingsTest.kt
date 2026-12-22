@@ -41,6 +41,16 @@ class AiSettingsTest {
         settings.setSpeech(app.stillwater.ai.speech.SpeechSettings())
     }
 
+    @Test fun `the on-device voice and each model's last voice persist across a new instance`() {
+        val settings = AiSettings(context)
+        val chosen = app.stillwater.ai.speech.SpeechSettings(
+            onDeviceVoice = "voice-kitten-nano/Leo", onDeviceVoices = mapOf("read-aloud" to "bf_emma", "voice-piper" to "voice-piper/kristin"),
+        )
+        settings.setSpeech(chosen)
+        assertEquals(chosen, AiSettings(context).speech.value)
+        settings.setSpeech(app.stillwater.ai.speech.SpeechSettings())
+    }
+
     @Test fun `custom instructions default empty and persist across a new instance`() {
         val first = AiSettings(context)
         assertEquals("", first.customInstructions.value)

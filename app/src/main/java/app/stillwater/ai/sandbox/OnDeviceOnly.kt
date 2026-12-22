@@ -50,7 +50,7 @@ object OnDeviceOnly {
 
     /**
      * Why speech through [backend] isn't allowed for a chat in an on-device-only sandbox, or null when it is.
-     * Only Whisper and Kokoro ([SpeechBackend.ON_DEVICE]) run on the phone for sure: an OpenAI-compatible audio
+     * Only Whisper and the on-device voices ([SpeechBackend.ON_DEVICE]) run on the phone for sure: an OpenAI-compatible audio
      * server is a cloud request, and Android's speech services may send audio to their provider's servers.
      */
     fun speechRefusal(onDeviceOnly: Boolean, backend: SpeechBackend, listening: Boolean): String? = when {

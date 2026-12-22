@@ -5,18 +5,22 @@ import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.provider.AiProviderException
 import kotlinx.coroutines.flow.Flow
 
-/** Kokoro on this phone ([OnDeviceReadAloud]): nothing leaves the device. */
-internal class KokoroTtsProvider(private val read: OnDeviceReadAloud) : TtsProvider {
+/** The chosen voice model on this phone ([OnDeviceReadAloud], #163): nothing leaves the device. */
+internal class OnDeviceTtsProvider(private val read: OnDeviceReadAloud) : TtsProvider {
     override val backend = SpeechBackend.ON_DEVICE
     override val onDevice = true
 
     override fun selectedVoice(settings: SpeechSettings) = settings.onDeviceVoice
 
     override fun withVoice(settings: SpeechSettings, voice: String?) =
-        settings.copy(onDeviceVoice = voice ?: DEFAULT_KOKORO_VOICE)
+        settings.copy(onDeviceVoice = voice ?: OnDeviceVoices.of(OnDeviceVoice.parse(settings.onDeviceVoice).model).default.key)
 
-    override suspend fun voices(settings: SpeechSettings, connection: AiConnectionEntity?): List<TtsVoice> =
-        voiceChoices(read.voices()).map { TtsVoice(it.id, it.label) }
+    /** The chosen model's voices, with [OnDeviceVoice.key]s as ids. */
+    override suspend fun voices(settings: SpeechSettings, connection: AiConnectionEntity?): List<TtsVoice> {
+        val model = OnDeviceVoices.of(OnDeviceVoice.parse(settings.onDeviceVoice).model)
+        val own = if (model.voices == null) read.voices(model.useCase) else null
+        return model.choices(own).map { it.copy(id = OnDeviceVoice(model.useCase, it.id).key) }
+    }
 
     override suspend fun speak(
         chunks: Flow<String>, settings: SpeechSettings, connection: AiConnectionEntity?, onPlaying: () -> Unit,

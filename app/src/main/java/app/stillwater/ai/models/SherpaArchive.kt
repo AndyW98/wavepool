@@ -35,26 +35,43 @@ object SherpaArchive {
     /** Extracts [archive] (a `.tar.bz2` stream of [totalBytes]) so that [out] is the installed file. */
     @Throws(IOException::class)
     fun extract(archive: InputStream, totalBytes: Long, out: File, onProgress: (Float) -> Unit, isCancelled: () -> Boolean) {
+        installFolder(out) { staging ->
+            val seen = unpack(archive, totalBytes, staging, onProgress, isCancelled, ::installedName)
+            val missing = REQUIRED - seen
+            if (missing.isNotEmpty()) throw IOException("The model archive has no ${missing.sorted().joinToString()}")
+        }
+    }
+
+    /** Extracts the entries of [archive] that [nameOf] names into [target]; returns their names. */
+    internal fun unpack(
+        archive: InputStream, totalBytes: Long, target: File, onProgress: (Float) -> Unit, isCancelled: () -> Boolean,
+        nameOf: (String) -> String?,
+    ): Set<String> {
+        val counting = CountingInputStream(archive)
+        val seen = mutableSetOf<String>()
+        TarArchiveInputStream(BZip2CompressorInputStream(counting.buffered())).use { tar ->
+            while (true) {
+                val entry = tar.nextEntry ?: break
+                if (isCancelled()) throw IOException("Cancelled")
+                if (!entry.isFile) continue
+                val name = nameOf(entry.name) ?: continue
+                val file = File(target, name)
+                file.parentFile?.mkdirs()
+                file.outputStream().use { tar.copyTo(it) }
+                seen += name
+                if (totalBytes > 0) onProgress((counting.count.toFloat() / totalBytes).coerceIn(0f, 1f))
+            }
+        }
+        return seen
+    }
+
+    /** Fills a staging folder with [fill], then makes it the folder of [out], which must be one of its files. */
+    internal fun installFolder(out: File, fill: (File) -> Unit) {
         val dir = out.parentFile ?: throw IOException("No folder for the model")
         val staging = File(dir.parentFile, ".${dir.name}.extracting").apply { deleteRecursively(); mkdirs() }
-        val counting = CountingInputStream(archive)
         try {
-            TarArchiveInputStream(BZip2CompressorInputStream(counting.buffered())).use { tar ->
-                val seen = mutableSetOf<String>()
-                while (true) {
-                    val entry = tar.nextEntry ?: break
-                    if (isCancelled()) throw IOException("Cancelled")
-                    if (!entry.isFile) continue
-                    val name = installedName(entry.name) ?: continue
-                    val target = File(staging, name)
-                    target.parentFile?.mkdirs()
-                    target.outputStream().use { tar.copyTo(it) }
-                    seen += name
-                    if (totalBytes > 0) onProgress((counting.count.toFloat() / totalBytes).coerceIn(0f, 1f))
-                }
-                val missing = REQUIRED - seen
-                if (missing.isNotEmpty()) throw IOException("The model archive has no ${missing.sorted().joinToString()}")
-            }
+            fill(staging)
+            if (!File(staging, out.name).isFile) throw IOException("The model archive has no ${out.name}")
             dir.deleteRecursively()
             if (!staging.renameTo(dir)) throw IOException("Can't install the model files")
             if (!out.isFile) throw IOException("Can't install the model files")

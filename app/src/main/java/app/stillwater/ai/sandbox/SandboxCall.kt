@@ -23,6 +23,8 @@ class SandboxCall(
      * nothing outside a chat.
      */
     val record: suspend (SandboxActivity) -> Unit = {},
+    /** #165: the chat the call belongs to; null outside a chat. */
+    val chatId: String? = null,
     /**
      * Asks the owner on the chat's approval card whether code may make one network request, for a sandbox
      * whose Network is "Ask each time". [request] describes it as a JSON object for the card; [reason] is why

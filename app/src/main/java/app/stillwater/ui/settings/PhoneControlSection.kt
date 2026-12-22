@@ -46,7 +46,7 @@ const val PHONE_CONTROL_DISCLOSURE =
     "Wave Pool can read the text on your screen when a chat in a sandbox you allowed asks for it. What it reads is sent to " +
         "that chat's model: your AI provider, or nothing leaves this phone if the sandbox uses On-device model only. " +
         "Password fields are never read, and neither are Wave Pool itself, the lock screen, or banking, password-manager " +
-        "and authenticator apps. Tapping and typing for you isn't available yet. You can stop it at any time."
+        "and authenticator apps. It taps and types only for a sandbox set to Read and act. You can stop it at any time."
 
 const val RESTRICTED_SETTINGS_HELP =
     "Android 13 and later restrict Accessibility for apps installed from an APK. If Android says the setting is " +

@@ -116,6 +116,8 @@ class AiAgent(
         takeSteering: suspend () -> List<String> = { emptyList() },
         sandboxId: suspend () -> String? = { null },
         sandboxGrantActivity: suspend (String, SandboxActivity) -> Unit = { _, _ -> },
+        /** #165: the chat, so phone control compares the screen only with that chat's own last read. */
+        chatId: String? = null,
         decide: suspend (PendingApproval) -> Decision,
     ): Flow<AgentEvent> = flow {
         val fileGrants = FileGrantTurn(sandboxId, sandboxGrantActivity)
@@ -199,7 +201,7 @@ class AiAgent(
                         output.image?.let(images::add)
                         PageModel.untrusted(output.text)
                     } else {
-                        runAction(call.name, registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, sandbox, sandboxFolder, decide, activity, fileGrants)
+                        runAction(call.name, registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, sandbox, sandboxFolder, decide, activity, fileGrants, chatId)
                     }
                     AiMessage(AiRole.TOOL, result, toolCallId = call.id)
                 }
@@ -340,11 +342,12 @@ class AiAgent(
         decide: suspend (PendingApproval) -> Decision,
         activity: suspend (SandboxActivity) -> Unit,
         fileGrants: FileGrantTurn,
+        chatId: String?,
     ): String {
         if (action is SandboxFileReadAction) return readGrantedFile(action, arguments, sandbox, folder, decide, fileGrants)
         val toolId = action?.id ?: name
         val ran = try {
-            attemptAction(action, arguments, sandbox, folder, decide, activity, fileGrants)
+            attemptAction(action, arguments, sandbox, folder, decide, activity, fileGrants, chatId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -363,13 +366,14 @@ class AiAgent(
         decide: suspend (PendingApproval) -> Decision,
         activity: suspend (SandboxActivity) -> Unit,
         fileGrants: FileGrantTurn,
+        chatId: String?,
     ): Ran {
         val objectArgs = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
         if (action == null || objectArgs == null || action is BrowserAction) return Ran(INVALID, ActivityOutcome.FAILED)
         // The sandbox comes first; the action's own approval tier applies on top of it.
         val verdict = verdict(action, sandbox())
         if (verdict is SandboxVerdict.Denied) return Ran(SandboxPolicy.refusal(verdict), ActivityOutcome.REFUSED)
-        if (action is PhoneActAction) return attemptPhone(action, arguments, verdict, sandbox, folder, decide, activity)
+        if (action is PhoneActAction) return attemptPhone(action, arguments, verdict, sandbox, folder, decide, activity, chatId)
         val environmentScope = if (action is SandboxEnvironmentAction) {
             action.approvalScope(arguments) ?: return Ran(INVALID, ActivityOutcome.FAILED)
         } else null
@@ -408,14 +412,14 @@ class AiAgent(
                 action.steps().joinResults { id, args ->
                     val delegate = registry[id]?.takeUnless { it is AiActionSequence }
                     if (delegate == null && id in SandboxPolicy.REMOVED) SandboxPolicy.REMOVED.getValue(id)
-                    else runAction(id, delegate, args, sandbox, folder, decide, activity, fileGrants)
+                    else runAction(id, delegate, args, sandbox, folder, decide, activity, fileGrants, chatId)
                 }
             } else {
                 // The tool sees the chat's sandbox (its folder, and Python's network check) through the context.
                 // A network "Ask each time" uses the same approval card; it can't become a standing approval.
                 val scopedFolder: suspend () -> File? = if (environmentFolder == null) folder
                     else ({ environmentFolder.takeIf { it == folder() } })
-                val call = SandboxCall(scopedFolder, sandbox, activity) { reason, request ->
+                val call = SandboxCall(scopedFolder, sandbox, activity, chatId) { reason, request ->
                     decide(PendingApproval(SandboxCall.NETWORK_REQUEST, request, sandboxReason = reason)) != Decision.DENY
                 }
                 withContext(call) { action.run(arguments) }
@@ -445,11 +449,12 @@ class AiAgent(
         folder: suspend () -> File?,
         decide: suspend (PendingApproval) -> Decision,
         activity: suspend (SandboxActivity) -> Unit,
+        chatId: String?,
     ): Ran {
         val tier = approvals.tierFor(action, arguments)
         if (tier == AiTier.NEVER) return Ran(DENIED, ActivityOutcome.DENIED)
         val sandboxAsk = (verdict as? SandboxVerdict.NeedsAsk)?.reason
-        val call = SandboxCall(folder, sandbox, activity) { _, _ -> false }
+        val call = SandboxCall(folder, sandbox, activity, chatId) { _, _ -> false }
         val plan = when (val prepared = withContext(call) { action.prepare(arguments) }) {
             is PhonePrepared.Refused -> return Ran(prepared.text, actionOutcome(prepared.text))
             is PhonePrepared.Ready -> prepared.plan

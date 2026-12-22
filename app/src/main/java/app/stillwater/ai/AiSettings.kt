@@ -36,6 +36,7 @@ class AiSettings(context: Context) {
         clampSpeechRate(prefs.getFloat("speech_rate", 1f)),
         prefs.getString("elevenlabs_voice", null),
         prefs.getString("elevenlabs_model", null) ?: DEFAULT_ELEVENLABS_MODEL,
+        prefs.getStringSet("on_device_voices", null).orEmpty().associate { it.substringBefore('=') to it.substringAfter('=') },
     ))
     val speech: StateFlow<SpeechSettings> = _speech.asStateFlow()
 
@@ -45,6 +46,7 @@ class AiSettings(context: Context) {
             .putString("speech_output_connection", value.outputConnectionId).putString("transcription_model", value.transcriptionModel)
             .putString("speech_model", value.speechModel).putString("speech_voice", value.voice)
             .putString("on_device_voice", value.onDeviceVoice)
+            .putStringSet("on_device_voices", value.onDeviceVoices.map { (model, voice) -> "$model=$voice" }.toSet())
             .putString("android_voice", value.androidVoice).putFloat("speech_rate", value.speechRate)
             .putString("elevenlabs_voice", value.elevenLabsVoice).putString("elevenlabs_model", value.elevenLabsModel).apply()
         _speech.value = value

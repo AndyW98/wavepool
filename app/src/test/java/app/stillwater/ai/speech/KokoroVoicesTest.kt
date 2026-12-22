@@ -26,8 +26,4 @@ class KokoroVoicesTest {
         assertEquals(listOf("af_bella", "am_adam"), voiceChoices(listOf("am_adam", "af_bella")).map { it.id })
         assertTrue(KNOWN_KOKORO_VOICES.contains(DEFAULT_KOKORO_VOICE))
     }
-
-    @Test fun `the test sample uses the voice's name`() {
-        assertEquals("Hello, I'm Michael. This is how I sound.", voiceTestSample("am_michael"))
-    }
 }

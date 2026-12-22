@@ -6,7 +6,7 @@ enum class SpeechBackend(val label: String, val listens: Boolean = true, val spe
     ANDROID("Android speech services"),
     SERVER("OpenAI-compatible audio"),
 
-    /** Whisper for recognition and Kokoro for speech output. */
+    /** Whisper for recognition and the chosen voice model ([OnDeviceVoices]) for speech output. */
     ON_DEVICE("On this device"),
 
     /** ElevenLabs cloud voices (#103): reads replies aloud only, with the owner's own ElevenLabs key. */
@@ -21,6 +21,7 @@ data class SpeechSettings(
     val transcriptionModel: String = "whisper-1",
     val speechModel: String = "tts-1",
     val voice: String = "alloy",
+    /** The voice model and voice that read aloud on this phone, as an [OnDeviceVoice.key]. */
     val onDeviceVoice: String = DEFAULT_KOKORO_VOICE,
     /** The Android text-to-speech voice by name; null uses the engine's default voice. */
     val androidVoice: String? = null,
@@ -30,6 +31,8 @@ data class SpeechSettings(
     val elevenLabsVoice: String? = null,
     /** The ElevenLabs model id, see [DEFAULT_ELEVENLABS_MODEL]. */
     val elevenLabsModel: String = DEFAULT_ELEVENLABS_MODEL,
+    /** The voice last chosen for each on-device model (use case id to [OnDeviceVoice.key]), for switching back to it. */
+    val onDeviceVoices: Map<String, String> = emptyMap(),
 )
 
 /** The speaking speeds Settings offers. */

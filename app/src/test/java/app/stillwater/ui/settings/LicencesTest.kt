@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.OpenSourceNotices
+import app.stillwater.ai.models.UseCase
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
 import org.junit.Assert.assertEquals
@@ -25,10 +26,17 @@ class LicencesTest {
         assertEquals(listOf("ggml", "BSRoformer.cpp", "whisper.cpp", "llama.cpp", "sherpa-onnx", "ONNX Runtime", "TTS.cpp"), OpenSourceNotices.engines.map { it.name })
         val models = OpenSourceNotices.models()
         assertEquals(
-            listOf(ModelRegistry.isolatePart.name, ModelRegistry.whisperBase.name, ModelRegistry.whisperSmall.name, ModelRegistry.kokoro.name, ModelRegistry.chatModel.name, ModelRegistry.liveSpeech.name, ModelRegistry.compactChatModel.name),
+            listOf(ModelRegistry.isolatePart.name, ModelRegistry.whisperBase.name, ModelRegistry.whisperSmall.name, ModelRegistry.kokoro.name, ModelRegistry.chatModel.name, ModelRegistry.liveSpeech.name) +
+                UseCase.entries.filter { it.extraVoice }.map { ModelRegistry.defaultFor(it).name } +
+                listOf(ModelRegistry.compactChatModel.name, "English pronunciation list", "English text rules"),
             models.map { it.name },
         )
-        assertEquals(listOf("MIT", "MIT", "MIT", "Apache-2.0", "Apache-2.0", "Apache-2.0", "Apache-2.0"), models.map { it.licence })
+        assertEquals(
+            listOf("MIT", "MIT", "MIT", "Apache-2.0", "Apache-2.0", "Apache-2.0") +
+                listOf("Apache-2.0", "Apache-2.0", "OpenRAIL-M", "CC BY 4.0", "Public domain data") +
+                listOf("Apache-2.0", "Licence not stated", "Apache-2.0"),
+            models.map { it.licence },
+        )
         assertTrue(models.all { it.url.startsWith("https://") })
         assertTrue(models[2].detail.startsWith("For: Transcribe recordings"))
     }

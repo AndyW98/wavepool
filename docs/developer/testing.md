@@ -166,7 +166,7 @@ level, `PowerManager.currentThermalStatus` on Android 10+) and times every unit 
 voice alone, voice + chat and voice + chat + background, the last two once without priorities (everything on
 the same threads, no leases) and once voice first (voice on the raised-priority threads, background stepping
 aside). The workloads: live speech recognition (sherpa-onnx, fed a clip in 100 ms chunks; Whisper when live
-speech isn't set up), Kokoro synthesising a sentence, a short on-device chat reply, and Whisper transcribing
+speech isn't set up), the chosen on-device voice synthesising a sentence, a short on-device chat reply, and Whisper transcribing
 the clip as a background job.
 
 Debug builds have a `DeviceBenchmarkActivity`. Turn on AI and set up the models (**Live speech recognition** or
@@ -252,6 +252,11 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   a chat and a Markdown note version, the time to first sound, and memory through repeated reads.
   Stop mid-sentence, leave the screen, and turn off AI to check that playback stops and the model
   is released. JVM tests use the synthesis and playback ports.
+
+- **The sherpa-onnx voices** (#163: KittenTTS, Supertonic, Pocket TTS, Piper) need an Android device: that each
+  downloads, loads and speaks, and the figures from **Compare voices**. JVM tests cover the voice list, settings,
+  archive, word splitting, WAV reading and measuring with fakes. See
+  [Iteration 15 status](iteration-15-status.md#fold-checklist).
 
 - **Streaming read-aloud** (`SpeechChunker`, `speakPipelined` are tested with fakes): on a phone, check the
   time to first sound while a reply streams, gaps between sentences, and that Stop, a new message and

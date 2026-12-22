@@ -39,7 +39,7 @@ class FakeSession : PhoneActSession {
     override fun closeConfirmation(answer: CompletableDeferred<Boolean>) { answer.complete(false) }
 
     /** The kill switch, as [PhoneControl.stop] does it. */
-    fun stop() { stopCount++; memory.forget(); answer?.complete(false) }
+    fun stop() { stopCount++; memory.forgetAll(); answer?.complete(false) }
 }
 
 /** A messaging screen: a message field, a Send button and a list. */
