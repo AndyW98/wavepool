@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.0](https://github.com/AndyW98/wavepool/compare/v1.7.0...v1.8.0) (2026-12-22)
+
+### Features
+
+* **ai:** choose and compare voices that read aloud on this device ([fc615af](https://github.com/AndyW98/wavepool/commit/fc615afbbf991d70ada77792e87f3cdf2bf31fec)), closes [#163](https://github.com/AndyW98/wavepool/issues/163)
+* **ai:** ship Iteration 15 on-device voices and per-chat screen reads ([fa25f63](https://github.com/AndyW98/wavepool/commit/fa25f63a36376d0116b2a61956e8e0bd8f36a64f)), closes [#163](https://github.com/AndyW98/wavepool/issues/163) [#165](https://github.com/AndyW98/wavepool/issues/165) [#166](https://github.com/AndyW98/wavepool/issues/166)
+
+### Bug fixes
+
+* **ai:** say that phone control can tap and type ([ae3b9d7](https://github.com/AndyW98/wavepool/commit/ae3b9d7bcd7c67678df5db9d4985e3bafa757c71))
+* **phone:** keep each chat's last screen read separate ([b8fe3a4](https://github.com/AndyW98/wavepool/commit/b8fe3a4800d1de58826bc50236848d2a3f811a72)), closes [#165](https://github.com/AndyW98/wavepool/issues/165)
+
 ## [1.7.0](https://github.com/AndyW98/wavepool/compare/v1.6.0...v1.7.0) (2026-12-21)
 
 ### Features
