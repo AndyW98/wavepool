@@ -16,10 +16,23 @@ class ModelPoolTest {
         assertTrue(ModelRegistry.all.containsAll(all.map { it.spec }))
     }
 
-    @Test fun `the larger chat and Whisper models come first, and both speech jobs can use either Whisper`() {
-        assertEquals(listOf(ModelRegistry.chatModel, ModelRegistry.compactChatModel), ModelPool.specsFor(UseCase.CHAT_ON_DEVICE))
-        for (u in listOf(UseCase.SPEAK_TO_ASSISTANT, UseCase.TRANSCRIBE_RECORDINGS)) {
-            assertEquals(listOf(ModelRegistry.whisperSmall, ModelRegistry.whisperBase), ModelPool.specsFor(u))
+    @Test fun `the best models come first, and only recordings can use Whisper turbo`() {
+        assertEquals(
+            listOf(ModelRegistry.largeChatModel, ModelRegistry.chatModel, ModelRegistry.mediumChatModel, ModelRegistry.compactChatModel),
+            ModelPool.specsFor(UseCase.CHAT_ON_DEVICE),
+        )
+        val both = listOf(ModelRegistry.whisperSmall, ModelRegistry.whisperBase)
+        assertEquals(both, ModelPool.specsFor(UseCase.SPEAK_TO_ASSISTANT))
+        assertEquals(listOf(ModelRegistry.whisperTurbo) + both, ModelPool.specsFor(UseCase.TRANSCRIBE_RECORDINGS))
+    }
+
+    @Test fun `the added candidates are allowed and never a default`() {
+        val added = listOf(ModelRegistry.largeChatModel, ModelRegistry.mediumChatModel, ModelRegistry.whisperTurbo)
+        val defaults = UseCase.entries.map(ModelRegistry::defaultFor) +
+            listOf(2_000_000_000L, 6_000_000_000L, 7_400_000_000L, 12_000_000_000L, 24_000_000_000L).map(ModelRegistry::chatForMemory)
+        added.forEach {
+            assertEquals(it.id, LicenceStatus.ALLOWED, ModelPool.licenceStatus(it))
+            assertTrue(it.id, it !in defaults)
         }
     }
 
@@ -39,7 +52,7 @@ class ModelPoolTest {
     }
 
     @Test fun `chat needs the free memory the app checks before loading, and the rest are estimates`() {
-        assertEquals(listOf(4_117_516_256L, 1_500_000_000L), ModelPool.candidates(OptimizerJob.CHAT).map { it.freeMemoryBytes })
+        assertEquals(listOf(5_922_941_280L, 4_117_516_256L, 2_048_835_840L, 1_500_000_000L), ModelPool.candidates(OptimizerJob.CHAT).map { it.freeMemoryBytes })
         all.forEach {
             assertEquals(it.spec.id, it.useCase != UseCase.CHAT_ON_DEVICE, it.memoryIsEstimate)
             assertTrue(it.spec.id, it.freeMemoryBytes > 0)

@@ -28,17 +28,19 @@ class LicencesTest {
         assertEquals(
             listOf(ModelRegistry.isolatePart.name, ModelRegistry.whisperBase.name, ModelRegistry.whisperSmall.name, ModelRegistry.kokoro.name, ModelRegistry.chatModel.name, ModelRegistry.liveSpeech.name) +
                 UseCase.entries.filter { it.extraVoice }.map { ModelRegistry.defaultFor(it).name } +
-                listOf(ModelRegistry.compactChatModel.name, "English pronunciation list", "English text rules"),
+                listOf(ModelRegistry.compactChatModel, ModelRegistry.largeChatModel, ModelRegistry.mediumChatModel, ModelRegistry.whisperTurbo).map { it.name } +
+                listOf("English pronunciation list", "English text rules"),
             models.map { it.name },
         )
         assertEquals(
             listOf("MIT", "MIT", "MIT", "Apache-2.0", "Apache-2.0", "Apache-2.0") +
                 listOf("Apache-2.0", "Apache-2.0", "OpenRAIL-M", "CC BY 4.0", "Public domain data") +
-                listOf("Apache-2.0", "Licence not stated", "Apache-2.0"),
+                listOf("Apache-2.0", "Apache-2.0", "Apache-2.0", "MIT") + listOf("Licence not stated", "Apache-2.0"),
             models.map { it.licence },
         )
         assertTrue(models.all { it.url.startsWith("https://") })
         assertTrue(models[2].detail.startsWith("For: Speak to the assistant, Transcribe recordings"))
+        assertTrue(models.single { it.name == ModelRegistry.whisperTurbo.name }.detail.startsWith("For: Transcribe recordings ·"))
     }
 
     @Test fun `the licences open from About`() {

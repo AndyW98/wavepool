@@ -1143,6 +1143,8 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   order is a placeholder until people have compared them by listening. Only the chat memory figures are rules the app
   applies (`localMemoryRequirement`); the others are estimates. `LIVE_SPEECH` isn't in the pool: it's an English-only
   preview that voice mode uses in place of Whisper when it's installed, while the microphone button still needs Whisper.
+  Gemma 4 E4B, Qwen3.5 2B and Whisper large v3 turbo (#175) are candidates only, never defaults; [Model
+  licences](model-licences.md#candidates-added-in-175) has the evidence for the order and what wasn't tested.
   `ModelStore.choose(useCase, specId)` saves which one a use case has; `defaultSpec`, `activeSpec`, `defaultFile` and
   `readyFile` follow it, and with nothing saved they return the app's defaults as before. Keep a retired model in the
   pool as `LEFT_OUT`, because a saved choice of a model that's gone from it falls back to the default.

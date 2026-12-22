@@ -36,8 +36,8 @@ that makes the app a distributor isn't settled here, so the requirements below a
 | Nemotron speech streaming English 0.6B | NVIDIA Open Model License (modified 2025-10-24) | Give a copy of the agreement and a `Notice` file line; see below | Allowed with conditions | [card](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b), [agreement](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) |
 | MVSep Mega 53 Stems | MIT, code and weights | The notice | Allowed | [code licence](https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/LICENSE), [weights](https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245) |
 
-LFM2.5, Nemotron, Gemma 4 E4B, Qwen3.5 2B and Whisper large v3 turbo are candidates (#175), not in the app yet. Check the
-exact converted file's page again when one is pinned.
+Gemma 4 E4B, Qwen3.5 2B and Whisper large v3 turbo joined the pool in #175; LFM2.5 and Nemotron didn't. See
+[Candidates added in #175](#candidates-added-in-175).
 
 ## The sentences that decide
 
@@ -110,6 +110,76 @@ For a later issue. Today **Settings → About → Open-source licences** lists e
 | CMUdict lexicon, if adopted | Its copyright notice and disclaimer |
 | Nemotron, if added | A copy of the agreement and "Licensed by NVIDIA Corporation under the NVIDIA Open Model License". Use must follow NVIDIA's Trustworthy AI terms and trade law; rights end if a safety guardrail is bypassed without a replacement, or on suing over the model |
 | LFM2.5, if added | A copy of the licence and the revenue limit in plain words before download |
+
+## Candidates added in #175
+
+A model joins the pool only when its licence is cleared, the engine version this app builds supports it, and its download
+is pinned to a commit, exact size and SHA-256 read from its publisher. All three are extra choices for the optimizer: no
+default changed, and **Set up** still installs the same models as before.
+
+| Model | Job | Pinned file | Bytes | Free memory needed |
+|---|---|---|---|---|
+| Gemma 4 E4B | Chat | [`gemma-4-E4B_q4_0-it.gguf`](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/raw/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf) at `4b4a2c1` | 5,154,941,280 | 5.9 GB (the app's own rule) |
+| Qwen3.5 2B | Chat | [`Qwen3.5-2B-Q4_K_M.gguf`](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/raw/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf) at `f6d5376` | 1,280,835,840 | 2.0 GB (the app's own rule) |
+| Whisper large v3 turbo | Transcribe recordings | [`ggml-large-v3-turbo-q5_0.bin`](https://huggingface.co/ggerganov/whisper.cpp/raw/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin) at `5359861` | 574,041,195 | 1.4 GB (estimate) |
+
+The links open the Git LFS records the size and SHA-256 were copied from. The turbo estimate is the file plus 0.8 GB: what
+[whisper.cpp's README](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/README.md#memory-usage) lists for the large
+model (3.9 GB) beyond its file (2.9 GiB).
+
+### What was checked, and what wasn't
+
+| Model | Engine support, read in the pinned source | Not checked |
+|---|---|---|
+| Gemma 4 E4B | llama.cpp v1.1.0: architecture `gemma4`, with E4B's 42 layers named, and its tokenizer and chat format | The file's own header; loading; answers; tool calls; speed |
+| Qwen3.5 2B | llama.cpp v1.1.0: architecture `qwen35`, with the 2B size named, and its tokenizer | The same |
+| Whisper large v3 turbo | whisper.cpp v1.9.6: large v3 vocabulary and `q5_0` files; `large-v3-turbo-q5_0` is in its own download script | Loading; transcripts; speed; real memory use |
+
+**None of the three has been downloaded or run.** Hugging Face downloads are blocked where this was written, and there was
+no phone. #175 also asks that each model loads and answers correctly in the app, and that is still open. They may be in the
+pool only because the optimizer must test a model on the device before it uses it. That depends on the test runner (#172):
+it has to report a model that doesn't load, answers wrongly, runs out of time or crashes as failed, without
+harming the app, and the optimizer (#173) must not adopt a failed one. **Don't release these candidates without that**, and
+run each once on a phone with enough memory first.
+
+### Why this order
+
+The pool lists the best quality first. Scores are the publishers' or testers' own; higher is better except for word error rate.
+
+| Chat model | MMLU-Pro | MMMLU (many languages) | Source |
+|---|---|---|---|
+| Gemma 4 E4B | 69.4 | 76.6 | [Google](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) |
+| Gemma 4 E2B | 60.0 | 67.4 | the same table |
+| Qwen3.5 2B, without thinking | 55.3 | 56.9 | [Qwen](https://huggingface.co/Qwen/Qwen3.5-2B) |
+| Qwen3.5 0.8B, without thinking | 29.7 | 34.1 | the same table |
+
+The app turns thinking off, so Qwen's scores without it are used. Within each family the order is well supported. **Gemma 4
+E2B before Qwen3.5 2B is provisional:** the two publishers tested separately, Google's page doesn't say whether its scores
+used thinking, and with thinking Qwen3.5 2B scores higher on MMLU-Pro (66.5). No scores were found for these exact
+quantized files.
+
+| Whisper model | Word error rate, LibriSpeech | Common Voice 17, Spanish | Source |
+|---|---|---|---|
+| Large v3 turbo | 1.94 | 6.1 | [WhisperKit's evaluation](https://huggingface.co/argmaxinc/whisperkit-coreml/blob/20f51f218879660aa966596dfe336a762249abe8/README.md) |
+| Small | 3.45 | 11.94 | the same tables |
+| Base | 4.97 | 24.55 | the same tables |
+
+WhisperKit calls turbo `large-v3-v20240930`; that this is turbo is read from its date and its size (1.6 GB, against 3.1 GB
+for large v3). It tested uncompressed models on another engine. Turbo is offered only for recordings: it keeps
+large v3's full encoder and [shortens only the decoder](https://huggingface.co/openai/whisper-large-v3-turbo), so a short
+spoken question would wait for the heavy part.
+
+The voices' order hasn't changed and is still provisional.
+
+### Left out
+
+| Candidate | Why |
+|---|---|
+| LFM2.5 2.6B | Its licence has a revenue limit ([open point 4](#open-points)) |
+| Nemotron streaming | Its agreement hasn't been read in full or accepted ([open point 5](#open-points)). It also isn't a Whisper file, the only kind the speech jobs in the pool run |
+| A smaller part-isolation model | None qualifies. The nearest is the same project's 4-part [BS Roformer](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.12) (527 MB). Its release states no licence for the weights, and its training data, [MUSDB18-HQ](https://zenodo.org/records/3338373), is "for educational purposes only". The app also refuses a model that doesn't have the 53 parts it knows. It is wider too (384 against 256, with 8 layers against 12), so a smaller file needn't mean less work |
+| More small English voices | None found that qualifies. Without eSpeak, sherpa-onnx's small English voices need a pronunciation list, and the one the app has isn't cleared ([open point 1](#open-points)). Settling that would bring back KittenTTS and Piper Kristin, which the app already runs |
+| Voices in other languages | The app reads aloud in English only: its text rules, word list and Supertonic's language setting are English. That needs its own change first, then a licence check per voice |
 
 ## Test clips that may ship
 

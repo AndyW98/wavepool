@@ -162,6 +162,25 @@ object ModelRegistry {
         sourceUrl = WHISPER_REPO,
     )
 
+    /**
+     * Whisper large v3 turbo (multilingual, `q5_0`): the most accurate for recordings, and by far the heaviest. A candidate
+     * for the optimizer (#175), never a default.
+     */
+    val whisperTurbo = ModelSpec(
+        id = "whisper-large-v3-turbo-q5_0",
+        name = "Whisper large v3 turbo (q5_0)",
+        downloads = listOf(
+            ModelDownload("$WHISPER_REPO/resolve/$WHISPER_REVISION/ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-turbo-q5_0.bin",
+                sizeBytes = 574_041_195L, sha256 = "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
+        ),
+        preparation = ModelPreparation.NONE,
+        installedFileName = "ggml-large-v3-turbo-q5_0.bin",
+        installedBytes = 574_041_195L,
+        format = ModelFormat.WHISPER_GGML,
+        licence = MIT_WHISPER,
+        sourceUrl = WHISPER_REPO,
+    )
+
     /** Kokoro-82M Q8 with built-in English phonemization. */
     val kokoro = ModelSpec(
         id = "kokoro-no-espeak",
@@ -218,6 +237,46 @@ object ModelRegistry {
         format = ModelFormat.GGUF,
         licence = ModelLicence("Apache-2.0", "https://huggingface.co/Qwen/Qwen3.5-0.8B"),
         sourceUrl = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
+    )
+
+    /** Gemma 4 E4B, for devices with memory to spare. A candidate for the optimizer (#175), never a default. */
+    val largeChatModel = ModelSpec(
+        id = "gemma-4-e4b-it-qat-q4_0",
+        name = "Gemma 4 E4B (Q4_0)",
+        downloads = listOf(
+            ModelDownload(
+                "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf",
+                "gemma-4-e4b-q4_0.gguf",
+                sizeBytes = 5_154_941_280L,
+                sha256 = "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+            ),
+        ),
+        preparation = ModelPreparation.NONE,
+        installedFileName = "gemma-4-e4b-q4_0.gguf",
+        installedBytes = 5_154_941_280L,
+        format = ModelFormat.GGUF,
+        licence = ModelLicence("Apache-2.0", "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf"),
+        sourceUrl = "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf",
+    )
+
+    /** Qwen3.5 2B, between Gemma 4 E2B and Qwen3.5 0.8B in size. A candidate for the optimizer (#175), never a default. */
+    val mediumChatModel = ModelSpec(
+        id = "qwen3.5-2b-q4_k_m",
+        name = "Qwen3.5 2B (Q4_K_M)",
+        downloads = listOf(
+            ModelDownload(
+                "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
+                "qwen3.5-2b-q4_k_m.gguf",
+                sizeBytes = 1_280_835_840L,
+                sha256 = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+            ),
+        ),
+        preparation = ModelPreparation.NONE,
+        installedFileName = "qwen3.5-2b-q4_k_m.gguf",
+        installedBytes = 1_280_835_840L,
+        format = ModelFormat.GGUF,
+        licence = ModelLicence("Apache-2.0", "https://huggingface.co/Qwen/Qwen3.5-2B"),
+        sourceUrl = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF",
     )
 
     private const val SHERPA_MODELS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
@@ -346,7 +405,8 @@ object ModelRegistry {
     }
 
     /** Every model the app can download, once (use cases may share one), for the licences screen. */
-    val all: List<ModelSpec> get() = (UseCase.entries.map(::defaultFor) + compactChatModel).distinctBy { it.id }
+    val all: List<ModelSpec>
+        get() = (UseCase.entries.map(::defaultFor) + compactChatModel + largeChatModel + mediumChatModel + whisperTurbo).distinctBy { it.id }
 }
 
 /** "1.4 GB" / "730 MB": decimal units, as phones show storage. */
