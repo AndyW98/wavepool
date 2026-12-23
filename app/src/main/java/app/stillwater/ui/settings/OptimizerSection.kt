@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -241,7 +240,7 @@ private fun ConfirmDialog(plan: OptimizerPlan, onStart: (Set<String>) -> Unit, o
 /** Terms the person has to accept before this model may be downloaded; leaving the box empty skips it. */
 @Composable
 private fun Terms(spec: ModelSpec, accepted: Boolean, onAccept: (Boolean) -> Unit) {
-    val uris = LocalUriHandler.current
+    var reading by remember { mutableStateOf(false) }
     HorizontalDivider(color = Sw.Hairline)
     Text(
         "Optional: one choice for ${jobFor(spec)} has its own terms", style = MaterialTheme.typography.titleSmall,
@@ -249,7 +248,7 @@ private fun Terms(spec: ModelSpec, accepted: Boolean, onAccept: (Boolean) -> Uni
     )
     Text("It's only tried if you accept them. Leave the box empty to go ahead without it.")
     termsSummary(spec)?.let { Text(it) }
-    TextButton(onClick = { runCatching { uris.openUri(spec.licence.url) } }) { Text("Read the full terms (${spec.licence.name}) ›") }
+    TextButton(onClick = { reading = true }) { Text("Read the full terms (${spec.licence.name}) ›") }
     Row(
         Modifier.fillMaxWidth().heightIn(min = SwSize.minTouch).toggleable(accepted, role = Role.Checkbox, onValueChange = onAccept),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SwSpace.md),
@@ -257,6 +256,7 @@ private fun Terms(spec: ModelSpec, accepted: Boolean, onAccept: (Boolean) -> Uni
         Checkbox(accepted, onCheckedChange = null)
         Text("I accept these terms", color = Sw.Text)
     }
+    if (reading) TermsDialog(spec) { reading = false }
 }
 
 @Composable

@@ -70,6 +70,18 @@ class ModelChoiceTest {
     @Before fun start() { prefs.edit().clear().commit(); server.start() }
     @After fun stop() = server.close()
 
+    @Test fun `accepted terms are remembered for that licence until all AI data is deleted`() {
+        val spec = ModelRegistry.supertonic
+        assertTrue(store().termsAccepted(gemma))
+        assertFalse(store().termsAccepted(spec))
+        store().acceptTerms(spec, now = 5)
+        assertTrue(store().termsAccepted(spec))
+        assertEquals("OpenRAIL-M 5", prefs.getString("terms_supertonic-3", null))
+        assertFalse(store().termsAccepted(spec.copy(licence = spec.licence.copy(name = "Another licence"))))
+        store().deleteAll()
+        assertFalse(store().termsAccepted(spec))
+    }
+
     @Test fun `an install from before keeps its models, ticks and custom model`() {
         prefs.edit().putBoolean("selected_chat-on-device", true).putBoolean("selected_read-aloud", true)
             .putBoolean("custom_transcribe-recordings", true).putBoolean("wifi_only", false).commit()

@@ -24,7 +24,7 @@ from tests on the device in your hands, so another device may get a different se
    when there's no Wi-Fi or the device gets warm. **Stop** ends it, and your setup stays as it was.
 
 **Choices with their own terms.** A voice may come with a licence you have to accept. The confirmation says what
-it's about in a few words, links to the full terms and has an **I accept these terms** box. Leave the box empty to
+it's about in a few words, shows the full terms and has an **I accept these terms** box. Leave the box empty to
 go ahead without that voice.
 
 **Your own models.** If you added a model yourself, that job is left alone.
@@ -280,7 +280,7 @@ one is a separate download that reads English on the phone:
 | Kokoro | about 200 MB | the most; readable names such as "Michael · American English, male" | Apache-2.0 | The default |
 | KittenTTS Nano | about 40 MB | 8 | Apache-2.0 | Small |
 | KittenTTS Mini | about 70 MB | 8 | Apache-2.0 | Larger than Nano |
-| Supertonic 3 | about 130 MB | 10 | OpenRAIL-M | The licence rules out some uses; read it before you rely on the voice |
+| Supertonic 3 | about 130 MB | 10 | OpenRAIL-M | The licence rules out some uses; the app shows it and asks you to accept it before the download |
 | Pocket TTS | about 100 MB | 1 | CC BY 4.0 | The heaviest to run. **Speaking speed** doesn't change it |
 | Piper Kristin | about 30 MB | 1 | public domain recordings | Small |
 

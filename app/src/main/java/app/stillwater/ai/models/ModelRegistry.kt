@@ -72,7 +72,12 @@ enum class ModelFormat(val extension: String, val label: String) {
 }
 
 /** A model's licence, shown in Settings → About → Open-source licences. */
-data class ModelLicence(val name: String, val url: String)
+data class ModelLicence(
+    val name: String,
+    val url: String,
+    /** The full text in the app's assets, for terms a person has to accept before the download. */
+    val textAsset: String? = null,
+)
 
 /** A use case's default model: what to fetch, how to prepare it and what ends up on the phone. */
 data class ModelSpec(
@@ -354,7 +359,7 @@ object ModelRegistry {
     val supertonic = sherpaVoice(
         "supertonic-3", "Supertonic 3 (int8)", "sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2", 128_774_318L,
         "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427", "tts.json", 145_300_000L,
-        ModelLicence("OpenRAIL-M", "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"),
+        ModelLicence("OpenRAIL-M", "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE", "licenses/openrail-m.txt"),
         "https://huggingface.co/Supertone/supertonic-3",
     )
 

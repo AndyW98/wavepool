@@ -1,6 +1,8 @@
 # Iteration 16 status
 
-Tracker is [#177](https://github.com/AndyW98/wavepool/issues/177). The integration branch is `iteration-16`. It isn't on `main`.
+Tracker is [#177](https://github.com/AndyW98/wavepool/issues/177). The integration branch is `iteration-16`. The owner asked on
+2026-12-23 to merge and release it before the phone tests, and approved the wording in `AGENTS.md` (#167) and the
+[licence list](model-licences.md) (#170).
 
 ## Built
 
@@ -23,13 +25,11 @@ Left out so far:
 
 - Chat's conversation length isn't tuned.
 - Tests don't pause when the screen turns off. Step 7 below shows whether they need to (#172 asks for it above 10%).
-- The app links to Supertonic 3's terms but doesn't include their full text.
 - The voices' quality order is a placeholder until people have compared them by listening.
 
-## Before it can go to `main`
+## Still open
 
-- The owner approves the wording in `AGENTS.md` (#167) and the [licence list](model-licences.md) (#170).
-- The checklist below passes on phones with low, middle and high memory (#176).
+The checklist below has to pass on phones with low, middle and high memory (#176).
 
 ## Phone checklist
 

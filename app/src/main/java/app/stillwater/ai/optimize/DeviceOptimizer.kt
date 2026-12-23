@@ -123,6 +123,7 @@ internal class DeviceOptimizer(
         command {
             recoverLocked()
             onDisk {
+                OptimizerJob.entries.flatMap(pool).map { it.spec }.distinct().filter { it.id in accepted }.forEach(store::acceptTerms)
                 val old = files.run?.takeUnless(::isStale)
                 if (old == null) discardAll()
                 files.run = old?.copy(

@@ -3,13 +3,10 @@ package app.stillwater.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -59,18 +56,14 @@ class OptimizerSectionTest {
     private var speech by mutableStateOf(SpeechSettings(output = SpeechBackend.ON_DEVICE, onDeviceVoice = "voice-kitten-nano/Bella"))
     private val previews = mutableListOf<String>()
     private var triedIt = 0
-    private var opened: String? = null
 
     @After fun reset() = settings.setEnabled(false)
 
     private fun show(optimizer: FakeOptimizer): FakeOptimizer {
-        val uris = object : UriHandler { override fun openUri(uri: String) { opened = uri } }
         compose.setContent {
             StillwaterTheme(Palettes.default) {
-                CompositionLocalProvider(LocalUriHandler provides uris) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        OptimizerSection(optimizer, speech, { speech = it }, { s, onPlaying -> onPlaying(); previews += s.onDeviceVoice }, { triedIt++ })
-                    }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OptimizerSection(optimizer, speech, { speech = it }, { s, onPlaying -> onPlaying(); previews += s.onDeviceVoice }, { triedIt++ })
                 }
             }
         }
@@ -117,7 +110,8 @@ class OptimizerSectionTest {
         val optimizer = show(FakeOptimizer())
         tap("Optimize")
         tap("Read the full terms (OpenRAIL-M) ›")
-        assertEquals(ModelRegistry.supertonic.licence.url, opened)
+        assertShown("BigScience Open RAIL-M License", "To provide medical advice and medical results interpretation")
+        tap("Close")
         compose.onNodeWithText("I accept these terms").performClick()
         compose.onNode(isToggleable()).assertIsOn()
         tap("Start")

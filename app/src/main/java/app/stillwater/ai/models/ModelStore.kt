@@ -101,6 +101,17 @@ class ModelStore(
         UseCase.entries.filter { pending(it) }.forEach { jobs.enqueue(it, on, replace = true) }
     }
 
+    /** Records that the person accepted [spec]'s terms now, and which licence that was. "Delete all AI data" forgets it. */
+    fun acceptTerms(spec: ModelSpec, now: Long = System.currentTimeMillis()) {
+        prefs.edit().putString(termsKey(spec), "${spec.licence.name} $now").apply()
+    }
+
+    /** Whether [spec] may be downloaded: it has no terms to accept, or the person accepted those of its present licence. */
+    fun termsAccepted(spec: ModelSpec): Boolean = ModelPool.licenceStatus(spec) != LicenceStatus.NEEDS_ACCEPTANCE ||
+        prefs.getString(termsKey(spec), null)?.substringBeforeLast(' ') == spec.licence.name
+
+    private fun termsKey(spec: ModelSpec) = "terms_${spec.id}"
+
     /** The model chosen for [useCase] ([choose]), else the app's default. */
     fun defaultSpec(useCase: UseCase): ModelSpec =
         choice(useCase)?.let { id -> ModelPool.specsFor(useCase).firstOrNull { it.id == id } }

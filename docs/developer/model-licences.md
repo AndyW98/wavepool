@@ -104,17 +104,20 @@ For a later issue. Today **Settings → About → Open-source licences** lists e
 |---|---|
 | Every model | Name, licence, copyright holder and source, with the licence text readable (Apache-2.0 and MIT ask for a copy, not only a link) |
 | Pocket TTS | "Pocket TTS by Kyutai, CC BY 4.0", link to the [licence](https://creativecommons.org/licenses/by/4.0/), and that it was converted and quantised to ONNX |
-| Alba clip | "Voice: Alba McKenna, from Kyutai's tts-voices, CC BY 4.0", with the licence link. **This credit is missing today** |
+| Alba clip | "Voice: Alba McKenna, from Kyutai's tts-voices, CC BY 4.0", with the licence link (in **Open-source licences**) |
 | Pocket TTS use | Kyutai's page also forbids unlawful use and cloning or impersonating a voice without consent; show it |
 | Supertonic 3 | Before download: the full licence including the Attachment A restrictions, an explicit **Accept**, and a record of it (date and licence version). The archive the app downloads carries only the MIT code licence, so the app must supply the Open RAIL-M text. Attachment A includes not publishing generated content without saying it's machine-generated, no impersonation without consent, and no medical advice |
 | CMUdict lexicon, if adopted | Its copyright notice and disclaimer |
 | Nemotron, if added | A copy of the agreement and "Licensed by NVIDIA Corporation under the NVIDIA Open Model License". Use must follow NVIDIA's Trustworthy AI terms and trade law; rights end if a safety guardrail is bypassed without a replacement, or on suing over the model |
 | LFM2.5, if added | A copy of the licence and the revenue limit in plain words before download |
 
-**Supertonic 3 today:** the confirmation of **Optimize my AI** (`ui/settings/OptimizerSection.kt`) shows a short plain summary, a
-link to the licence and an **I accept these terms** box that starts empty; without it the model isn't tried. The full text
-isn't in the app yet, because it couldn't be fetched word for word where this was built. The speech settings' own
-**Set up Supertonic 3** button doesn't ask at all.
+**Supertonic 3 today:** both ways to get it, **Optimize my AI** and **Set up Supertonic 3** in the speech settings, show a short
+plain summary and the full Open RAIL-M text (`assets/licenses/openrail-m.txt`) and need an explicit acceptance before the
+download. `ModelStore.acceptTerms` keeps the licence name and time. The text was taken from
+[ScanCode's licence collection](https://github.com/aboutcode-org/scancode-toolkit/blob/develop/src/licensedcode/data/licenses/bigscience-open-rail-m.LICENSE),
+because Supertone's own file couldn't be downloaded here. Its title, date, sections and the 13 restrictions were
+compared with a reading of Supertone's page; the two files weren't compared word for word. People who set the voice up
+before this keep it and aren't asked.
 
 ## Candidates added in #175
 
@@ -211,9 +214,9 @@ These need the owner.
    NG. Whether eSpeak NG's GPL reaches what it generates isn't settled here; it is the same question as for the
    lexicon, except that the lexicon also has no stated licence. Recommended: keep Kokoro, and get legal advice if the
    app is ever sold or widely published. If it is left out too, only Pocket TTS and Supertonic 3 remain.
-3. **Supertonic 3.** Show the licence and record acceptance, or leave it out.
+3. **Supertonic 3.** Settled: the licence is shown and acceptance recorded.
 4. **LFM2.5.** Accept a licence with a revenue limit for people who use the app, or leave it out. The 2026-11-30
    speech and chat roadmap ruled it out for its licence. Recommended: leave it out.
 5. **Nemotron.** Accept NVIDIA's conditions, including the guardrail and Trustworthy AI terms. Read the agreement
    itself first: this page summarises it.
-6. **Approve this list** (#170), and then the notices in **About** can be built to match.
+6. **This list** (#170) was approved by the owner on 2026-12-23. The notices in **About** can now be built to match.
