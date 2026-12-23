@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.0](https://github.com/AndyW98/wavepool/compare/v1.9.0...v1.10.0) (2026-12-23)
+
+### Features
+
+* **ai:** follow changes and run parallel tasks on the chat's host ([7d58911](https://github.com/AndyW98/wavepool/commit/7d58911f0d86c402b6de785f776be61fb4a16908)), closes [#164](https://github.com/AndyW98/wavepool/issues/164)
+* **library:** choose videos and images to save from any web page ([1b021a3](https://github.com/AndyW98/wavepool/commit/1b021a38ec13bbd8eefe4428359ef4708f1c03b3)), closes [#178](https://github.com/AndyW98/wavepool/issues/178)
+* ship Iteration 17 page videos and images, and Git on the chat's host ([ada67c2](https://github.com/AndyW98/wavepool/commit/ada67c2178e54ef12625a8a895f6f54977da7a55)), closes [#164](https://github.com/AndyW98/wavepool/issues/164) [#178](https://github.com/AndyW98/wavepool/issues/178) [#179](https://github.com/AndyW98/wavepool/issues/179)
+
+### Bug fixes
+
+* **recording:** keep background recording running until the take is saved ([ffd908a](https://github.com/AndyW98/wavepool/commit/ffd908ad985c5765305db3f20301226527bb9be6))
+
 ## [1.9.0](https://github.com/AndyW98/wavepool/compare/v1.8.0...v1.9.0) (2026-12-23)
 
 ### Features
