@@ -591,4 +591,47 @@ class AppViewModelTest {
         await { vm.filter.first { it is FolderFilter.InFolder } }
         assertEquals(listOf("Trips"), await { c.localLibrary.folderOverview().first { it.folders.isNotEmpty() } }.folders.map { it.name })
     }
+
+    private fun entry(url: String, image: Boolean = false, suggested: Boolean = true) = app.stillwater.extract.LinkInfo.Entry(
+        url, null, null, if (image) app.stillwater.extract.LinkInfo.MediaType.IMAGE else app.stillwater.extract.LinkInfo.MediaType.VIDEO,
+        referer = "https://site/page", suggested = suggested,
+    )
+
+    @Test fun `a page yt-dlp can't read is looked at more closely by itself, a private video is not`() {
+        val found = app.stillwater.extract.LinkInfo.Playlist("Page", "https://site/page", null, listOf(entry("https://site/a.mp4")), foundOnPage = true)
+        var error: Exception = app.stillwater.extract.UnsupportedLinkByExtractorException("No video found")
+        c.linkExtractor = object : app.stillwater.extract.LinkExtractor {
+            override suspend fun inspect(url: String, referer: String?) = throw error
+            override suspend fun lookCloser(url: String) = found
+            override suspend fun download(
+                url: String, quality: app.stillwater.extract.Quality, outDir: java.io.File, baseName: String, subtitleLangs: List<String>,
+                referer: String?, onProgress: suspend (Float?) -> Unit,
+            ) = error("unused")
+            override suspend fun version() = null
+            override suspend fun update() = false
+        }
+        // The lookup waits for typing to stop, so this needs a scope whose clock runs.
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined)
+        val vm = AppViewModel(c, scope)
+        vm.previewLink("https://site/page")
+        val ready = await { vm.linkPreview.first { it is LinkPreview.Ready } } as LinkPreview.Ready
+        assertTrue(ready.closer)
+        error = java.io.IOException("Private video")
+        vm.previewLink("https://site/private")
+        val failed = await { vm.linkPreview.first { it is LinkPreview.Failed } } as LinkPreview.Failed
+        assertEquals("Private video" to false, failed.message to failed.closer)
+        vm.lookCloser("https://site/private")
+        assertEquals(found, (await { vm.linkPreview.first { it is LinkPreview.Ready } } as LinkPreview.Ready).info)
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
+    @Test fun `items picked from a page remember the page and are counted by type`() {
+        val picked = listOf(entry("https://site/a.mp4"), entry("https://site/1.jpg", image = true), entry("https://site/2.jpg", image = true))
+        vm.addPlaylist(app.stillwater.extract.LinkInfo.Playlist("Page", "https://site/page", null, picked, foundOnPage = true), null)
+        assertEquals("Adding 1 video and 2 images…", await { vm.messages.first() })
+        val rows = await { c.localLibrary.videos(FolderFilter.All).first { it.size == 3 } }
+        assertEquals(setOf("https://site/page"), runBlocking { rows.map { c.db.localFiles().get(it.id)!!.file.pageUrl } }.toSet())
+        assertEquals("3 images", mediaCount(List(3) { entry("x", image = true) }))
+        assertEquals("0 videos", mediaCount(emptyList()))
+    }
 }

@@ -46,7 +46,8 @@ app/src/main/java/app/stillwater/
   AppContainer.kt     manual DI graph (no Hilt)       StillwaterApp / MainActivity
   core/model          Origin, StorageMode, Provenance, IngestStatus, FileKind (VIDEO|PDF|MARKDOWN|OTHER), MediaLocation
   ingest              the ONE ingestion pipeline (link paste, file pick, peer download, restore);
-                      per-kind probers (VideoProber, PdfProber, OtherProber)
+                      per-kind probers (VideoProber, PdfProber, OtherProber); PageScanningExtractor finds videos and images on
+                      pages (LinkResolver, HtmlTags; PageLoader port + WebViewPageLoader for pages built by scripts, #178)
   extract             LinkExtractor port + yt-dlp implementation (youtubedl-android)
   storage             on-disk layout (DB is the source of truth; files follow it)
   data/db, data/local Room (schema in app/schemas/), LocalLibrary facade, IngestWorker

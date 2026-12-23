@@ -1044,19 +1044,23 @@ private fun LibraryPane(
     }
     val downloadPrefs by appContainer().downloadSettings.value.collectAsStateWithLifecycle()
     if (adding) {
-        AddVideoSheet(
-            initialUrl = addInitialUrl,
-            folders = folders,
-            initialFolderId = (filter as? FolderFilter.InFolder)?.id,
-            preview = linkPreview,
-            onUrlChanged = vm::previewLink,
-            onDismiss = { adding = false; addInitialUrl = ""; vm.clearPreview() },
-            onAddLink = vm::addLink,
-            onAddPlaylist = vm::addPlaylist,
-            onSubscribe = vm::subscribe,
-            defaultQuality = downloadPrefs.defaultQuality,
-            onAddFiles = vm::addFiles,
-        )
+        val close = { adding = false; addInitialUrl = ""; vm.clearPreview() }
+        AddVideoSheet(onDismiss = close) {
+            app.stillwater.ui.library.AddFilesPanel(
+                initialUrl = addInitialUrl,
+                folders = folders,
+                initialFolderId = (filter as? FolderFilter.InFolder)?.id,
+                preview = linkPreview,
+                onUrlChanged = vm::previewLink,
+                onLookCloser = vm::lookCloser,
+                onDismiss = close,
+                onAddLink = vm::addLink,
+                onAddPlaylist = vm::addPlaylist,
+                onSubscribe = vm::subscribe,
+                defaultQuality = downloadPrefs.defaultQuality,
+                onAddFiles = vm::addFiles,
+            )
+        }
     }
 }
 

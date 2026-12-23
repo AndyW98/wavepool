@@ -8,7 +8,6 @@ import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.IOException
 
 /**
@@ -22,10 +21,11 @@ class SmartLinkAcquirer(
     private val extractor: LinkExtractor?,
     private val client: OkHttpClient,
     private val storage: LibraryStorage,
+    private val web: WebRequests = WebRequests(),
 ) : MediaAcquirer {
 
     override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
-        if (extractor == null || isDirectFile(job.input)) return http.acquire(job, onProgress)
+        if (extractor == null || isDirectFile(job.input, job.referer)) return http.acquire(job, onProgress)
         return try {
             viaExtractor(job, extractor, onProgress)
         } catch (e: UnsupportedLinkByExtractorException) {
@@ -34,10 +34,10 @@ class SmartLinkAcquirer(
     }
 
     private suspend fun viaExtractor(job: AcquireJob, ex: LinkExtractor, onProgress: suspend (Float?) -> Unit): Acquired {
-        val info = runCatching { ex.inspect(job.input) }.getOrNull()
+        val info = runCatching { ex.inspect(job.input, job.referer) }.getOrNull()
         val single = info as? app.stillwater.extract.LinkInfo.Single
         var last = -1
-        val result = ex.download(job.input, Quality.fromId(job.quality), storage.tempDir(), job.videoId, job.subtitleLangs) { p ->
+        val result = ex.download(job.input, Quality.fromId(job.quality), storage.tempDir(), job.videoId, job.subtitleLangs, job.referer) { p ->
             // Throttle: only report whole-percent changes.
             val pct = p?.let { (it * 100).toInt() } ?: -1
             if (pct != last) { last = pct; onProgress(p) }
@@ -58,7 +58,7 @@ class SmartLinkAcquirer(
             }
         }
         val rel = storage.commitTemp(job.videoId, job.folderId, ext)
-        val wroteThumb = single?.thumbnailUrl?.let { fetchThumbnail(it, job.videoId) } ?: false
+        val wroteThumb = single?.thumbnailUrl?.let { fetchThumbnail(it, job.videoId, job.referer ?: info.webpageUrl) } ?: false
         return Acquired(
             location = MediaLocation.Managed(rel),
             sizeBytes = storage.resolve(rel).length(),
@@ -69,21 +69,21 @@ class SmartLinkAcquirer(
         )
     }
 
-    private suspend fun isDirectFile(url: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun isDirectFile(url: String, referer: String?): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             // HEAD first; some servers reject it, so fall back to a 1-byte ranged GET.
-            val head = client.newCall(Request.Builder().url(url).head().build()).execute().use { r ->
+            val head = client.newCall(web.request(url, referer).head().build()).execute().use { r ->
                 if (r.isSuccessful) r.header("Content-Type") else null
             }
-            val type = head ?: client.newCall(Request.Builder().url(url).header("Range", "bytes=0-0").build())
+            val type = head ?: client.newCall(web.request(url, referer).header("Range", "bytes=0-0").build())
                 .execute().use { r -> if (r.isSuccessful) r.header("Content-Type") else null }
             MediaTypes.looksLikeFile(type, url)
         }.getOrDefault(false)
     }
 
-    private suspend fun fetchThumbnail(url: String, videoId: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun fetchThumbnail(url: String, videoId: String, referer: String?): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            client.newCall(web.request(url, referer).build()).execute().use { r ->
                 if (!r.isSuccessful) throw IOException("thumbnail ${r.code}")
                 storage.thumbnailFile(videoId).outputStream().use { out -> r.body.byteStream().copyTo(out) }
             }

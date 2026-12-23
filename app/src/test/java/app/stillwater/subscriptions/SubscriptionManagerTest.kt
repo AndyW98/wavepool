@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -29,8 +30,8 @@ class SubscriptionManagerTest {
     private var listing: LinkInfo = LinkInfo.Playlist("Channel", "https://site/c", null, emptyList())
     private var fail: Exception? = null
     private val extractor = object : LinkExtractor {
-        override suspend fun inspect(url: String): LinkInfo = fail?.let { throw it } ?: listing
-        override suspend fun download(url: String, quality: Quality, outDir: File, baseName: String, subtitleLangs: List<String>, onProgress: suspend (Float?) -> Unit): Downloaded = error("unused")
+        override suspend fun inspect(url: String, referer: String?): LinkInfo = fail?.let { throw it } ?: listing
+        override suspend fun download(url: String, quality: Quality, outDir: File, baseName: String, subtitleLangs: List<String>, referer: String?, onProgress: suspend (Float?) -> Unit): Downloaded = error("unused")
         override suspend fun version() = null
         override suspend fun update() = false
     }
@@ -83,5 +84,14 @@ class SubscriptionManagerTest {
         m.unsubscribe(id)
         assertEquals(0, t.db.subscriptions().all().size)
         assertEquals(3, titles().size) // downloaded videos stay
+    }
+
+    @Test fun `what a page scan found is never taken for new uploads`() = runTest {
+        m.subscribe(playlist("a"), null, null, addExisting = false)
+        listing = LinkInfo.Playlist("Channel", "https://site/c", null, listOf(LinkInfo.Entry("https://site/logo.jpg", "x", null, LinkInfo.MediaType.IMAGE)), foundOnPage = true)
+        val result = m.check(t.db.subscriptions().all().single())
+        assertEquals(0, result.added)
+        assertTrue(result.error != null)
+        assertTrue(titles().isEmpty())
     }
 }

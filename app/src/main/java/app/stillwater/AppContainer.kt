@@ -228,25 +228,32 @@ class AppContainer(context: Context) {
     private val probers: Map<FileKind, app.stillwater.ingest.FileProber> = mapOf(
         FileKind.VIDEO to app.stillwater.ingest.VideoProber(appContext, storage),
         FileKind.PDF to app.stillwater.ingest.PdfProber(appContext, storage, app.stillwater.ingest.AndroidPdfPages()),
-        FileKind.MARKDOWN to app.stillwater.ingest.OtherProber(FileKind.MARKDOWN),
-        FileKind.OTHER to app.stillwater.ingest.OtherProber(),
+        FileKind.MARKDOWN to app.stillwater.ingest.TextProber(),
+        FileKind.OTHER to app.stillwater.ingest.OtherProber(appContext, storage),
     )
 
     /** yt-dlp, for pasted links to video sites (MeTube-style). */
     val ytDlp = app.stillwater.extract.YtDlpLinkExtractor(appContext)
 
-    /** yt-dlp first; pages it finds nothing on are scanned for videos, streams and embeds. */
-    val linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.ingest.PageScanningExtractor(ytDlp, http)
+    /** Pages, and files found on them, are asked for as this phone's browser would. */
+    private val webUserAgent by lazy { runCatching { android.webkit.WebSettings.getDefaultUserAgent(appContext) }.getOrNull() }
+    private val web = app.stillwater.ingest.WebRequests { webUserAgent }
+
+    /** yt-dlp first; pages it finds nothing on are scanned for videos, streams, embeds and images. Overridable so tests can swap in a fake. */
+    var linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.ingest.PageScanningExtractor(
+        ytDlp, http, web = web, loader = app.stillwater.ingest.WebViewPageLoader(appContext),
+    )
 
     val pipeline = IngestPipeline(
         index = RoomIngestIndex(db),
         storage = storage,
         acquirers = mapOf(
             Origin.REMOTE_LINK to app.stillwater.ingest.SmartLinkAcquirer(
-                http = HttpLinkAcquirer(http, storage),
+                http = HttpLinkAcquirer(http, storage, web = web),
                 extractor = linkExtractor,
                 client = http,
                 storage = storage,
+                web = web,
             ),
             Origin.LOCAL_FILE to ContentUriAcquirer(appContext.contentResolver, storage) { uri ->
                 // Copy finished: drop the read grant unless another row still references this file.

@@ -109,7 +109,7 @@ data class PickedFile(val uri: String, val displayName: String?, val size: Long?
 /** What a pasted link is, fetched as the user types (MeTube-style preview). */
 sealed interface LinkPreview {
     data object Idle : LinkPreview
-    data class Loading(val url: String) : LinkPreview
+    data class Loading(val url: String, val closer: Boolean = false) : LinkPreview
     data class Ready(
         val url: String,
         val info: app.stillwater.extract.LinkInfo,
@@ -117,8 +117,20 @@ sealed interface LinkPreview {
         val existing: app.stillwater.data.local.LocalFile? = null,
         /** Playlist entries already in the library; they're skipped when adding. */
         val alreadyHave: Set<String> = emptySet(),
+        /** The page was already looked at more closely: there is nothing more to try. */
+        val closer: Boolean = false,
     ) : LinkPreview
-    data class Failed(val url: String, val message: String) : LinkPreview
+    data class Failed(val url: String, val message: String, val closer: Boolean = false) : LinkPreview
+}
+
+/** "2 videos", "1 image", "2 videos and 5 images". */
+internal fun mediaCount(entries: Collection<app.stillwater.extract.LinkInfo.Entry>): String {
+    val images = entries.count { it.media == app.stillwater.extract.LinkInfo.MediaType.IMAGE }
+    val videos = entries.size - images
+    return listOfNotNull(
+        "$videos ${if (videos == 1) "video" else "videos"}".takeIf { videos > 0 || images == 0 },
+        "$images ${if (images == 1) "image" else "images"}".takeIf { images > 0 },
+    ).joinToString(" and ")
 }
 
 /** Shell-level state: navigation, selected source/folder/search, and library actions. */
@@ -587,18 +599,42 @@ class AppViewModel(
             kotlinx.coroutines.delay(PREVIEW_DEBOUNCE_MS)
             _linkPreview.value = LinkPreview.Loading(url)
             _linkPreview.value = try {
-                when (val info = c.linkExtractor.inspect(url)) {
-                    is app.stillwater.extract.LinkInfo.Single ->
-                        LinkPreview.Ready(url, info, existing = c.localLibrary.findByUrl(url, info.webpageUrl))
-                    is app.stillwater.extract.LinkInfo.Playlist ->
-                        LinkPreview.Ready(url, info, alreadyHave = c.localLibrary.existingUrls(info.entries.map { it.url }))
-                }
+                ready(url, c.linkExtractor.inspect(url), closer = false)
+                    .takeUnless { (it.info as? app.stillwater.extract.LinkInfo.Playlist)?.entries?.isEmpty() == true } ?: closerPreview(url)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (_: app.stillwater.extract.UnsupportedLinkByExtractorException) {
+                // Nothing to show: a page that builds itself with scripts looks like this.
+                closerPreview(url)
             } catch (e: Exception) {
                 LinkPreview.Failed(url, e.message ?: "Couldn't read this link")
             }
         }
+    }
+
+    /** **Look more closely**: also runs the page's scripts and lists its images. */
+    fun lookCloser(raw: String) {
+        val url = raw.trim()
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch { _linkPreview.value = closerPreview(url) }
+    }
+
+    private suspend fun closerPreview(url: String): LinkPreview {
+        _linkPreview.value = LinkPreview.Loading(url, closer = true)
+        return try {
+            ready(url, c.linkExtractor.lookCloser(url), closer = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LinkPreview.Failed(url, e.message ?: "Couldn't read this link", closer = true)
+        }
+    }
+
+    private suspend fun ready(url: String, info: app.stillwater.extract.LinkInfo, closer: Boolean): LinkPreview.Ready = when (info) {
+        is app.stillwater.extract.LinkInfo.Single ->
+            LinkPreview.Ready(url, info, existing = c.localLibrary.findByUrl(url, info.webpageUrl), closer = closer)
+        is app.stillwater.extract.LinkInfo.Playlist ->
+            LinkPreview.Ready(url, info, alreadyHave = c.localLibrary.existingUrls(info.entries.map { it.url }), closer = closer)
     }
 
     /** A link shared from another app, waiting for the add sheet to open with it. */
@@ -628,7 +664,7 @@ class AppViewModel(
         launchReporting {
             c.localLibrary.ingest(IngestRequest.Link(url, folderId, quality = quality.name))
             clearPreview()
-            "Adding video…"
+            "Adding to your library…"
         }
 
     /** Follow a playlist/channel: new uploads are added automatically from now on. */
@@ -652,13 +688,13 @@ class AppViewModel(
         val have = c.localLibrary.existingUrls(playlist.entries.map { it.url })
         val fresh = playlist.entries.filter { it.url !in have }
         fresh.forEach { e ->
-            c.localLibrary.ingest(IngestRequest.Link(e.url, folderId, title = e.title, quality = quality.name))
+            c.localLibrary.ingest(IngestRequest.Link(e.url, folderId, title = e.title, quality = quality.name, pageUrl = e.referer))
         }
         clearPreview()
         when {
-            fresh.isEmpty() -> "All ${videos(playlist.entries.size)} are already in your library"
-            have.isNotEmpty() -> "Adding ${videos(fresh.size)} (${have.size} already in your library)…"
-            else -> "Adding ${videos(fresh.size)}…"
+            fresh.isEmpty() -> "All ${mediaCount(playlist.entries)} are already in your library"
+            have.isNotEmpty() -> "Adding ${mediaCount(fresh)} (${have.size} already in your library)…"
+            else -> "Adding ${mediaCount(fresh)}…"
         }
     }
 

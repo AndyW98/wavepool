@@ -93,7 +93,8 @@ class SubscriptionManager(
     suspend fun check(sub: SubscriptionEntity): CheckResult = try {
         val info = extractor.inspect(sub.url)
         val entries = when (info) {
-            is LinkInfo.Playlist -> info.entries
+            // yt-dlp couldn't list it this time and the page was scanned instead: those aren't its uploads.
+            is LinkInfo.Playlist -> if (info.foundOnPage) throw java.io.IOException("The site didn't list its videos this time.") else info.entries
             is LinkInfo.Single -> listOf(LinkInfo.Entry(info.webpageUrl, info.title, info.durationSec))
         }
         val seen = dao.seen(sub.id).toSet()

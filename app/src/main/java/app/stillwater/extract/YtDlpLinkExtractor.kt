@@ -63,15 +63,15 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
         }
     }
 
-    override suspend fun inspect(url: String): LinkInfo {
-        ensureInit()
+    override suspend fun inspect(url: String, referer: String?): LinkInfo = withCurrentExtractor {
         val req = YoutubeDLRequest(url).apply {
+            sendReferer(referer)
             addOption("--dump-single-json")
             addOption("--flat-playlist")
             addOption("--no-warnings")
         }
         val out = run(req, "inspect-" + UUID.randomUUID()) { }
-        return YtDlpJson.parse(out, url)
+        YtDlpJson.parse(out, url)
     }
 
     override suspend fun download(
@@ -80,11 +80,12 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
         outDir: File,
         baseName: String,
         subtitleLangs: List<String>,
+        referer: String?,
         onProgress: suspend (Float?) -> Unit,
-    ): Downloaded {
-        ensureInit()
+    ): Downloaded = withCurrentExtractor {
         outDir.mkdirs()
         val req = YoutubeDLRequest(url).apply {
+            sendReferer(referer)
             addOption("-f", quality.formatSelector())
             addOption("-S", "ext:mp4:m4a") // prefer MP4/AAC: plays everywhere, merges cleanly
             addOption("--merge-output-format", "mp4")
@@ -105,7 +106,28 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
         val file = path?.let(::File)?.takeIf { it.exists() }
             ?: outDir.listFiles { f -> f.name.startsWith("$baseName.") && !f.name.endsWith(".part") }?.firstOrNull()
             ?: throw IOException("Download finished but no file was produced")
-        return Downloaded(file, SubtitleFiles.collect(outDir, baseName))
+        Downloaded(file, SubtitleFiles.collect(outDir, baseName))
+    }
+
+    private fun YoutubeDLRequest.sendReferer(referer: String?) {
+        if (referer != null) addOption("--add-headers", "Referer:$referer")
+    }
+
+    /**
+     * Runs [block]; when it fails the way an outdated yt-dlp does, updates it and tries once more. Not on metered
+     * networks, and at most once an hour, so a site that really changed doesn't cause a check for every link.
+     */
+    private suspend fun <T> withCurrentExtractor(block: suspend () -> T): T {
+        ensureInit()
+        return try {
+            block()
+        } catch (e: UnsupportedLinkByExtractorException) {
+            throw e
+        } catch (e: IOException) {
+            val worthIt = YtDlpUpdatePolicy.mayHelp(e.message, lastUpdateCheck(), System.currentTimeMillis()) && !isMetered()
+            if (!worthIt || runCatching { update() }.getOrDefault(false).not()) throw e
+            block()
+        }
     }
 
     override suspend fun version(): String? =
@@ -156,6 +178,19 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
 /** When to check for a newer yt-dlp automatically. Pure, so it can be unit-tested. */
 object YtDlpUpdatePolicy {
     const val INTERVAL_MS = 24L * 60 * 60 * 1000
+
+    private const val RETRY_INTERVAL_MS = 60L * 60 * 1000
+
+    /** What yt-dlp says when a site changed under it, rather than when a video is private, gone or the network is down. */
+    private val outdated = listOf(
+        "unable to extract", "http error 403", "nsig", "signature", "failed to parse json", "please report this issue",
+        "requested format is not available",
+    )
+
+    /** Whether updating yt-dlp may fix the failure [message]; checked at most once an hour. */
+    fun mayHelp(message: String?, lastCheck: Long?, now: Long): Boolean =
+        message != null && outdated.any { it in message.lowercase() } &&
+            (lastCheck == null || now - lastCheck >= RETRY_INTERVAL_MS || now < lastCheck)
 
     /** Due if never checked, a day has passed, or the clock went backwards. */
     fun isDue(lastCheck: Long?, now: Long): Boolean =

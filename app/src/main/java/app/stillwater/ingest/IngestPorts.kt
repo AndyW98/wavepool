@@ -24,6 +24,8 @@ data class PendingVideo(
     val kind: FileKind? = null,
     /** A restored PDF's reading position. */
     val lastPage: Int = 0,
+    /** The page a link was found on; sent as its `Referer`. */
+    val pageUrl: String? = null,
 )
 
 data class IngestResult(
@@ -63,6 +65,8 @@ data class AcquireJob(
     val subtitleLangs: List<String> = emptyList(),
     /** The kind the source already told us (a peer's file); used when the response's type says nothing. */
     val expectedKind: FileKind? = null,
+    /** The page [input] was found on, sent as `Referer`; null when it was pasted. */
+    val referer: String? = null,
 )
 
 data class Acquired(

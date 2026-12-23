@@ -35,7 +35,8 @@ These need explicit sign-off from the owner before they change.
 | Subscriptions apply to pasted links only | Locked decision 2 unchanged: nothing from peers (or a future server) is ever copied automatically. Approved by the owner. |
 | Cross-device search is grouped per device | Keeps "never mix local and remote rows into one unified list". Approved by the owner. |
 | App lock uses the system credential | No PIN of our own to store or forget; requires a device screen lock. |
-| Built-in page scanner as a fallback | Finds files, HLS/DASH streams and embeds on pages yt-dlp doesn't recognise, in the preview and on download. No headless browser: pages that build their player only in scripts stay unsupported, as in MeTube. |
+| Built-in page scanner as a fallback | Finds files, HLS/DASH streams, embeds and images on pages yt-dlp doesn't recognise, in the preview and on download. |
+| A hidden WebView for pages built by scripts (Iteration 17; replaces "no headless browser") | The owner asked for more robust scraping, and a plain read can't see these pages. It runs only when nothing else was found or on **Look more closely**, because it is slower and runs the page's scripts. Its profile is separate and deleted after each use. |
 | yt-dlp updates itself daily (unmetered networks) | The bundled copy ages quickly and sites change often; MeTube always runs a current yt-dlp. |
 | Agent harnesses may run on a user-managed remote host | Iteration 10 (#78). The owner signed off on this exception to the server-offload non-goal on 2026-12-19. It covers only agent harness execution on the owner's own desktop or homelab, over authenticated, encrypted transport with explicit pairing. Library files are still never served from or copied to a server. |
 

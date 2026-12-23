@@ -113,7 +113,8 @@ Pick files ─┘                                          │
     - `PdfProber`: page count and page 1 as the thumbnail (640 px long edge, on white), through the
       `PdfPages` port (`AndroidPdfPages` wraps `PdfRenderer`). A PDF it can't open throws
       `UnreadableFileException`, so the item ends `FAILED` with *Can't open this PDF*.
-    - `OtherProber`: nothing beyond the size and MIME type the acquirer found; no thumbnail.
+    - `OtherProber`: a picture gets a small upright copy as its thumbnail; any other file, nothing beyond the size
+      and MIME type the acquirer found. `TextProber` does the same for Markdown, without a thumbnail.
 - **The only branches are which `MediaAcquirer` runs (by origin) and which `FileProber` runs (by
   kind).** Downstream code doesn't know whether a file came from a link or a file pick.
 - Watched folders only pick up videos and PDFs. A folder watched before PDFs were supported gets a
@@ -156,17 +157,31 @@ Pick files ─┘                                          │
 ### Scanning pages yt-dlp doesn't know
 
 `PageScanningExtractor` (the app's `LinkExtractor`) asks yt-dlp first. When yt-dlp finds nothing,
-it fetches the page and `LinkResolver` lists:
+it fetches the page and `LinkResolver` lists what it holds (`HtmlTags` reads the tags in one pass, because pages are
+untrusted and can be large or broken):
 
 | Kind | Where it's found | Downloaded by |
 |---|---|---|
-| Direct files | `og:video`, `twitter:player:stream`, `<video>`, `<source type="video/…">`, `.mp4`/`.webm`/… URLs in the page source (JSON-escaped too) | `HttpLinkAcquirer` |
+| Direct files | `og:video`, `twitter:player:stream`, `<video>`, `<source type="video/…">`, JSON-LD `contentUrl`, lazy attributes, links to video files, `.mp4`/`.webm`/… URLs and paths in the page source (JSON-escaped too) | `HttpLinkAcquirer` |
 | Streams | `<source>` with an HLS/DASH type, `.m3u8`/`.mpd` URLs | yt-dlp (segments merged by ffmpeg) |
-| Embeds | `<iframe src/data-src>`, minus ads, analytics and social widgets | yt-dlp |
+| Embeds | `<iframe src/data-src>`, `<embed>`, `<object>`, JSON-LD `embedUrl`, minus ads, analytics and social widgets. A frame that isn't a known player is looked into, one level deep | yt-dlp |
+| Images | `<img>`, `<picture>`, lazy attributes, links to image files, `og:image`, JSON-LD; the largest version of each, at most 200. Icons, SVG and tracking pixels are skipped | `HttpLinkAcquirer` |
 
-- `inspect`: one result becomes `LinkInfo.Single` with site `Page`, or yt-dlp's own description of
-  a lone stream or embed. Several results become `LinkInfo.Playlist(foundOnPage = true)`, which
-  the add sheet labels *Found N videos on this page* (no subscribing).
+- `inspect`: one video and no images becomes `LinkInfo.Single` with site `Page`, or yt-dlp's own description of
+  a lone stream or embed. Anything else becomes `LinkInfo.Playlist(foundOnPage = true)`, which
+  the add sheet shows as a pick list (`FoundOnPage.kt`; no subscribing). `Entry.suggested` says what starts chosen:
+  videos, or images when there is no video. When yt-dlp recognised the site and gave a reason ("private video"),
+  images alone don't hide it. A subscription check ignores a scanned page, so it never adds one by itself.
+- `lookCloser` (**Look more closely**, and by itself when nothing was found) merges yt-dlp, the plain page and the page
+  after its scripts ran. `WebViewPageLoader` loads that in a WebView that is never shown, with a profile of its own that
+  is deleted afterwards: no sign-ins, files, permissions, downloads, dialogs or sound, and about 25 seconds at most. It
+  notes the videos and streams the page and its frames ask for, scrolls for lazy images, and returns the elements.
+  Without multi-profile support the step is skipped. Downloads never use it.
+- `WebRequests` sends pages and files the phone's browser User-Agent, and `Referer` as a browser would (nothing from
+  https to http, only the site's address to another site). The page an item was picked from is kept in the row's
+  `pageUrl`, so a resumed download sends it too; yt-dlp gets it through `--add-headers`.
+- When yt-dlp fails the way an outdated copy does (`YtDlpUpdatePolicy.mayHelp`), it is updated and the read is tried once
+  more: at most hourly, and not on metered networks.
 - `download` of a page yt-dlp rejects retries its first stream or embed through yt-dlp.
 - Because of the native payload, the app builds one APK per ABI (`splits.abi`) with
   `jniLibs.useLegacyPackaging = true`. The library executes those binaries from the extracted
