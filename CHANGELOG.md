@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.9.0](https://github.com/AndyW98/wavepool/compare/v1.8.0...v1.9.0) (2026-12-23)
+
+### Features
+
+* **ai:** add Gemma 4 E4B, Qwen3.5 2B and Whisper large v3 turbo for the optimizer to try ([5d78f63](https://github.com/AndyW98/wavepool/commit/5d78f6382eba13d8e726cddbbfc946aa33689c25)), closes [#172](https://github.com/AndyW98/wavepool/issues/172) [#175](https://github.com/AndyW98/wavepool/issues/175)
+* **ai:** add Optimize my AI to the top of Settings > AI ([8a71a17](https://github.com/AndyW98/wavepool/commit/8a71a173c8522b27e58b84b80e5bd83b39f730d6))
+* **ai:** find and set up the best on-device models for this device ([70ef54b](https://github.com/AndyW98/wavepool/commit/70ef54b83e2630f71598eb9bf52debcdfbd06973)), closes [#173](https://github.com/AndyW98/wavepool/issues/173)
+* **ai:** keep Android's own voice when none of the app's suits the device ([22d0d15](https://github.com/AndyW98/wavepool/commit/22d0d15864b528fadd2ee3264a858f35ad2f3ce3))
+* **ai:** let each on-device AI use case switch between tested models ([38f0e7b](https://github.com/AndyW98/wavepool/commit/38f0e7b5958d1a33b0d5ae5bc702be3bee6fffb0)), closes [#171](https://github.com/AndyW98/wavepool/issues/171)
+* **ai:** ship Iteration 16 one-tap AI optimizer ([280d33d](https://github.com/AndyW98/wavepool/commit/280d33da4626f07aec824e75432fa4d30133bdad))
+* **ai:** show Supertonic's full licence and ask to accept it before the download ([392648d](https://github.com/AndyW98/wavepool/commit/392648d6789715a9c38c7806616006702df284ae))
+* **ai:** test on-device models in a process of their own ([7614989](https://github.com/AndyW98/wavepool/commit/7614989694bafeafe9c2f799b2f1d6a029c0dbaa)), closes [#172](https://github.com/AndyW98/wavepool/issues/172)
+
+### Bug fixes
+
+* **ai:** keep the optimizer's titles, icons and buttons readable at any text size ([1d553a0](https://github.com/AndyW98/wavepool/commit/1d553a072e4542298685264a08079725c9aedfb5))
+
+### Performance
+
+* **ai:** keep the voice loaded between reads ([ebc0235](https://github.com/AndyW98/wavepool/commit/ebc0235e8a32227d6791dda5aa3d2af2bb950699)), closes [#169](https://github.com/AndyW98/wavepool/issues/169)
+* **ai:** use newer Arm instructions for on-device chat and Kokoro where the phone has them ([9e8e1c8](https://github.com/AndyW98/wavepool/commit/9e8e1c80101e83711330419641ae8b0db28daa8c))
+
 ## [1.8.0](https://github.com/AndyW98/wavepool/compare/v1.7.0...v1.8.0) (2026-12-22)
 
 ### Features
