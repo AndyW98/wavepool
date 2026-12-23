@@ -64,6 +64,21 @@ class ModelRegistryTest {
         }
     }
 
+    @Test fun `the optimizer's extra candidates are single files pinned to a commit, size and hash`() {
+        val extra = listOf(ModelRegistry.largeChatModel, ModelRegistry.mediumChatModel, ModelRegistry.whisperTurbo)
+        assertEquals(listOf(5_154_941_280L, 1_280_835_840L, 574_041_195L), extra.map { it.downloadBytes })
+        assertEquals(listOf(ModelFormat.GGUF, ModelFormat.GGUF, ModelFormat.WHISPER_GGML), extra.map { it.format })
+        assertEquals(listOf("Apache-2.0", "Apache-2.0", "MIT"), extra.map { it.licence.name })
+        extra.forEach {
+            val file = it.downloads.single()
+            assertEquals(ModelPreparation.NONE, it.preparation)
+            assertEquals(it.installedBytes, file.sizeBytes)
+            assertTrue(file.url, file.url.matches(Regex("https://huggingface\\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/[^/]+")))
+            assertTrue(file.sha256.orEmpty().matches(Regex("[0-9a-f]{64}")))
+        }
+        assertEquals(ModelRegistry.all.size, ModelRegistry.all.map { it.installedFileName }.toSet().size)
+    }
+
     @Test fun `the voices to compare are pinned sherpa-onnx releases with their own folders`() {
         val voices = UseCase.entries.filter { it.extraVoice }.map(ModelRegistry::defaultFor)
         assertEquals(5, voices.size)
@@ -79,7 +94,7 @@ class ModelRegistryTest {
 
     @Test fun `all use cases have engines and default model notices`() {
         assertEquals(UseCase.entries.toList(), UseCase.entries.filter { it.available })
-        assertEquals(UseCase.entries.size, ModelRegistry.all.size)
+        assertEquals(UseCase.entries.size + 4, ModelRegistry.all.size) // and the compact chat model and the optimizer's three
         assertTrue(ModelRegistry.all.all { it.licence.url.startsWith("https://") && it.sourceUrl.startsWith("https://") })
     }
 }

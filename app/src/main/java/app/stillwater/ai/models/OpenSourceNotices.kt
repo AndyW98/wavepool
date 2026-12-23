@@ -24,7 +24,7 @@ object OpenSourceNotices {
         OpenSourceNotice("TTS.cpp", "MIT", "https://github.com/mmwillet/TTS.cpp/blob/c04c77a/LICENSE", "Kokoro speech synthesis engine"),
     )
 
-    /** What KittenTTS and Piper download besides the model, to read English words and numbers. */
+    /** What some voices download besides the model: English words and numbers, and the voice Pocket TTS speaks in. */
     private val voiceData = listOf(
         OpenSourceNotice(
             "English pronunciation list", "Licence not stated", "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models",
@@ -34,14 +34,15 @@ object OpenSourceNotices {
             "English text rules", "Apache-2.0", "https://github.com/NVIDIA/NeMo-text-processing/blob/main/LICENSE",
             "For: KittenTTS and Piper voices · from NVIDIA NeMo text processing",
         ),
+        OpenSourceNotice(
+            "Alba McKenna's voice", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/",
+            "For: Pocket TTS voice · from Kyutai's voice collection, huggingface.co/kyutai/tts-voices",
+        ),
     )
 
-    /** Downloadable default models, each once, with the use cases it serves. */
-    fun models(): List<OpenSourceNotice> = UseCase.entries.filter { it.available }
-        .groupBy { ModelRegistry.defaultFor(it) }
-        .map { (spec, uses) ->
-            OpenSourceNotice(spec.name, spec.licence.name, spec.licence.url, "For: ${uses.joinToString { it.title }} · ${spec.sourceUrl}")
-        } + ModelRegistry.compactChatModel.let { spec ->
-            OpenSourceNotice(spec.name, spec.licence.name, spec.licence.url, "For: Chat on this device · ${spec.sourceUrl}")
-        } + voiceData
+    /** Downloadable models, each once, with the use cases it can serve (as the default or chosen from the [ModelPool]). */
+    fun models(): List<OpenSourceNotice> = ModelRegistry.all.map { spec ->
+        val uses = UseCase.entries.filter { it.available && (ModelRegistry.defaultFor(it) == spec || spec in ModelPool.specsFor(it)) }
+        OpenSourceNotice(spec.name, spec.licence.name, spec.licence.url, "For: ${uses.joinToString { it.title }} · ${spec.sourceUrl}")
+    } + voiceData
 }

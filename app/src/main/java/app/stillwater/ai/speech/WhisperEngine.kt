@@ -91,6 +91,9 @@ class WhisperEngine private constructor(@Volatile private var handle: Long) : Sp
         /** Default compute threads: at most 4, so the phone stays responsive. */
         fun defaultThreads(): Int = minOf(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
 
+        /** Whether this processor can run the engine; loads the native library the first time. */
+        fun supported(): Boolean = loadError == null && nativeCpuSupported()
+
         /** Loads the native library (once) and the model in [model]; blocking. */
         @Throws(IOException::class)
         fun open(model: File, threads: Int = defaultThreads()): WhisperEngine {

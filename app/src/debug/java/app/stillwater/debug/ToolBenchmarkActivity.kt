@@ -8,10 +8,8 @@ import android.view.WindowManager
 import android.widget.ScrollView
 import android.widget.TextView
 import app.stillwater.StillwaterApp
-import app.stillwater.ai.actions.AiActionSequence
-import app.stillwater.ai.actions.toolSpec
-import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.models.ModelRegistry
+import app.stillwater.ai.optimize.toolTestSpecs
 import app.stillwater.ai.provider.ModelBenchmark
 import app.stillwater.ai.provider.ToolCallBenchmark
 import kotlinx.coroutines.CoroutineScope
@@ -53,9 +51,7 @@ class ToolBenchmarkActivity : Activity() {
         val repeats = intent.getIntExtra("repeats", 1).coerceIn(1, 20)
         val models = intent.getStringExtra("models")?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.map(::File)
             ?: listOf(ModelRegistry.chatModel, ModelRegistry.compactChatModel).map { File(container.modelStore.root, it.installedFileName) }
-        val tools = container.aiActions.actions
-            .filter { it !is AiActionSequence && (it !is BrowserAction || !it.imageOutput) }
-            .map { it.toolSpec() }
+        val tools = container.aiActions.actions.toolTestSpecs()
         scope.launch {
             val runs = mutableListOf<ModelBenchmark>()
             for (file in models) {

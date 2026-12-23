@@ -3,7 +3,10 @@ package app.stillwater.ai.provider
 import android.app.ActivityManager
 import android.content.Context
 import androidx.annotation.Keep
+import app.stillwater.ai.ArmBuild
+import app.stillwater.ai.loadEngine
 import app.stillwater.ai.models.formatModelSize
+import app.stillwater.ai.speech.WhisperEngine
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -25,6 +28,16 @@ internal fun ensureLocalModelMemory(info: ActivityManager.MemoryInfo, modelSize:
                 "and ${formatModelSize(info.availMem)} is free. Close other apps and try again, or import a smaller GGUF " +
                 "under Customise models in Settings › AI.",
         )
+    }
+}
+
+/** Runs the memory guard [check]; if it refuses and [free] could give something up, runs it once more. */
+internal fun ensureMemoryAfterFreeing(free: () -> Boolean, check: () -> Unit) {
+    try {
+        check()
+    } catch (e: AiProviderException) {
+        if (!free()) throw e
+        check()
     }
 }
 
@@ -58,21 +71,12 @@ internal class LlamaEngine private constructor(
     override fun close() = nativeClose(handle)
 
     companion object {
-        private val loadError by lazy {
-            try {
-                System.loadLibrary("stillwater_llama")
-                null
-            } catch (e: UnsatisfiedLinkError) {
-                e
-            } catch (e: SecurityException) {
-                e
-            }
-        }
+        private val loadError by lazy { loadEngine("stillwater_llama", setOf(ArmBuild.DOTPROD, ArmBuild.I8MM)) }
 
         /** An engine for [model]; nothing is read until [load]. */
-        fun create(model: File): LlamaEngine {
+        fun create(model: File, threads: Int = WhisperEngine.defaultThreads()): LlamaEngine {
             loadError?.let { throw IOException("On-device chat isn't supported on this device.", it) }
-            val handle = nativeCreate(LOCAL_CONTEXT_TOKENS, minOf(4, Runtime.getRuntime().availableProcessors()))
+            val handle = nativeCreate(LOCAL_CONTEXT_TOKENS, threads)
             if (handle == 0L) throw IOException("Couldn't start the on-device chat engine.")
             return LlamaEngine(handle, model)
         }

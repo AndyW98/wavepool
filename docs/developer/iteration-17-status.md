@@ -1,7 +1,7 @@
 # Iteration 17 status
 
 Tracker is [#179](https://github.com/AndyW98/wavepool/issues/179). The integration branch is `iteration-17`, from
-`main` at v1.8.0. Iteration 16 is a separate branch that isn't merged.
+`main` at v1.8.0, with Iteration 16 merged in before release.
 
 ## Built
 

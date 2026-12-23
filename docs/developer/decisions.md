@@ -23,7 +23,7 @@ These need explicit sign-off from the owner before they change.
 | One ingestion pipeline; the only branch is the acquirer | Links, files and peer downloads behave identically downstream. |
 | App-specific storage as the library root | No storage permission needed. Paths are relative, so a user-chosen root (SAF) can be added later. |
 | Serve and discover only while the app is in the foreground | No always-on service or notification. A trade-off: a device must be open to be streamed from. |
-| No authentication on the LAN endpoint | Single user on a trusted home network. Cleartext HTTP is enabled for that. |
+| No authentication on the LAN endpoint | One person's devices on a trusted home network. Cleartext HTTP is enabled for that. |
 | Manual DI (`AppContainer`) instead of Hilt | Small graph, less build machinery. |
 | Current toolchain (AGP 9, compileSdk 37) | Current AndroidX releases require it. |
 | yt-dlp (via youtubedl-android) for pasted links | The same engine MeTube uses, covering thousands of sites. The cost is about 50 MB of native runtime per ABI, so APKs are split per ABI. Users can update yt-dlp in Settings. |
@@ -39,6 +39,8 @@ These need explicit sign-off from the owner before they change.
 | A hidden WebView for pages built by scripts (Iteration 17; replaces "no headless browser") | The owner asked for more robust scraping, and a plain read can't see these pages. It runs only when nothing else was found or on **Look more closely**, because it is slower and runs the page's scripts. Its profile is separate and deleted after each use. |
 | yt-dlp updates itself daily (unmetered networks) | The bundled copy ages quickly and sites change often; MeTube always runs a current yt-dlp. |
 | Agent harnesses may run on a user-managed remote host | Iteration 10 (#78). The owner signed off on this exception to the server-offload non-goal on 2026-12-19. It covers only agent harness execution on the owner's own desktop or homelab, over authenticated, encrypted transport with explicit pairing. Library files are still never served from or copied to a server. |
+| Other people may install and use the app | Decided by the owner on 2026-12-22 (#167). Each phone still belongs to one person: no accounts, cloud sync or multi-user features. Updates must keep people's data and settings. |
+| The optimizer adapts to the device it runs on | Decided by the owner on 2026-12-22 (#167). It is never tuned for a specific device: no phone names, no phone-specific settings. |
 
 ## AI assistant
 

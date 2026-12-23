@@ -1,6 +1,7 @@
 # Wave Pool product note
 
-Wave Pool is a private, single-user AI file manager for Android. It keeps a file library (videos,
+Wave Pool is a private AI file manager for Android that other people may install and use; each phone
+belongs to one person. It keeps a file library (videos,
 PDFs, notes and other files), streams between the owner's own devices over the home network, and has
 an optional AI assistant with an in-app browser, on-device models and a sandboxed Python workspace.
 

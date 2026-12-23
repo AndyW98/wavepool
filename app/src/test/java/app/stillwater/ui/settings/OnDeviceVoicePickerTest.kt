@@ -39,9 +39,10 @@ class OnDeviceVoicePickerTest {
         speak: suspend (String, String, () -> Unit) -> Unit = { _, _, _ -> },
         onSetUp: () -> Unit = {},
         onDelete: () -> Unit = {},
+        termsAccepted: () -> Boolean = { true },
     ) = compose.setContent {
         StillwaterTheme(Palettes.default) {
-            Column { OnDeviceVoicePicker(chosen, true, state, loadVoices, speak, onSetUp, {}, onDelete, {}) }
+            Column { OnDeviceVoicePicker(chosen, true, state, loadVoices, speak, onSetUp, {}, onDelete, {}, termsAccepted) }
         }
     }
 
@@ -51,6 +52,19 @@ class OnDeviceVoicePickerTest {
         compose.onNodeWithText("Voice · Michael · American English, male").assertExists()
         compose.onNodeWithText("Test").assertDoesNotExist()
         compose.onNodeWithText("Set up Kokoro").performClick()
+        assertEquals(1, setUp)
+    }
+
+    @Test fun `a voice with terms of its own is set up only once they are accepted`() {
+        var setUp = 0
+        show(ModelState.Missing, OnDeviceVoices.all.first { it.useCase == UseCase.VOICE_SUPERTONIC }.let { OnDeviceVoice(it.useCase, it.defaultVoice) },
+            onSetUp = { setUp++ }, termsAccepted = { false })
+        compose.onNodeWithText("Set up Supertonic 3").performClick()
+        compose.onNodeWithText("You agree not to use the Model", substring = true).assertExists()
+        compose.onNodeWithText("Not now").performClick()
+        assertEquals(0, setUp)
+        compose.onNodeWithText("Set up Supertonic 3").performClick()
+        compose.onNodeWithText("Accept and set up").performClick()
         assertEquals(1, setUp)
     }
 

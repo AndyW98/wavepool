@@ -73,6 +73,7 @@ nav:
       - Iteration 13 status: developer/iteration-13-status.md
       - Iteration 14 status: developer/iteration-14-status.md
       - Iteration 15 status: developer/iteration-15-status.md
+      - Iteration 16 status: developer/iteration-16-status.md
       - Iteration 17 status: developer/iteration-17-status.md
       - Android harness packaging: developer/android-harness-packaging.md
       - Harness adapters and execution hosts: developer/harnesses.md
@@ -80,6 +81,7 @@ nav:
       - Building: developer/building.md
       - Testing: developer/testing.md
       - Peer protocol: developer/peer-protocol.md
+      - Model licences: developer/model-licences.md
       - Releasing: developer/releasing.md
       - CI and Pages: developer/ci-and-pages.md
       - Design decisions: developer/decisions.md

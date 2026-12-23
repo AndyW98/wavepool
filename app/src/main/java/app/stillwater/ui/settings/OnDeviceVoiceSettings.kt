@@ -79,7 +79,11 @@ internal fun OnDeviceVoiceSettings(speech: SpeechSettings, enabled: Boolean, onC
                 c.localReadAloud.stopCurrent()
                 c.localReadAloud.speak(text, voice, clampSpeechRate(speech.speechRate), onPlaying = onPlaying)
             },
-            onSetUp = { store.setUp(chosen.model) },
+            onSetUp = {
+                if (!store.termsAccepted(model.spec)) store.acceptTerms(model.spec) // the picker asked
+                store.setUp(chosen.model)
+            },
+            termsAccepted = { store.termsAccepted(model.spec) },
             onCancelSetup = { store.cancelSetup(chosen.model) },
             onDelete = { c.localReadAloud.stopCurrent(); store.delete(chosen.model) },
             onSelect = { onChange(speech.copy(onDeviceVoice = it)) },
@@ -152,8 +156,11 @@ internal fun OnDeviceVoicePicker(
     onCancelSetup: () -> Unit,
     onDelete: () -> Unit,
     onSelect: (String) -> Unit,
+    /** False when the model has terms the person must accept before it is set up. */
+    termsAccepted: () -> Boolean = { true },
 ) {
     val model = OnDeviceVoices.of(chosen.model)
+    var askTerms by remember { mutableStateOf(false) }
     val ready = state is ModelState.Ready
     var modelVoices by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(ready) {
@@ -178,7 +185,10 @@ internal fun OnDeviceVoicePicker(
     } else {
         Text("Needs a download: ${sizeLine(model.spec)}.", color = Sw.Warning, style = MaterialTheme.typography.bodySmall)
         if (state is ModelState.Failed) Text(state.message, color = Sw.Danger, style = MaterialTheme.typography.bodySmall)
-        ModelSetupButton(state, onSetUp, label = "Set up ${model.name}", onCancel = onCancelSetup)
+        ModelSetupButton(
+            state, { if (termsAccepted()) onSetUp() else askTerms = true }, label = "Set up ${model.name}", onCancel = onCancelSetup,
+        )
+        if (askTerms) AcceptTermsDialog(model.spec, onAccept = { askTerms = false; onSetUp() }, onDismiss = { askTerms = false })
     }
 }
 

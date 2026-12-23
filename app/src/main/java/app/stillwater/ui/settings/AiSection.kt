@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ai.agent.AiApprovals
 import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ai.data.AiProviderType
+import app.stillwater.ai.optimize.Optimizer
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SwSettingRow
@@ -48,7 +49,7 @@ internal fun aiSettingsViewModel(): AiSettingsViewModel {
 }
 
 @Composable
-internal fun AiSection() {
+internal fun AiSection(optimizer: Optimizer? = appOptimizer(), onTryIt: () -> Unit = {}) {
     val c = appContainer()
     val vm = aiSettingsViewModel()
     val enabled by vm.enabled.collectAsStateWithLifecycle()
@@ -58,6 +59,7 @@ internal fun AiSection() {
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<AiSettingsResult.Error?>(null) }
 
+    if (enabled && optimizer != null) OptimizerSection(optimizer, onTryIt)
     SectionLabel("AI", Modifier.padding(top = 12.dp))
     SettingsCard {
         AiToggle("AI assistant", enabled, enabled = !working, subtitle = "Off: no AI features anywhere in the app.") { on ->

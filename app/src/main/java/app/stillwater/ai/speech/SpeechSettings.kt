@@ -1,5 +1,7 @@
 package app.stillwater.ai.speech
 
+import kotlinx.serialization.Serializable
+
 /** Where speech is recognised or spoken. [speaks] is false for a backend that only listens (so far). */
 enum class SpeechBackend(val label: String, val listens: Boolean = true, val speaks: Boolean = true) {
     OFF("Off"),
@@ -13,6 +15,7 @@ enum class SpeechBackend(val label: String, val listens: Boolean = true, val spe
     ELEVENLABS("ElevenLabs (cloud)", listens = false),
 }
 
+@Serializable
 data class SpeechSettings(
     val input: SpeechBackend = SpeechBackend.OFF,
     val output: SpeechBackend = SpeechBackend.OFF,

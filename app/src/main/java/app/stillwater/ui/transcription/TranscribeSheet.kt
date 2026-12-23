@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.models.formatModelSize
@@ -50,6 +49,7 @@ fun TranscribeEntry(recordingId: String) {
     if (open) {
         TranscribeSheet(
             state = state,
+            downloadBytes = container.modelStore.defaultSpec(UseCase.TRANSCRIBE_RECORDINGS).downloadBytes,
             onDismiss = { open = false },
             onSetUp = { container.modelStore.setUp(UseCase.TRANSCRIBE_RECORDINGS) },
             onStart = {
@@ -94,6 +94,7 @@ fun TranscribeProgress(recordingId: String) {
 @Composable
 fun TranscribeSheet(
     state: ModelState,
+    downloadBytes: Long,
     onDismiss: () -> Unit,
     onSetUp: () -> Unit,
     onStart: () -> Unit,
@@ -116,7 +117,7 @@ fun TranscribeSheet(
             if (state is ModelState.Ready) {
                 Button(onClick = onStart, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) { Text("Start") }
             } else {
-                val size = formatModelSize(ModelRegistry.defaultFor(UseCase.TRANSCRIBE_RECORDINGS).downloadBytes)
+                val size = formatModelSize(downloadBytes)
                 ModelSetupButton(state, onSetUp, Modifier.fillMaxWidth(), label = "Set up (about $size download)")
             }
         }
