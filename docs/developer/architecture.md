@@ -862,9 +862,8 @@ manager and the assistant's sandbox file tools.
   folder and merge status,
   Refresh, Start a parallel task, Merge and Remove (each destructive action behind an `AlertDialog`), and
   the other tasks in the sandbox with running/needs-approval activity. It uses `Sw.*` tokens only.
-- **Limitations and device validation.** Worktrees run the phone's `git` for the local sandbox folder
-  only; external harnesses (OpenCode, Termux, remote hosts) don't create host-side worktrees in this
-  slice, and the host's `git` isn't used. A device without `git` shows worktrees as unavailable. Deleting a
+- **Limitations and device validation.** Worktrees use the Git of the host the chat
+  runs on (#164, [Git on an OpenCode host](harnesses.md#git-on-an-opencode-host-84-104-164)). A device without `git` shows worktrees as unavailable. Deleting a
   chat or sandbox removes its `ai_worktrees` row (and so its Remove action) but leaves the worktree folder
   and branch on disk; remove them first if you want them deleted ("Delete all AI data" removes the whole
   sandbox folder). Real
@@ -929,8 +928,8 @@ diff never touches `ChatSession` or the chat's draft.
   RESUMED again, every 4 s while RESUMED (so terminal or file-editor changes appear without harness events) and
   on **Refresh**. Each new trigger cancels the previous load, so loads don't overlap; the selected file's diff
   reloads with the new status. State lives in the composable and stops when it leaves composition.
-- **Limitations and device validation.** Local sandbox/worktree Git only: external harness execution hosts
-  (OpenCode, Termux, paired remote hosts) don't show host-side diffs in this slice. Read-only: no staging or
+- **Limitations and device validation.** On a host (#164) the panel names it in the scope line and
+  refreshes every 20 seconds instead of every few. Read-only: no staging or
   discarding. The file list shows no per-file `--numstat` stats (only the diff header's counts). Needs checking
   on a device with Git: real porcelain v2 and the v1 fallback, `--no-index` untracked files, combined conflict
   diffs, worktree scope, large/binary fallbacks, and the panel's layout, TalkBack labels, hunk scrolling and
@@ -969,9 +968,8 @@ is open, then restores the chat at the root. `ChatPanel` passes
 `vm.terminals` and call `vm.select`, `newParallelTask`, `refreshWorktree`, `mergeWorktree` and `removeWorktree`.
 Tapping another task in Tasks opens that chat (`vm.select`); drafts stay keyed by chat in the view model.
 
-**Scope and limits.** Changes and worktrees read the local sandbox/worktree Git repository only; external harness
-execution hosts (OpenCode, Termux, paired hosts) don't expose host-side worktrees or diffs in this slice. The
-terminal runs on the built-in host (this phone) only and is owner-operated: it is not checked by `SandboxPolicy`,
+**Scope and limits.** Changes, Tasks and the terminal follow where the chat runs (#153, #164). The
+terminal is owner-operated: it is not checked by `SandboxPolicy`,
 needs no approval and isn't logged in the agent's task card; its starting folder is the active worktree when
 there is one (`worktreeFolder` resolves it inside the sandbox with `WorktreeRules.resolveInside`) and the sandbox
 folder otherwise, and `TerminalAccess` refuses a missing folder gracefully. Its session is keyed per

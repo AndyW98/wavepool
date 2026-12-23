@@ -67,7 +67,7 @@ app/src/main/java/app/stillwater/
                       ui/ai/WorktreesPanel.kt (mounted in Code mode's Tasks tab by #91)
   ai/diff             read-only changed-files diff viewer (#104): ChangedFile/GitStatus, GitStatusParser for
                       porcelain v2/v1 -z, DiffParser (unified/combined/binary/large, side-by-side pairing), Diffs
-                      (local sandbox/worktree Git only); UI panel ui/ai/ChangedFilesPanel.kt in Code mode's Changes tab
+                      (on the phone, or on the chat's host through ai/harness/opencode/OpenCodeGit, #164); UI panel ui/ai/ChangedFilesPanel.kt in Code mode's Changes tab
   ai/harness          harness adapters and execution hosts (#74): HarnessAdapter/HarnessSession/HarnessEvent, ExecutionHost
                       + HostCapabilities, HarnessRegistry.resolve (fail closed), HarnessApprovalGate/HarnessRun (approvals
                       through SandboxPolicy, resume cursor); NativeWavepoolHarness on AndroidExecutionHost is the default;

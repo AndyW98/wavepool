@@ -790,9 +790,13 @@ repository root; a folder inside a larger repository is refused. On a device wit
 show as unavailable with a message and the rest of the chat still works. Deleting a chat or sandbox
 removes its worktree row from Wave Pool but leaves the folder and branch on disk; **Remove** is no longer
 available for it then, so remove the worktree first if you want its folder deleted (**Delete all AI data**
-removes the whole sandbox folder). Worktrees are not in library backups. Creating worktrees on OpenCode, Termux or remote hosts
-isn't supported in this version: those hosts use their own workspace folder, the phone's `git` is used, and the
-worktree actions apply to the local sandbox folder.
+removes the whole sandbox folder). Worktrees are not in library backups.
+
+When the chat runs in Termux or on another computer, tasks and changes use Git there, in the sandbox's folder on that
+host. Git must be installed on it. The first time, tap **Set up Git** on the **Changes** or **Tasks** tab: it turns the
+folder into a Git repository and saves the files there as the first version. Nothing is uploaded. OpenCode has no shell
+in your chats, so it can't commit: commit a task's work yourself in the **Terminal** tab before you tap **Merge**. If
+the host can't be reached, nothing is changed and the phone's folder is never used in its place.
 
 ### Run a sandbox's chats in OpenCode
 
@@ -1013,8 +1017,8 @@ panel says so instead of failing.
   combined conflict diff.
 - The panel is read-only: it never stages, discards or edits files, and opening it doesn't leave your chat or
   unsent draft. Staging and discarding may come later behind explicit confirmations.
-- It only reads the local sandbox or worktree folder; changes made on an external execution host aren't shown
-  here yet.
+- For a chat that runs in Termux or on another computer, the panel shows the changes in the folder there and names
+  the host. It refreshes less often than on the phone.
 
 ### Approve an environment change
 

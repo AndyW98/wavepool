@@ -58,4 +58,6 @@ data class WorktreeEntity(
     val updatedAt: Long,
     @ColumnInfo(defaultValue = "ACTIVE") val state: WorktreeState = WorktreeState.ACTIVE,
     @ColumnInfo(defaultValue = "UNKNOWN") val mergeStatus: WorktreeMergeStatus = WorktreeMergeStatus.UNKNOWN,
+    /** #164: the execution host whose folder holds the worktree; null for this phone. */
+    val hostId: String? = null,
 )

@@ -174,16 +174,21 @@ internal fun ProjectWorkspace(
     val worktreeSandboxId = sandbox?.id ?: chat.sandboxId ?: Sandboxes.DEFAULT_ID
     val worktreeRecords by remember(vm, worktreeSandboxId) { vm.worktreesFor(worktreeSandboxId) }
         .collectAsStateWithLifecycle(emptyList())
-    var worktreeSupported by remember(worktreeSandboxId) { mutableStateOf(true) }
-    LaunchedEffect(codeTab, sandbox?.id, worktreeSandboxId) {
-        if (codeTab == WorkspaceTab.TASKS && sandbox != null) {
-            val folder = container.sandboxes.folderForChat(sandbox.id)
-            worktreeSupported = folder != null && try {
-                container.worktrees.available(folder)
+    val latestGitSetUp by vm.gitSetUp.collectAsStateWithLifecycle()
+    // Another sandbox's result isn't this one's.
+    val gitSetUp = latestGitSetUp.takeIf { it.sandboxId == sandbox?.id } ?: GitSetUpState(version = latestGitSetUp.version)
+    var gitSupport by remember(chat.id, worktreeSandboxId) { mutableStateOf(GitSupport(true)) }
+    val runsOnHostId = chat.executionHostId ?: sandbox?.executionHostId
+    val runsOnHost = runsOnHostId != null && runsOnHostId != TerminalAccess.BUILT_IN_HOST_ID
+    LaunchedEffect(mode, codeTab, chat.id, sandbox?.id, runsOnHostId, gitSetUp.version) {
+        val needed = codeTab == WorkspaceTab.TASKS || (codeTab == WorkspaceTab.CHANGES && runsOnHost)
+        if (mode == WorkspaceMode.CODE && needed && sandbox != null) {
+            gitSupport = try {
+                vm.gitSupport(chat.id, sandbox.id)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
-                false
+                GitSupport(false)
             }
         }
     }
@@ -285,10 +290,11 @@ internal fun ProjectWorkspace(
                         Text("This chat’s sandbox is unavailable.", Modifier.padding(12.dp), color = Sw.TextDim)
                     } else {
                         Column(Modifier.fillMaxSize()) {
+                            GitSetUpOffer(gitSupport, gitSetUp, onSetUp = { vm.setUpGit(chat.id, sandbox.id) })
                             ChangedFilesPanel(
                                 chatId = chat.id,
                                 sandboxId = sandbox.id,
-                                refreshKey = task?.steps,
+                                refreshKey = Triple(task?.steps, runsOnHostId, gitSetUp.version),
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
                         }
@@ -302,19 +308,25 @@ internal fun ProjectWorkspace(
                             tasks = liveTasks,
                             message = worktreeMessage,
                             busy = busy,
-                            supported = worktreeSupported,
+                            supported = gitSupport.supported,
+                            unsupportedReason = gitSupport.reason,
                         )
-                        WorktreesPanel(
-                            state = state,
-                            actions = WorktreesActions(
-                                onRefresh = { vm.refreshWorktree(it) },
-                                onNewParallelTask = { vm.newParallelTask(it) },
-                                onMerge = { vm.mergeWorktree(it) },
-                                onRemove = { vm.removeWorktree(it) },
-                                onOpenChat = { id -> vm.select(id) },
-                            ),
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        Column(Modifier.fillMaxSize()) {
+                            if (sandbox != null) {
+                                GitSetUpOffer(gitSupport, gitSetUp, onSetUp = { vm.setUpGit(chat.id, sandbox.id) })
+                            }
+                            WorktreesPanel(
+                                state = state,
+                                actions = WorktreesActions(
+                                    onRefresh = { vm.refreshWorktree(it) },
+                                    onNewParallelTask = { vm.newParallelTask(it) },
+                                    onMerge = { vm.mergeWorktree(it) },
+                                    onRemove = { vm.removeWorktree(it) },
+                                    onOpenChat = { id -> vm.select(id) },
+                                ),
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
+                        }
                     }
                     WorkspaceTab.TERMINAL -> {
                         val terminals = vm.terminals
@@ -354,6 +366,9 @@ internal fun ProjectWorkspace(
                                             },
                                             sandboxId = sandbox.id,
                                             workingDir = workingDir,
+                                            hostWorktree = worktreeRecord?.takeIf {
+                                                it.hostId == targetHostId && it.state == app.stillwater.ai.worktree.WorktreeState.ACTIVE
+                                            }?.path,
                                             label = sandbox.name,
                                         ),
                                         sandboxName = sandbox.name,

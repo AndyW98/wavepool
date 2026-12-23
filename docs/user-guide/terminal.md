@@ -18,7 +18,7 @@ The terminal follows where the chat runs (the chat's **Runs on**, or its sandbox
 | Runs on | Terminal |
 |---|---|
 | **This phone** | **Phone shell (sh)**: Android's own `sh`, in the sandbox folder (or the chat's worktree). It is *not* your Termux environment and not Bash: no prompt, colours or Ctrl-C. |
-| **Termux on this phone** | **Termux shell**: Bash in Wave Pool's Linux in Termux, in this sandbox's folder there (`/root/wavepool/<sandbox>`). A real terminal: prompt, Ctrl-C, and the size follows the panel. |
+| **Termux on this phone** | **Termux shell**: Bash in Wave Pool's Linux in Termux, in this sandbox's folder there (`/root/wavepool/<sandbox>`), or the chat's worktree. A real terminal: prompt, Ctrl-C, and the size follows the panel. |
 | **Another computer** | **Shell on *name***: your login shell on that computer, in this sandbox's folder there, over the same pinned, password-protected connection the chats use. |
 | A host that was removed | No terminal: **Open terminal** is greyed out and the panel says why. It never falls back to this phone. |
 

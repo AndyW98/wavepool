@@ -1,7 +1,10 @@
 package app.stillwater.ai.diff
 
+import app.stillwater.ai.worktree.GitPlace
+import app.stillwater.ai.worktree.GitPlaceLookup
 import app.stillwater.ai.worktree.GitRunner
 import app.stillwater.ai.worktree.ProcessGitRunner
+import app.stillwater.ai.worktree.RepositoryLookup
 import app.stillwater.ai.worktree.WorktreeEntity
 import app.stillwater.ai.worktree.WorktreeRules
 import app.stillwater.ai.worktree.WorktreeState
@@ -16,6 +19,8 @@ data class DiffScope(
     val detached: Boolean = false,
     /** The active worktree record when the folder is a worktree; null for the sandbox folder. */
     val worktree: WorktreeEntity? = null,
+    /** #164: the host whose folder this is; null for this phone. */
+    val host: GitPlace? = null,
 ) {
     val isWorktree: Boolean get() = worktree != null
 }
@@ -89,9 +94,9 @@ private fun renameOldPath(file: ChangedFile): String? =
  * checked to be a plain relative path inside the resolved folder (canonical containment, so a symlink can't
  * escape), and every git command uses fixed separate arguments.
  *
- * **Scope.** Only the local sandbox/worktree Git repository is supported in this slice: external harness hosts
- * (OpenCode, Termux, remote hosts) don't expose host-side diffs here. A folder that isn't a Git repository, or
- * a device without Git, returns [ChangesOutcome.Unavailable] with a message instead of failing or crashing.
+ * **Scope.** The repository is read where the chat runs (#164): on this phone, or in the sandbox's folder on its
+ * Termux or paired computer ([hostPlace]); a host that can't be used never falls back to the phone. A folder that
+ * isn't a Git repository, or a device without Git, returns [ChangesOutcome.Unavailable] with a message instead of failing or crashing.
  * Internal worktree folders (`.worktrees/…`) are filtered out of the changed-files list.
  */
 class Diffs(
@@ -101,6 +106,8 @@ class Diffs(
     private val sandboxFolder: suspend (sandboxId: String?) -> File? = { null },
     private val maxDiffChars: Int = DiffParser.MAX_DIFF_CHARS,
     private val maxDiffLines: Int = DiffParser.MAX_DIFF_LINES,
+    /** #164: the chat's folder and Git on its execution host; null when it runs on this phone. */
+    private val hostPlace: suspend (chatId: String?, sandboxId: String?) -> GitPlaceLookup? = { _, _ -> null },
 ) {
     /**
      * Resolves the folder and loads the status. The folder is the chat's active worktree when it has one inside
@@ -111,11 +118,12 @@ class Diffs(
             is FolderChoice.Unavailable -> return ChangesOutcome.Unavailable(choice.reason)
             is FolderChoice.Ready -> choice
         }
-        val repo = when (val check = checkRepo(folder.folder)) {
+        val git = folder.host?.git ?: git
+        val repo = when (val check = checkRepo(git, folder.folder)) {
             is RepoCheck.Unavailable -> return ChangesOutcome.Unavailable(check.reason)
             is RepoCheck.Ready -> check.folder
         }
-        val status = when (val read = readStatus(repo)) {
+        val status = when (val read = readStatus(git, repo)) {
             is StatusRead.Ok -> read.status
             is StatusRead.Failed -> {
                 if (read.unavailable) return ChangesOutcome.Unavailable(read.reason)
@@ -129,6 +137,7 @@ class Diffs(
                 branch = status.branch,
                 detached = status.detached,
                 worktree = folder.record,
+                host = folder.host,
             ),
             status = status,
         )
@@ -143,22 +152,14 @@ class Diffs(
         file: ChangedFile,
         ignoreWhitespace: Boolean = false,
     ): FileDiffOutcome {
+        val git = scope.host?.git ?: git
         val folder = scope.folder
-        if (!folder.isDirectory) return FileDiffOutcome.Unavailable(SANDBOX_MISSING)
-        if (!safeRelativeDiffPath(file.path)) return FileDiffOutcome.Failed(BAD_PATH)
-        val root = runCatching { folder.canonicalFile }.getOrNull()
+        if (scope.host == null && !folder.isDirectory) return FileDiffOutcome.Unavailable(SANDBOX_MISSING)
+        for (path in listOfNotNull(file.path, renameOldPath(file))) {
+            if (!safeRelativeDiffPath(path) || !git.contains(folder, path)) return FileDiffOutcome.Failed(BAD_PATH)
+        }
+        val root = if (scope.host != null) folder else runCatching { folder.canonicalFile }.getOrNull()
             ?: return FileDiffOutcome.Unavailable(SANDBOX_MISSING)
-        val target = runCatching { File(root, file.path).canonicalFile }.getOrNull()
-        if (target == null || !target.path.startsWith(root.path + File.separator)) {
-            return FileDiffOutcome.Failed(BAD_PATH)
-        }
-        renameOldPath(file)?.let { old ->
-            if (!safeRelativeDiffPath(old)) return FileDiffOutcome.Failed(BAD_PATH)
-            val oldTarget = runCatching { File(root, old).canonicalFile }.getOrNull()
-            if (oldTarget == null || !oldTarget.path.startsWith(root.path + File.separator)) {
-                return FileDiffOutcome.Failed(BAD_PATH)
-            }
-        }
         val result = git.run(root, diffArgs(file, ignoreWhitespace))
         if (result.unavailable) return FileDiffOutcome.Unavailable(result.error ?: ProcessGitRunner.UNAVAILABLE)
         // `--no-index` exits 1 when the files differ; every other diff exits 0 even for a binary or empty diff.
@@ -172,6 +173,11 @@ class Diffs(
     }
 
     private suspend fun resolveFolder(chatId: String?, sandboxId: String?): FolderChoice {
+        when (val found = hostPlace(chatId, sandboxId)) {
+            null -> Unit
+            is GitPlaceLookup.Gone -> return FolderChoice.Unavailable(found.reason)
+            is GitPlaceLookup.Ready -> return onHost(found.place, chatId)
+        }
         val sandboxDir = sandboxFolder(sandboxId) ?: return FolderChoice.Unavailable(SANDBOX_MISSING)
         val manager = worktrees
         if (manager == null || chatId == null) return FolderChoice.Ready(sandboxDir, null)
@@ -181,21 +187,23 @@ class Diffs(
         return FolderChoice.Ready(active ?: sandboxDir, worktree)
     }
 
-    private suspend fun checkRepo(folder: File): RepoCheck {
-        if (!folder.isDirectory) return RepoCheck.Unavailable(SANDBOX_MISSING)
-        val top = git.run(folder, listOf("rev-parse", "--show-toplevel"))
-        if (top.unavailable) return RepoCheck.Unavailable(top.error ?: ProcessGitRunner.UNAVAILABLE)
-        if (!top.ok) return RepoCheck.Unavailable(NOT_A_REPOSITORY)
-        val raw = top.stdout.trim()
-        if (raw.isEmpty()) return RepoCheck.Unavailable(NOT_A_REPOSITORY)
-        val root = runCatching { File(raw).canonicalFile }.getOrNull()
-        val self = runCatching { folder.canonicalFile }.getOrNull()
-        if (root == null || self == null) return RepoCheck.Unavailable(NOT_A_REPOSITORY)
-        if (root != self) return RepoCheck.Unavailable(REPOSITORY_OUTSIDE)
-        return RepoCheck.Ready(self)
+    /** The chat's active worktree on [place]'s host, or the sandbox's folder there. */
+    private suspend fun onHost(place: GitPlace, chatId: String?): FolderChoice {
+        val record = chatId?.let { worktrees?.record(it) }?.takeIf { it.state == WorktreeState.ACTIVE && it.hostId == place.hostId }
+            ?: return FolderChoice.Ready(place.folder, null, place)
+        val folder = place.git.worktreeFolder(place.folder, record.path) ?: return FolderChoice.Unavailable(SANDBOX_MISSING)
+        return FolderChoice.Ready(folder, record, place)
     }
 
-    private suspend fun readStatus(folder: File): StatusRead {
+    private suspend fun checkRepo(git: GitRunner, folder: File): RepoCheck = when (val found = git.repositoryAt(folder)) {
+        is RepositoryLookup.Here -> RepoCheck.Ready(found.root)
+        RepositoryLookup.InParent -> RepoCheck.Unavailable(REPOSITORY_OUTSIDE)
+        RepositoryLookup.None -> RepoCheck.Unavailable(NOT_A_REPOSITORY)
+        RepositoryLookup.NoFolder -> RepoCheck.Unavailable(SANDBOX_MISSING)
+        is RepositoryLookup.Unavailable -> RepoCheck.Unavailable(found.reason)
+    }
+
+    private suspend fun readStatus(git: GitRunner, folder: File): StatusRead {
         val v2 = git.run(folder, STATUS_V2_ARGS)
         if (v2.unavailable) return StatusRead.Failed(unavailable = true, reason = v2.error ?: ProcessGitRunner.UNAVAILABLE)
         if (v2.ok) return StatusRead.Ok(visible(GitStatusParser.parsePorcelainV2(v2.stdout)))
@@ -203,12 +211,12 @@ class Diffs(
         val v1 = git.run(folder, STATUS_V1_ARGS)
         if (v1.unavailable) return StatusRead.Failed(unavailable = true, reason = v1.error ?: ProcessGitRunner.UNAVAILABLE)
         if (!v1.ok) return StatusRead.Failed(unavailable = false, reason = v1.reason)
-        val branch = readBranch(folder)
+        val branch = readBranch(git, folder)
         val parsed = GitStatusParser.parsePorcelainV1(v1.stdout, branch.name, branch.detached)
         return StatusRead.Ok(visible(parsed))
     }
 
-    private suspend fun readBranch(folder: File): BranchInfo {
+    private suspend fun readBranch(git: GitRunner, folder: File): BranchInfo {
         val symbolic = git.run(folder, listOf("symbolic-ref", "--short", "HEAD"))
         if (symbolic.ok) {
             cleanBranch(symbolic.stdout)?.let { return BranchInfo(it, detached = false) }
@@ -232,7 +240,7 @@ class Diffs(
         path == WorktreeRules.WORKTREES_FOLDER || path.startsWith(WorktreeRules.WORKTREES_FOLDER + "/")
 
     private sealed interface FolderChoice {
-        data class Ready(val folder: File, val record: WorktreeEntity?) : FolderChoice
+        data class Ready(val folder: File, val record: WorktreeEntity?, val host: GitPlace? = null) : FolderChoice
         data class Unavailable(val reason: String) : FolderChoice
     }
 

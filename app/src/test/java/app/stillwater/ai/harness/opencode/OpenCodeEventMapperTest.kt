@@ -122,6 +122,14 @@ class OpenCodeEventMapperTest {
         }
     }
 
+    @Test fun `writing inside Git's own folder is never a plain edit`() {
+        val mapper = OpenCodeEventMapper(dir)
+        for ((i, path) in listOf(".git/config", ".git", "$dir/.git/hooks/pre-commit", "sub/.git/config", ".gitignore").withIndex()) {
+            val approval = mapper.onPermission(OpenCodePermission("per_$i", "edit", listOf(path), null))!!
+            assertEquals(path, if (path == ".gitignore") HarnessToolKind.WRITE_FILE else HarnessToolKind.OTHER, approval.call.kind)
+        }
+    }
+
     @Test fun `unknown tools are classified as OTHER`() {
         assertEquals(HarnessToolKind.OTHER, OpenCodeEventMapper.kindOf("mcp_github_create_issue"))
         assertEquals(HarnessToolKind.SHELL, OpenCodeEventMapper.kindOf("bash"))

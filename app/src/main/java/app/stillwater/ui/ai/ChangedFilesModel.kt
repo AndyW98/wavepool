@@ -19,6 +19,9 @@ internal const val NO_CHANGES_MESSAGE = "No uncommitted changes."
 internal const val SIDE_BY_SIDE_NEEDS_WIDTH = "Side-by-side view needs a wider screen."
 internal const val REFRESH_INTERVAL_MS = 4_000L
 
+/** #164: a host is asked less often: each check starts programs there, over the network or in Termux. */
+internal const val HOST_REFRESH_INTERVAL_MS = 20_000L
+
 /** The two views of the index: working tree vs index, or index vs HEAD. */
 internal enum class DiffSide(val label: String) {
     UNSTAGED("Unstaged"),
@@ -88,9 +91,9 @@ internal fun summaryLabel(files: List<ChangedFile>, emptyMessage: String = NO_CH
     return "${files.size} $noun · $counts"
 }
 
-/** The header line naming the worktree or sandbox folder, its branch and that it's this device's local Git. */
+/** The header line naming the worktree or sandbox folder, its branch and where its Git runs. */
 internal fun diffScopeLabel(scope: DiffScope, status: GitStatus): String {
-    val host = "Local host (this phone)"
+    val host = scope.host?.name ?: "Local host (this phone)"
     val record = scope.worktree
     if (record != null) {
         val branch = if (status.detached) "detached HEAD" else status.branch ?: record.branch

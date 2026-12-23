@@ -303,16 +303,44 @@ the SDK, plus an authenticated HTTP API in the shape of the OpenCode one. Its `c
 answer. That is a new component with its own security review, so it moves to a later iteration. Like OpenCode, the
 SDK publishes no Android build (Linux, macOS and Windows packages only).
 
-## Worktrees and external harnesses (#84)
+## Git on an OpenCode host (#84, #104, #164)
 
-Git worktrees for parallel tasks are a local-sandbox feature: `Worktrees` (`ai/worktree/`) creates,
-refreshes, merges and removes worktrees in the phone's sandbox folder using the device's `git`, and
-`ChatSession.worktreeFolderFor` redirects only the built-in native tools (and Python) to a chat's active
-worktree folder. External harnesses on OpenCode, Termux or a remote host keep their own workspace
-(`host.workingDirFor(sandboxId)`); `ChatSession.replyThroughHarness` does not create host-side worktrees
-and the host's `git` isn't used. Worktrees use the phone's `git` on the local sandbox folder. Worktrees are not a security boundary: they live inside the
-sandbox folder and the sandbox's settings and approvals still apply. See
-[AI worktrees](architecture.md#ai-worktrees-84).
+Code mode's **Changes** and **Tasks** follow where the chat runs. On this phone they use the phone's `git`
+(`ProcessGitRunner`); on Termux or a paired computer they use the host's, in the sandbox's folder there. A `GitPlace`
+(`ai/worktree`) is a host, its folder and its `GitRunner`; `HostGit` finds it, and a removed or unreachable host is an
+error, never a fallback to the phone.
+
+**The route.** `OpenCodeGitRunner` runs `git` as a one-off PTY process (`OpenCodeApi.runProgram`, the endpoints the
+terminal uses). Checked against OpenCode 1.19.6:
+
+- OpenCode's own `/vcs/*`, `/file/status` and `/experimental/worktree` don't fit: their paths are relative to the
+  workspace's repository, and its worktrees run start-up scripts and delete branches.
+- A program that ends before the socket attaches loses its output (close code 4404). So the PTY runs a constant script
+  (`GATE`) that waits for a line from Wave Pool and then `exec`s the program. The program and its arguments are the
+  script's positional parameters, so no shell parses them.
+- The command is `env sh -c GATE …`, not `sh`: OpenCode adds `-l` to the arguments of a shell.
+- A PTY has one output stream and turns `\n` into `\r\n`; the script switches that off with `stty -opost`.
+- Only Wave Pool's code calls `runProgram`, with `git`, `test` and `cp`. A chat can't: `bash` stays denied.
+
+**Safety.** Hooks and the file system monitor are off (`-c core.hooksPath=/dev/null -c core.fsmonitor=false`), because a
+repository's config can name commands for Git to run. For the same reason `OpenCodeEventMapper` treats a write to any
+path inside `.git` as `OTHER`, which is denied. Config that the owner wrote (filters, external diffs) still applies.
+
+**Set up Git** (`OpenCodeGitRunner.setUp`, started by the owner) copies the workspace's `opencode.json` into the
+sandbox's folder, then runs `git init -b main` and commits the files there. It sets a name and email for that
+repository only when the host has none. The copy matters: a repository inside the workspace **doesn't inherit** the
+workspace's `opencode.json`. Its rules fall back to allowing everything, and the adapter then refuses to run. For the
+same reason a parallel task needs `opencode.json` to be committed; `worktreeProblem` checks the new worktree's rules
+and undoes the worktree when they are missing. OpenCode caches the rules per folder until it restarts.
+
+**Chats and the terminal.** `ai_worktrees.hostId` (schema v32) says where a worktree is. `ChatSession.hostFolderFor`
+runs the harness in it, and refuses the message when it can't be found instead of using the shared folder. A folder
+change ends the saved OpenCode session. The host terminal starts in the same folder. A chat in OpenCode has no shell,
+so it can't commit: the owner commits in the terminal before **Merge**.
+
+`OpenCodeProgramTest` runs the real script and `git` behind a fake server; `OpenCodeGitLiveTest` (part of
+`scripts/opencode-live-check.sh`) uses a real OpenCode. **Not checked:** Git in Termux on a phone, and over a real
+network. See [AI worktrees](architecture.md#ai-worktrees-84).
 
 ## Testing
 

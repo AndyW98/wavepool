@@ -61,8 +61,18 @@ class Worktrees(
     private val git: GitRunner = ProcessGitRunner(),
     private val sandboxFolder: suspend (sandboxId: String) -> File? = { null },
     private val clock: () -> Long = System::currentTimeMillis,
+    /** #164: a sandbox's folder and Git on an execution host. */
+    private val hostPlace: suspend (hostId: String, sandboxId: String) -> GitPlaceLookup =
+        { _, _ -> GitPlaceLookup.Gone(HOST_GONE) },
+    /** #164: a chat's folder on its host changed, so a harness session opened in the old one can't go on. */
+    private val onHostFolderChanged: suspend (chatId: String) -> Unit = {},
 ) {
     private val lock = Mutex()
+
+    /** The sandbox's folder on [hostId] (null: this phone). */
+    suspend fun place(hostId: String?, sandboxId: String): GitPlaceLookup =
+        if (hostId != null) hostPlace(hostId, sandboxId)
+        else sandboxFolder(sandboxId)?.let { GitPlaceLookup.Ready(GitPlace.phone(it, git)) } ?: GitPlaceLookup.Gone(SANDBOX_MISSING)
 
     fun observe(sandboxId: String): Flow<List<WorktreeEntity>> = dao.observeForSandbox(sandboxId)
 
@@ -79,10 +89,21 @@ class Worktrees(
      * is inside [sandboxDir] and still exists. Null falls back to the sandbox folder itself.
      */
     suspend fun activeFolder(chatId: String, sandboxDir: File?): File? {
-        val record = dao.get(chatId)?.takeIf { it.state == WorktreeState.ACTIVE } ?: return null
+        val record = dao.get(chatId)?.takeIf { it.state == WorktreeState.ACTIVE && it.hostId == null } ?: return null
         val root = sandboxDir ?: return null
         val folder = WorktreeRules.resolveInside(root, record.path) ?: return null
         return folder.takeIf { it.isDirectory }
+    }
+
+    /**
+     * #164: the folder an external harness (or the terminal) uses on [hostId] for a chat: its active worktree there, or
+     * [sandboxDir]. Null when the worktree should be there but isn't, so work never lands in the shared folder by surprise.
+     */
+    suspend fun folderOnHost(chatId: String, hostId: String, sandboxDir: String): String? {
+        val record = dao.get(chatId)?.takeIf { it.state == WorktreeState.ACTIVE && it.hostId == hostId } ?: return sandboxDir
+        val place = (hostPlace(hostId, record.sandboxId) as? GitPlaceLookup.Ready)?.place ?: return null
+        val folder = place.git.worktreeFolder(place.folder, record.path) ?: return null
+        return folder.path.takeIf { place.git.isFolder(folder) == true }
     }
 
     /** Whether [dir] is a Git repository whose root is the folder itself, with Git available. */
@@ -92,16 +113,14 @@ class Worktrees(
      * Checks [dir] for worktrees. The folder itself must be the repository root: if it sits inside a larger
      * repository, a worktree inside it could change files outside the sandbox folder, so that is refused.
      */
-    suspend fun inspect(dir: File): RepoInspection {
-        if (!dir.isDirectory) return RepoInspection.Unavailable(SANDBOX_MISSING)
-        val top = git.run(dir, listOf("rev-parse", "--show-toplevel"))
-        if (top.unavailable) return RepoInspection.Unavailable(top.error ?: ProcessGitRunner.UNAVAILABLE)
-        if (!top.ok) return RepoInspection.Unavailable(NOT_A_REPOSITORY)
-        val root = runCatching { File(top.stdout.trim()).canonicalFile }.getOrNull()
-        val folder = runCatching { dir.canonicalFile }.getOrNull()
-        if (root == null || folder == null) return RepoInspection.Unavailable(NOT_A_REPOSITORY)
-        if (root != folder) return RepoInspection.Unavailable(REPOSITORY_NOT_SANDBOX)
-        return RepoInspection.Ready(root, currentBranch(root))
+    suspend fun inspect(dir: File): RepoInspection = inspect(GitPlace.phone(dir, git))
+
+    suspend fun inspect(place: GitPlace): RepoInspection = when (val found = place.git.repositoryAt(place.folder)) {
+        is RepositoryLookup.Here -> RepoInspection.Ready(found.root, currentBranch(place.git, found.root))
+        RepositoryLookup.InParent -> RepoInspection.Unavailable(REPOSITORY_NOT_SANDBOX)
+        RepositoryLookup.None -> RepoInspection.Unavailable(NOT_A_REPOSITORY)
+        RepositoryLookup.NoFolder -> RepoInspection.Unavailable(SANDBOX_MISSING)
+        is RepositoryLookup.Unavailable -> RepoInspection.Unavailable(found.reason)
     }
 
     /**
@@ -113,7 +132,15 @@ class Worktrees(
         sandboxId: String,
         sandboxDir: File,
         baseBranch: String? = null,
+    ): WorktreeOutcome = createForChat(chatId, sandboxId, GitPlace.phone(sandboxDir, git), baseBranch)
+
+    suspend fun createForChat(
+        chatId: String,
+        sandboxId: String,
+        place: GitPlace,
+        baseBranch: String? = null,
     ): WorktreeOutcome = lock.withLock {
+        val git = place.git
         val branch = WorktreeRules.branchFor(chatId)
             ?: return@withLock WorktreeOutcome.Refused("This chat can't be given a worktree branch.")
         val relative = WorktreeRules.relativePathFor(chatId)
@@ -126,23 +153,32 @@ class Worktrees(
                 WorktreeOutcome.Refused("This chat's worktree was already ${existing.state.label.lowercase()}.", existing)
             }
         }
-        val repo = when (val inspection = inspect(sandboxDir)) {
+        val repo = when (val inspection = inspect(place)) {
             is RepoInspection.Unavailable -> return@withLock WorktreeOutcome.Unavailable(inspection.reason)
             is RepoInspection.Ready -> inspection
         }
         val base = baseBranch ?: repo.branch
         if (base == null) return@withLock WorktreeOutcome.Refused(NO_BRANCH)
         if (!WorktreeRules.validBranchName(base)) return@withLock WorktreeOutcome.Refused(UNSAFE_BRANCH)
-        val target = WorktreeRules.pathFor(sandboxDir, chatId)
+        val target = git.worktreeFolder(place.folder, relative)
             ?: return@withLock WorktreeOutcome.Refused("The worktree folder would leave the sandbox.")
-        if (target.exists()) return@withLock WorktreeOutcome.Refused("A folder already exists at $relative.")
-        val parent = target.parentFile
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+        when (git.exists(target)) {
+            true -> return@withLock WorktreeOutcome.Refused("A folder already exists at $relative.")
+            null -> return@withLock WorktreeOutcome.Unavailable(UNREACHABLE)
+            false -> Unit
+        }
+        if (!git.makeParent(target)) {
             return@withLock WorktreeOutcome.Failed("Couldn't make the ${WorktreeRules.WORKTREES_FOLDER} folder.")
         }
         val added = git.run(repo.root, listOf("worktree", "add", "-b", branch, target.absolutePath, base))
         if (added.unavailable) return@withLock WorktreeOutcome.Unavailable(added.error ?: ProcessGitRunner.UNAVAILABLE)
         if (!added.ok) return@withLock WorktreeOutcome.Failed("Couldn't create the worktree: ${added.reason}")
+        git.worktreeProblem(target)?.let { problem ->
+            // The worktree was made a moment ago and holds nothing yet: undo it, branch included.
+            git.run(repo.root, listOf("worktree", "remove", "--force", target.absolutePath))
+            git.run(repo.root, listOf("branch", "-D", branch))
+            return@withLock WorktreeOutcome.Refused(problem)
+        }
         val now = clock()
         val record = WorktreeEntity(
             chatId = chatId,
@@ -154,8 +190,10 @@ class Worktrees(
             updatedAt = now,
             state = WorktreeState.ACTIVE,
             mergeStatus = WorktreeMergeStatus.CLEAN,
+            hostId = place.hostId,
         )
         dao.upsert(record)
+        if (place.hostId != null) onHostFolderChanged(chatId)
         WorktreeOutcome.Done(record, "Worktree ready on branch $branch.")
     }
 
@@ -193,18 +231,22 @@ class Worktrees(
             )
             WorktreeState.ACTIVE -> Unit
         }
-        val root = sandboxFolder(record.sandboxId)
-            ?: return@withLock WorktreeOutcome.Unavailable(SANDBOX_MISSING, record)
-        val repo = when (val inspection = inspect(root)) {
+        val place = when (val found = place(record.hostId, record.sandboxId)) {
+            is GitPlaceLookup.Gone -> return@withLock WorktreeOutcome.Unavailable(found.reason, record)
+            is GitPlaceLookup.Ready -> found.place
+        }
+        val git = place.git
+        val repo = when (val inspection = inspect(place)) {
             is RepoInspection.Unavailable -> return@withLock WorktreeOutcome.Unavailable(inspection.reason, record)
             is RepoInspection.Ready -> inspection
         }
         if (!WorktreeRules.validBranchName(record.branch) || !WorktreeRules.validBranchName(record.baseBranch)) {
             return@withLock WorktreeOutcome.Refused(UNSAFE_BRANCH, record)
         }
-        val target = WorktreeRules.resolveInside(root, record.path)
+        val target = git.worktreeFolder(place.folder, record.path)
             ?: return@withLock WorktreeOutcome.Refused("The worktree folder would leave the sandbox.", record)
-        if (!target.isDirectory) {
+        val present = git.isFolder(target) ?: return@withLock WorktreeOutcome.Unavailable(UNREACHABLE, record)
+        if (!present) {
             val updated = update(record, WorktreeState.ACTIVE, WorktreeMergeStatus.UNAVAILABLE)
             return@withLock WorktreeOutcome.Failed("The worktree folder is missing at ${record.path}.", updated)
         }
@@ -214,11 +256,11 @@ class Worktrees(
         if (dirty.stdout.isNotBlank()) {
             return@withLock WorktreeOutcome.Refused("Commit or discard changes in the worktree before merging.", record)
         }
-        val branchRevision = revision(repo.root, record.branch)
+        val branchRevision = revision(git, repo.root, record.branch)
             ?: return@withLock WorktreeOutcome.Failed("The worktree branch ${record.branch} is missing.", record)
-        val baseRevision = revision(repo.root, record.baseBranch)
+        val baseRevision = revision(git, repo.root, record.baseBranch)
             ?: return@withLock WorktreeOutcome.Failed("The base branch ${record.baseBranch} is missing.", record)
-        if (currentBranch(repo.root) != record.baseBranch) {
+        if (currentBranch(git, repo.root) != record.baseBranch) {
             return@withLock WorktreeOutcome.Refused(
                 "Check out ${record.baseBranch} in the sandbox folder before merging.", record,
             )
@@ -270,18 +312,30 @@ class Worktrees(
         if (record.state == WorktreeState.REMOVED) {
             return@withLock WorktreeOutcome.Done(record, "The worktree was already removed.")
         }
-        val root = sandboxFolder(record.sandboxId)
-        if (root == null) {
-            val updated = update(record, WorktreeState.REMOVED, record.mergeStatus)
-            return@withLock WorktreeOutcome.Done(updated, "Removed the worktree. Branch ${record.branch} was kept.")
+        val place = when (val found = place(record.hostId, record.sandboxId)) {
+            is GitPlaceLookup.Gone -> {
+                val updated = update(record, WorktreeState.REMOVED, record.mergeStatus)
+                return@withLock WorktreeOutcome.Done(
+                    updated,
+                    if (record.hostId == null) "Removed the worktree. Branch ${record.branch} was kept."
+                    else "That host was removed from Wave Pool, so the worktree is off this list. Its folder is still on the host.",
+                )
+            }
+            is GitPlaceLookup.Ready -> found.place
         }
-        val target = WorktreeRules.resolveInside(root, record.path)
+        val git = place.git
+        val target = git.worktreeFolder(place.folder, record.path)
             ?: return@withLock WorktreeOutcome.Refused("The worktree folder would leave the sandbox.", record)
-        if (!target.exists()) {
+        // On a host, "not there" only counts once the repository itself answered.
+        if (record.hostId != null) (inspect(place) as? RepoInspection.Unavailable)?.let {
+            return@withLock WorktreeOutcome.Unavailable(it.reason, record)
+        }
+        val present = git.exists(target) ?: return@withLock WorktreeOutcome.Unavailable(UNREACHABLE, record)
+        if (!present) {
             val updated = update(record, WorktreeState.REMOVED, record.mergeStatus)
             return@withLock WorktreeOutcome.Done(updated, "The worktree folder was already gone. Branch ${record.branch} was kept.")
         }
-        val repo = when (val inspection = inspect(root)) {
+        val repo = when (val inspection = inspect(place)) {
             is RepoInspection.Unavailable -> return@withLock WorktreeOutcome.Unavailable(inspection.reason, record)
             is RepoInspection.Ready -> inspection
         }
@@ -292,7 +346,7 @@ class Worktrees(
         if (!removed.ok) {
             // A stale registration or an older git: prune, then report if the folder is still there.
             git.run(repo.root, listOf("worktree", "prune"))
-            if (target.exists()) {
+            if (git.exists(target) != false) {
                 return@withLock WorktreeOutcome.Failed("Couldn't remove the worktree: ${removed.reason}", record)
             }
         }
@@ -303,11 +357,14 @@ class Worktrees(
     private suspend fun refreshLocked(chatId: String): WorktreeOutcome {
         val record = dao.get(chatId) ?: return WorktreeOutcome.Refused("This chat has no worktree.")
         if (record.state != WorktreeState.ACTIVE) return WorktreeOutcome.Done(record)
-        val root = sandboxFolder(record.sandboxId)
-            ?: return WorktreeOutcome.Unavailable(
-                SANDBOX_MISSING, update(record, WorktreeState.ACTIVE, WorktreeMergeStatus.UNAVAILABLE),
+        val place = when (val found = place(record.hostId, record.sandboxId)) {
+            is GitPlaceLookup.Gone -> return WorktreeOutcome.Unavailable(
+                found.reason, update(record, WorktreeState.ACTIVE, WorktreeMergeStatus.UNAVAILABLE),
             )
-        val repo = when (val inspection = inspect(root)) {
+            is GitPlaceLookup.Ready -> found.place
+        }
+        val git = place.git
+        val repo = when (val inspection = inspect(place)) {
             is RepoInspection.Unavailable -> return WorktreeOutcome.Unavailable(
                 inspection.reason, update(record, WorktreeState.ACTIVE, WorktreeMergeStatus.UNAVAILABLE),
             )
@@ -317,8 +374,8 @@ class Worktrees(
             val updated = update(record, WorktreeState.ACTIVE, WorktreeMergeStatus.UNAVAILABLE)
             return WorktreeOutcome.Unavailable(UNSAFE_BRANCH, updated)
         }
-        val branchRevision = revision(repo.root, record.branch)
-        val baseRevision = revision(repo.root, record.baseBranch)
+        val branchRevision = revision(git, repo.root, record.branch)
+        val baseRevision = revision(git, repo.root, record.baseBranch)
         if (branchRevision == null || baseRevision == null) {
             val updated = update(record, WorktreeState.ACTIVE, WorktreeMergeStatus.UNAVAILABLE)
             return WorktreeOutcome.Unavailable(PROBE_UNAVAILABLE, updated)
@@ -347,7 +404,7 @@ class Worktrees(
         return WorktreeOutcome.Done(update(record, WorktreeState.ACTIVE, WorktreeRules.mergeStatusFromProbe(probe.exitCode)))
     }
 
-    private suspend fun currentBranch(root: File): String? {
+    private suspend fun currentBranch(git: GitRunner, root: File): String? {
         val symbolic = git.run(root, listOf("symbolic-ref", "--short", "HEAD"))
         if (symbolic.ok) symbolic.stdout.trim().takeIf { WorktreeRules.validBranchName(it) }?.let { return it }
         val show = git.run(root, listOf("branch", "--show-current"))
@@ -356,7 +413,7 @@ class Worktrees(
     }
 
     /** The commit a branch points at, or null when it doesn't exist or Git couldn't read it. */
-    private suspend fun revision(root: File, branch: String): String? {
+    private suspend fun revision(git: GitRunner, root: File, branch: String): String? {
         if (!WorktreeRules.validBranchName(branch)) return null
         val result = git.run(root, listOf("rev-parse", "--verify", "--quiet", "refs/heads/$branch"))
         if (!result.ok) return null
@@ -366,6 +423,7 @@ class Worktrees(
     private suspend fun update(record: WorktreeEntity, state: WorktreeState, status: WorktreeMergeStatus): WorktreeEntity {
         val at = clock()
         dao.updateStatus(record.chatId, state, status, at)
+        if (record.hostId != null && state != record.state) onHostFolderChanged(record.chatId)
         return record.copy(state = state, mergeStatus = status, updatedAt = at)
     }
 
@@ -373,6 +431,8 @@ class Worktrees(
         const val NOT_A_REPOSITORY = "This sandbox folder isn't a Git repository."
         const val REPOSITORY_NOT_SANDBOX = "Worktrees need the sandbox folder itself to be the Git repository."
         const val SANDBOX_MISSING = "This sandbox folder is missing."
+        const val HOST_GONE = "The host this sandbox ran on was removed. Choose where it runs under Runs on."
+        const val UNREACHABLE = "The host didn't answer, so nothing was changed. Try again when it's running."
         const val NO_BRANCH = "Check out a branch in the sandbox folder first: a worktree branches from the current branch."
         const val UNSAFE_BRANCH = "That branch name can't be used for a worktree."
         const val PROBE_UNAVAILABLE = "Couldn't check this worktree: its branch or base branch may be gone."

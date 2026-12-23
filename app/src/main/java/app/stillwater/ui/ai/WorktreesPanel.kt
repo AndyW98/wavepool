@@ -69,7 +69,7 @@ internal fun WorktreesPanel(
         val current = state.current
         when {
             !state.supported -> Text(
-                WORKTREES_NEED_GIT,
+                state.unsupportedReason ?: WORKTREES_NEED_GIT,
                 Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim,
             )

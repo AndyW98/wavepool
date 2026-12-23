@@ -73,6 +73,8 @@ internal data class WorktreesUiState(
     val message: String? = null,
     val busy: Boolean = false,
     val supported: Boolean = true,
+    /** #164: why Tasks can't work on the sandbox's host; null uses the panel's standard text. */
+    val unsupportedReason: String? = null,
 ) {
     val current: WorktreeItem? get() = items.firstOrNull { it.chatId == chatId }
 
@@ -93,6 +95,7 @@ internal fun worktreesUiState(
     message: String? = null,
     busy: Boolean = false,
     supported: Boolean = true,
+    unsupportedReason: String? = null,
 ): WorktreesUiState {
     val titles = chats.associate { it.id to it.title }
     return WorktreesUiState(
@@ -113,5 +116,6 @@ internal fun worktreesUiState(
         message = message,
         busy = busy,
         supported = supported,
+        unsupportedReason = unsupportedReason,
     )
 }

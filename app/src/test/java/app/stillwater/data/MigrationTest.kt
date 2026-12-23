@@ -495,6 +495,19 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v31 worktrees stay on this phone`() {
+        helper.createDatabase(DB, 31).apply {
+            execSQL("""INSERT INTO ai_worktrees (chatId, sandboxId, branch, baseBranch, path, createdAt, updatedAt, state, mergeStatus)
+                VALUES ('c1', 's1', 'wavepool/c1', 'main', '.worktrees/c1', 1, 1, 'ACTIVE', 'CLEAN')""")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, 32, true, *StillwaterDatabase.migrations()).use { db ->
+            db.query("SELECT branch, hostId FROM ai_worktrees").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals("wavepool/c1", c.getString(0)); assertTrue(c.isNull(1))
+            }
+        }
+    }
+
     @Test fun `v30 chats keep their sandbox id and no longer cascade from the sandbox`() {
         helper.createDatabase(DB, 30).apply {
             execSQL("""INSERT INTO ai_sandboxes (id, name, folder, createdAt, updatedAt, network, libraryAccess, codeExecution, browser, onDeviceOnly)
@@ -519,5 +532,5 @@ class MigrationTest {
 
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 31 }
+        const val LATEST = 32 }
 }
