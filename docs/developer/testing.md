@@ -18,7 +18,7 @@ Run a single class or test:
 
 | Area | Tests | Highlights |
 |---|---|---|
-| Ingestion | `IngestPipelineTest`, `NormalizerAndMediaTypesTest`, `LinkResolverTest`, `HttpLinkAcquirerTest`, `ContentUriAcquirerTest`, `PdfProberTest`, `FileDetailsTest` | Links and files share one pipeline. Copy vs. reference. Title priority. Failures clean up partial files. `og:video` pages. HTTP errors. Streams, player-script URLs, embeds and widgets in pages; manifests never saved as files. The prober is chosen by kind: PDFs get a page count and first-page thumbnail, other files neither; an unreadable PDF fails the item. Direct PDF links download; web pages never do. |
+| Ingestion | `IngestPipelineTest`, `NormalizerAndMediaTypesTest`, `LinkResolverTest`, `HttpLinkAcquirerTest`, `OtherProberTest`, `ContentUriAcquirerTest`, `PdfProberTest`, `FileDetailsTest` | Links and files share one pipeline. Copy vs. reference. Title priority. Failures clean up partial files. `og:video` pages. HTTP errors. Streams, player-script URLs, embeds and widgets in pages; manifests never saved as files. The prober is chosen by kind: PDFs get a page count and first-page thumbnail, other files neither; an unreadable PDF fails the item. Direct PDF links download; web pages never do. |
 | Link extraction | `YtDlpJsonTest`, `QualityTest`, `SmartLinkAcquirerTest`, `PageScanningExtractorTest`, `YtDlpUpdatePolicyTest` | Parsing real yt-dlp output (fixtures in `src/test/resources/ytdlp/`). Relative thumbnails. Playlists. Quality caps offered only for real stream heights. Format selectors validated against yt-dlp. Routing between direct, yt-dlp and the fallback parser. Site thumbnails. Progress throttling. Streaming playlists routed to yt-dlp. Page scanning: one video, several, a lone embed, yt-dlp errors kept, stream fallback on download. Daily update policy. |
 | Themes | `ThemeStoreTest` | Persistence, unknown-id fallback, unique palette ids. |
 | Storage | `LibraryStorageTest` | Folder layout, moves, extension sanitizing, path-escape guard. |
@@ -86,6 +86,7 @@ These need real devices on a real network:
 
 - yt-dlp itself (it runs only on Android, via the bundled Python): downloading from real sites,
   merging with ffmpeg, subtitles, and self-update;
+- pages built by scripts (`WebViewPageLoader`) and downloads from real sites that check the page;
 - picture-in-picture, double-tap gestures, the biometric prompt, and the background sharing
   service under real battery management;
 - mDNS discovery between two phones;

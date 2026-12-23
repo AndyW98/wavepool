@@ -18,6 +18,7 @@ sealed interface LinkInfo {
         val site: String?,
         /** Distinct video heights on offer, highest first; empty when unknown. */
         val heights: List<Int>,
+        val media: MediaType = MediaType.VIDEO,
     ) : LinkInfo
 
     data class Playlist(
@@ -25,11 +26,23 @@ sealed interface LinkInfo {
         override val webpageUrl: String,
         val uploader: String?,
         val entries: List<Entry>,
-        /** Videos found by scanning an ordinary page, not a real playlist (nothing to subscribe to). */
+        /** Videos and images found by scanning an ordinary page, not a real playlist (nothing to subscribe to). */
         val foundOnPage: Boolean = false,
     ) : LinkInfo
 
-    data class Entry(val url: String, val title: String?, val durationSec: Double?)
+    data class Entry(
+        val url: String,
+        val title: String?,
+        val durationSec: Double?,
+        val media: MediaType = MediaType.VIDEO,
+        val thumbnailUrl: String? = null,
+        /** The page [url] was found on: sent as `Referer`, which some sites check. */
+        val referer: String? = null,
+        /** Whether a found item is chosen to begin with; false for the page's likely extras. */
+        val suggested: Boolean = true,
+    )
+
+    enum class MediaType { VIDEO, IMAGE }
 }
 
 /** Download quality, MeTube-style. Each caps the height and falls back to the best available. */
@@ -77,7 +90,10 @@ class UnsupportedLinkByExtractorException(message: String) : IOException(message
  */
 interface LinkExtractor {
     /** Reads metadata without downloading media; playlists are listed flat. */
-    suspend fun inspect(url: String): LinkInfo
+    suspend fun inspect(url: String, referer: String? = null): LinkInfo
+
+    /** A slower, more thorough [inspect] that also runs the page's scripts and always lists its images. */
+    suspend fun lookCloser(url: String): LinkInfo = inspect(url)
 
     /**
      * Downloads one video into [outDir] as `<baseName>.<ext>` and returns the file.
@@ -90,6 +106,8 @@ interface LinkExtractor {
         baseName: String,
         /** Subtitle languages to save alongside (e.g. ["en", "de"]); empty for none. */
         subtitleLangs: List<String> = emptyList(),
+        /** The page the link was found on, for sites that check it. */
+        referer: String? = null,
         onProgress: suspend (Float?) -> Unit,
     ): Downloaded
 

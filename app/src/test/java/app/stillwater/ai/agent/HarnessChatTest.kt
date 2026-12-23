@@ -57,12 +57,14 @@ class HarnessChatTest {
         db.close()
     }
 
-    private fun CoroutineScope.session(adapter: FakeHarnessAdapter, sandbox: SandboxSettings = SandboxSettings.ALL_ON) = ChatSession(
+    private fun CoroutineScope.session(adapter: FakeHarnessAdapter, sandbox: SandboxSettings = SandboxSettings.ALL_ON,
+        hostFolder: suspend (String, String, String) -> String? = { _, _, folder -> folder }) = ChatSession(
         "chat", db.ai(), AiAgent(AiActionRegistry(emptyList()), AiApprovals(db.ai())), { sandbox },
         AiClient(settings) { error("A harness chat must not open a model provider") }, this,
         sandboxTargetFor = { target },
         resolveTarget = HarnessRegistry(listOf(host), listOf(adapter))::resolve,
         harnessSessions = db.harness(),
+        hostFolderFor = hostFolder,
     )
 
     private val echo = FakeHarnessAdapter(onPrompt = { prompt ->
@@ -87,6 +89,16 @@ class HarnessChatTest {
         assertEquals(1, echo.sessions.size)
         assertEquals(listOf("hello", "again"), echo.sessions.getValue("session-1").work)
         assertEquals("echo: again", chat.messages.first().last().content)
+    }
+
+    @Test fun `a parallel task runs in its worktree, and not at all when that is missing`() = runBlocking {
+        session(echo, hostFolder = { chat, _, folder -> "$folder/.worktrees/$chat" }).send("hello")?.join()
+        assertEquals("/work/default/.worktrees/chat", echo.requests.single().workingDir)
+
+        val missing = session(echo, hostFolder = { _, _, _ -> null })
+        missing.send("again")?.join()
+        assertTrue(missing.error.value.orEmpty(), missing.error.value.orEmpty().contains("worktree can’t be found"))
+        assertEquals("nothing ran in the shared folder", 1, echo.requests.size)
     }
 
     @Test fun `an approval the harness asks for goes through the chat's card`() = runBlocking {

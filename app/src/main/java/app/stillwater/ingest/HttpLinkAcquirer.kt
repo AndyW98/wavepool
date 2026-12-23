@@ -5,7 +5,6 @@ import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 
@@ -20,13 +19,14 @@ class UnsupportedLinkException(message: String) : IOException(message)
 class HttpLinkAcquirer(
     private val client: OkHttpClient,
     private val storage: LibraryStorage,
-    private val maxHtmlBytes: Long = 2L * 1024 * 1024,
+    private val maxHtmlBytes: Long = WebRequests.MAX_HTML_BYTES,
+    private val web: WebRequests = WebRequests(),
 ) : MediaAcquirer {
 
     override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired =
         withContext(Dispatchers.IO) {
             var titleHint: String? = null
-            var response = get(job.input)
+            var response = get(job.input, job.referer)
             try {
                 if (!MediaTypes.looksLikeFile(response.header("Content-Type"), response.request.url.toString())) {
                     val ct = response.header("Content-Type")?.lowercase().orEmpty()
@@ -47,8 +47,9 @@ class HttpLinkAcquirer(
                                 "No downloadable video found on that page. Paste a direct link to a video file instead."
                             },
                         )
+                    val pageUrl = response.request.url.toString()
                     response.close()
-                    response = get(mediaUrl)
+                    response = get(mediaUrl, pageUrl)
                     if (!MediaTypes.looksLikeVideo(response.header("Content-Type"), response.request.url.toString())) {
                         throw UnsupportedLinkException("The page's video link didn't return a video file.")
                     }
@@ -79,8 +80,8 @@ class HttpLinkAcquirer(
             }
         }
 
-    private fun get(url: String): Response {
-        val resp = client.newCall(Request.Builder().url(url).get().build()).execute()
+    private fun get(url: String, referer: String?): Response {
+        val resp = client.newCall(web.request(url, referer).build()).execute()
         if (!resp.isSuccessful) {
             resp.close()
             throw IOException("Server responded ${resp.code} for $url")

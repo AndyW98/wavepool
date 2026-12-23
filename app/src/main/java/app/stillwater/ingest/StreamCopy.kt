@@ -47,6 +47,7 @@ internal object MediaTypes {
         "application/vnd.recordare.musicxml+xml" to "musicxml", "application/vnd.recordare.musicxml" to "mxl",
         // Images: photos open in the in-app viewer (#75), which goes by this type.
         "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp", "image/gif" to "gif", "image/bmp" to "bmp",
+        "image/avif" to "avif",
     )
 
     /** Pages, not files: a link answering with these is scanned for a video instead. */

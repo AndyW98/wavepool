@@ -143,6 +143,11 @@ class ChatSession(
      * boundary: the sandbox's settings and approvals still apply, and the worktree only changes where files go.
      */
     private val worktreeFolderFor: suspend (chatId: String, sandboxFolder: File?) -> File? = { _, _ -> null },
+    /**
+     * #164: the folder on an execution host for this chat: its worktree there, or the sandbox's folder as given. Null
+     * when its worktree is missing: the reply is refused rather than run in the shared folder.
+     */
+    private val hostFolderFor: suspend (chatId: String, hostId: String, sandboxFolder: String) -> String? = { _, _, folder -> folder },
 ) {
     data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
 
@@ -180,6 +185,9 @@ class ChatSession(
     /** The running reply goes through an external harness (#128): no steering or pausing, which only `AiAgent` has. */
     @Volatile private var harnessTurn = false
     private var memorySession: HarnessSessionEntity? = null
+
+    /** The folder [memorySession] was opened in (#164): a session can't move to another one. */
+    private var memoryFolder: String? = null
 
     private class Turn(
         val text: String, val images: List<ByteArray>, val page: Int?, val system: String, val videoPositions: List<Long>,
@@ -516,9 +524,14 @@ class ChatSession(
             return
         }
         val sandboxId = chat.sandboxId ?: Sandboxes.DEFAULT_ID
-        val folder = host.workingDirFor(sandboxId)
-        if (folder == null) {
+        val sandboxFolder = host.workingDirFor(sandboxId)
+        if (sandboxFolder == null) {
             _error.value = "${host.displayName} has no folder for this sandbox."
+            return
+        }
+        val folder = hostFolderFor(chatId, host.id, sandboxFolder)
+        if (folder == null) {
+            _error.value = "This task’s worktree can’t be found on ${host.displayName}. Check it in Code mode’s Tasks tab."
             return
         }
         val request = SessionRequest(chatId, sandboxId, folder, settings, resolution.protocol)
@@ -628,7 +641,7 @@ class ChatSession(
     private suspend fun openSession(
         host: app.stillwater.ai.harness.ExecutionHost, adapter: app.stillwater.ai.harness.HarnessAdapter, request: SessionRequest,
     ): Pair<HarnessSession, ResumeCursor>? {
-        val saved = (harnessSessions?.session(chatId) ?: memorySession)?.takeIf { it.hostId == host.id && it.harnessId == adapter.id }
+        val saved = (harnessSessions?.session(chatId) ?: memorySession?.takeIf { memoryFolder == request.workingDir })?.takeIf { it.hostId == host.id && it.harnessId == adapter.id }
         if (saved != null) {
             val attached = (adapter.attach(host, saved.sessionId, request) as? HarnessStart.Started)?.session
             val cursor = ResumeCursor.decode(saved.cursor)?.takeIf { it.sessionId == saved.sessionId }
@@ -636,6 +649,7 @@ class ChatSession(
             if (attached != null) runCatching { withContext(NonCancellable) { attached.cancel() } }
         }
         forgetSession()
+        memoryFolder = request.workingDir
         return when (val started = adapter.start(host, request)) {
             is HarnessStart.Refused -> {
                 _error.value = started.reason

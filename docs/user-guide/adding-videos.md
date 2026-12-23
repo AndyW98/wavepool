@@ -7,7 +7,7 @@ Wave Pool keeps **files**, and four kinds are treated differently:
 | **Videos** | `.mp4`, `.mkv`, `.webm`, `.mov`, … | Thumbnail, duration and size. Plays in Wave Pool's [player](watching.md). |
 | **PDFs** | books, manuals, papers | First page as the thumbnail, the page count and size. Reads in Wave Pool's [PDF reader](reading-pdfs.md). |
 | **Notes** | Markdown files (`.md`, `.markdown`) | An **MD** badge and the size. Opens rendered in Wave Pool's [notes viewer](notes.md), where you can edit it into new versions. |
-| **Other files** | anything else (`.epub`, `.zip`, `.docx`, …) | No thumbnail; a badge with the extension and the size. Select it and tap **Open with** to use another app. |
+| **Other files** | anything else (pictures, `.epub`, `.zip`, `.docx`, …) | A badge with the extension and the size; pictures also get a thumbnail and open in Wave Pool. Select another file and tap **Open with** to use another app. |
 
 You can add them all the same ways: by link, by picking files, from watched folders (videos and
 PDFs only) or from another device. Wave Pool tells the kind from the file's type, then its name.
@@ -44,7 +44,7 @@ shared file in another app on its own, and it skips files that are already in yo
 Wave Pool reads links the way [MeTube](https://github.com/alexta69/metube) does, using
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), so it works with YouTube, Vimeo and
 [most video sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), plus direct
-links to video files. On other pages, it looks for the videos the page itself contains.
+links to files. On other pages, it looks for the videos and images the page itself contains.
 
 1. Paste the address into **Link**, or tap the clipboard icon to paste what you've copied.
 2. After a moment, a **preview** appears: thumbnail, title, channel/uploader, length and site.
@@ -66,11 +66,21 @@ even from a different link, e.g. `youtu.be/…` vs `youtube.com/watch?v=…`) an
 **Add again**. For playlists, videos you already have are skipped. Picked files with the same name
 and size as a video in your library are skipped too.
 
-**Other video sites and pages.** When yt-dlp doesn't know a site, Wave Pool scans the page for
-videos: video tags, streaming playlists (HLS/DASH), video links inside the page's player, and
-embedded players from video hosts. One video shows a normal preview labelled **Found on page**.
-Several show as **Found N videos on this page**, and **Add N videos** adds each one. Streamed
-videos are downloaded piece by piece and saved as a single MP4.
+### Videos and images from any page
+
+![Choosing videos and images found on a page](../assets/screens/phone-add-from-page.png){ .screen }
+
+When yt-dlp doesn't know a site, Wave Pool reads the page and lists the **videos** and **images** on it. Tap items to
+choose them, or use **Choose all** and **Choose none**, then tap **Add**. Videos start chosen; images start chosen only
+when the page has no video. Items you already have are marked and left out. A page with one video and no images shows a
+normal preview labelled **Found on page**.
+
+- Images are saved at the largest size the page offers. Icons and tracking pixels are left out, and at most 200 are
+  listed. They get a thumbnail in the library and open in Wave Pool's image viewer.
+- Streamed videos are downloaded piece by piece and saved as a single MP4.
+- **Look more closely** also loads the page and runs its scripts, out of sight, to find videos and images that only
+  appear then. It takes up to half a minute. Wave Pool does this by itself when it finds nothing. The page is loaded
+  without your sign-ins, and nothing from it is kept except what you add.
 
 **If the preview says it couldn't read the link,** you can still tap **Add link**, and the card
 shows the reason if that fails too.
@@ -79,11 +89,11 @@ shows the reason if that fails too.
 |---|---|
 | Video pages on sites yt-dlp supports, including playlists | Videos behind DRM (most paid streaming services) |
 | Direct links to files: videos (`.mp4`, `.webm`, `.mkv`, `.mov`, …), PDFs and other files | Private videos or ones that need you to be signed in |
-| Other pages that contain their video: video tags, HLS/DASH streams, player links, embeds | Pages that only build their player with scripts after loading |
+| Other pages that contain videos or images, including ones built by scripts | Pages that block automated visits |
 
 !!! tip "When a site stops working"
     Video sites change often, which breaks downloaders until they're updated. yt-dlp updates
-    itself once a day on Wi-Fi; to update now, go to **Settings → Downloads → Link downloader → Update yt-dlp**,
+    itself once a day on Wi-Fi, and when a link fails in a way an update may fix; to update now, go to **Settings → Downloads → Link downloader → Update yt-dlp**,
     then retry the failed video.
 
 !!! note

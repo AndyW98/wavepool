@@ -37,9 +37,9 @@ class SmartLinkAcquirerTest {
     ) : LinkExtractor {
         val downloads = mutableListOf<Pair<String, Quality>>()
         var subtitleRequest: List<String> = emptyList()
-        override suspend fun inspect(url: String) = info ?: throw IOException("no info")
+        override suspend fun inspect(url: String, referer: String?) = info ?: throw IOException("no info")
         override suspend fun download(
-            url: String, quality: Quality, outDir: File, baseName: String, subtitleLangs: List<String>, onProgress: suspend (Float?) -> Unit,
+            url: String, quality: Quality, outDir: File, baseName: String, subtitleLangs: List<String>, referer: String?, onProgress: suspend (Float?) -> Unit,
         ): app.stillwater.extract.Downloaded {
             fail?.let { throw it }
             downloads += url to quality
@@ -133,5 +133,18 @@ class SmartLinkAcquirerTest {
         val a = acquirer(ex).acquire(AcquireJob("v6", server.url("/hls/master.m3u8").toString(), StorageMode.MANAGED, null)) {}
         assertEquals(server.url("/hls/master.m3u8").toString(), ex.downloads.single().first)
         assertTrue(a.location is MediaLocation.Managed)
+    }
+
+    @Test fun `a file picked from a page is asked for with that page`() = runTest {
+        val page = server.url("/gallery").toString()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) =
+                if (request.headers["Referer"] != page) MockResponse.Builder().code(403).build()
+                else MockResponse.Builder().addHeader("Content-Type", "image/webp").apply { if (request.method != "HEAD") body("pixels") }.build()
+        }
+        val job = AcquireJob("i1", server.url("/img/photo.jpg").toString(), StorageMode.MANAGED, null, referer = page)
+        val got = acquirer(FakeExtractor()).acquire(job) {}
+        assertEquals("image/webp", got.mimeType)
+        assertTrue((got.location as MediaLocation.Managed).relativePath.endsWith(".webp"))
     }
 }

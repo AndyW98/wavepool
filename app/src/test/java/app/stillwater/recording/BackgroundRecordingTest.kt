@@ -3,12 +3,17 @@ package app.stillwater.recording
 import app.stillwater.data.local.LocalFile
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.testing.TestLibrary
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -25,7 +30,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.time.ZoneOffset
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 class BackgroundRecordingTest {
@@ -78,6 +85,34 @@ class BackgroundRecordingTest {
         assertEquals(1, lib.db.versions().linkedFrom(score.id, "recording_of").size) // finished exactly as the in-app Stop
         assertTrue(store.list().isEmpty()) // recovery markers go only after admission
         assertFalse(recorder.busy.first())
+    }
+
+    @Test fun `busy stays true from the end of the take until it is saved, whatever order its collectors run in`() = runBlocking {
+        val saving = CompletableDeferred<Unit>()
+        val slow = AudioFinalizer { adts, out -> saving.await(); out.writeBytes(adts.readBytes()); true }
+        val slowRecorder = TakeRecorder(mic, lib.library, lib.storage, scope, store, slow, clock = { 0L }, zone = ZoneOffset.UTC)
+        val newestFirst = NewestFirstDispatcher()
+        val seen = CopyOnWriteArrayList<Boolean>()
+        slowRecorder.start(score, microphoneAllowed = true, background = true)
+        CoroutineScope(newestFirst + scope.coroutineContext[Job]!!).launch { slowRecorder.busy.collect { seen += it } }
+        newestFirst.runAll()
+        assertEquals(listOf(true), seen)
+
+        val saved = slowRecorder.stop(score.id)
+        newestFirst.runAll()
+        assertEquals("still saving", listOf(true), seen)
+
+        saving.complete(Unit)
+        saved!!.join()
+        newestFirst.runAll()
+        assertEquals(listOf(true, false), seen)
+    }
+
+    /** Runs the task queued last first: the least helpful order several threads could produce. */
+    private class NewestFirstDispatcher : CoroutineDispatcher() {
+        private val tasks = ConcurrentLinkedDeque<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) = tasks.addLast(block)
+        fun runAll() { while (true) (tasks.pollLast() ?: return).run() }
     }
 
     @Test fun `stopping in the app also ends the session once the take is saved`() = runBlocking {

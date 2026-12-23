@@ -55,6 +55,7 @@ class IngestPipeline(
                 quality = spec.quality,
                 kind = spec.expectedKind,
                 lastPage = spec.restore?.lastPage ?: 0,
+                pageUrl = spec.pageUrl,
             ),
         )
         return id
@@ -70,6 +71,7 @@ class IngestPipeline(
                 AcquireJob(
                     id, pending.input, pending.storageMode, pending.folderId, pending.quality, subtitleLangs(),
                     expectedKind = PeerProvenance.expectedKind(pending.sourceUrl, pending.kind),
+                    referer = pending.pageUrl,
                 ),
             ) { p -> index.setStatus(id, IngestStatus.ACQUIRING, p) }
 
@@ -107,7 +109,7 @@ class IngestPipeline(
                     width = probe?.width,
                     height = probe?.height,
                     thumbnailPath = if (siteThumb || probe?.wroteThumbnail == true) storage.relativize(thumb) else null,
-                    pageUrl = acquired.pageUrl,
+                    pageUrl = acquired.pageUrl ?: pending.pageUrl,
                     kind = kind,
                     pageCount = probe?.pageCount,
                 ),

@@ -53,6 +53,13 @@ class TerminalAccessTest {
         assertTrue(info.notice.contains("Connection: OpenCode in Termux"))
     }
 
+    @Test fun `the terminal on a host starts in the chat's worktree, and only a plain one`() {
+        val target = TerminalTarget(hostId = "h", sandboxId = "s", hostWorktree = ".worktrees/chat")
+        assertEquals("/w/s/.worktrees/chat", target.hostFolder("/w/s"))
+        assertEquals("/w/s", target.copy(hostWorktree = "../x").hostFolder("/w/s"))
+        assertEquals("/w/s", target.copy(hostWorktree = null).hostFolder("/w/s"))
+    }
+
     @Test fun `notice names host, sandbox, folder and permissions with the required wording`() {
         val text = terminalNotice("Work", "This phone", "/data/sandboxes/w")
         assertTrue(

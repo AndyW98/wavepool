@@ -69,7 +69,7 @@ class BackupRoundTripTest {
             override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(10_000, 1, 1, null, null, false, kind = FileKind.VIDEO)
         }
         private val probers = FileKind.entries.associateWith { k ->
-            if (k == FileKind.MARKDOWN) app.stillwater.ingest.OtherProber(FileKind.MARKDOWN)
+            if (k == FileKind.MARKDOWN) app.stillwater.ingest.TextProber()
             else if (k == FileKind.PDF) object : FileProber {
                 override suspend fun probe(location: MediaLocation, thumbnailOut: File) =
                     ProbeResult(null, null, null, null, null, false, kind = FileKind.PDF, pageCount = 12)

@@ -1,16 +1,25 @@
 package app.stillwater.ai.harness.opencode
 
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Credentials
@@ -215,6 +224,87 @@ class OpenCodeApi(
         return socketClient.newWebSocket(request(url(listOf("api", "pty", segment(ptyId), "connect"), query)), listener)
     }
 
+    /**
+     * Runs one program on the host (#164) and returns its output and exit code, over a PTY that is removed afterwards.
+     *
+     * OpenCode 1.19.6 drops the output of a program that ended before anyone attached (close code 4404), which over a
+     * network is most of them. So the PTY runs [GATE], a constant script that waits for a line from Wave Pool and then
+     * replaces itself with [command]. The command and [args] are the script's positional parameters: no shell ever
+     * parses them. A PTY has one output stream, so errors are in [ProgramResult.output] too. Keeps at most [maxChars]
+     * characters.
+     *
+     * Only Wave Pool's own code calls this, with programs it chose; nothing in a harness or a chat's tools can.
+     */
+    suspend fun runProgram(
+        directory: String,
+        command: String,
+        args: List<String>,
+        env: Map<String, String> = emptyMap(),
+        maxChars: Int = 256 * 1024,
+        timeoutMillis: Long = PROGRAM_TIMEOUT_MILLIS,
+    ): ProgramResult {
+        val body = buildJsonObject {
+            // Not `sh` itself: OpenCode adds `-l` to a shell's arguments, which would reach the program.
+            put("command", "env")
+            putJsonArray("args") { (listOf("sh", "-c", GATE, "wavepool", command) + args).forEach { add(JsonPrimitive(it)) } }
+            put("cwd", directory)
+            put("title", "Wave Pool $command")
+            if (env.isNotEmpty()) putJsonObject("env") { env.forEach { (k, v) -> put(k, v) } }
+        }.toString()
+        val reply = call(request(url(listOf("api", "pty"), location(directory)), body))
+        val pty = OpenCodePty.parse((reply.json() as? JsonObject)?.get("data")) ?: throw OpenCodeException("OpenCode didn’t start $command.")
+        try {
+            return withTimeoutOrNull(timeoutMillis) {
+                val output = programOutput(directory, pty.id, maxChars)
+                var state = pty(directory, pty.id)
+                // The socket can close a moment before OpenCode records the exit code.
+                while (state != null && state.running) {
+                    kotlinx.coroutines.delay(PROGRAM_POLL_MILLIS)
+                    state = pty(directory, pty.id)
+                }
+                val code = state?.exitCode ?: throw OpenCodeException("OpenCode lost track of $command.")
+                // The shell's own answer when there is no such program.
+                if (code == 127) throw ProgramNotStartedException(command)
+                ProgramResult(code, output)
+            } ?: throw OpenCodeException("$command took too long on the host and was stopped.")
+        } finally {
+            withContext(NonCancellable) { runCatching { removePty(directory, pty.id) } }
+        }
+    }
+
+    /** What the program behind [GATE] printed, until OpenCode closes the socket because it ended. */
+    private suspend fun programOutput(directory: String, ptyId: String, maxChars: Int): String {
+        val text = StringBuilder()
+        val limit = maxChars + GATE_CHARS
+        val asked = AtomicBoolean(false)
+        val done = CompletableDeferred<Unit>()
+        val socket = connectPty(directory, ptyId, 0, object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, message: String) {
+                val room = limit - text.length
+                if (room > 0) text.append(message, 0, minOf(room, message.length))
+                if (!asked.get() && text.contains(READY)) {
+                    asked.set(true)
+                    webSocket.send("\n")
+                }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                if (code == 1000) done.complete(Unit) else done.completeExceptionally(OpenCodeException(LOST))
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                done.completeExceptionally(OpenCodeException(LOST, response?.code))
+            }
+        })
+        try {
+            done.await()
+        } finally {
+            socket.cancel()
+        }
+        return afterGate(text.toString())?.take(maxChars) ?: throw OpenCodeException(LOST)
+    }
+
     private fun location(directory: String) = mapOf("location[directory]" to directory)
 
     /** `GET /api/session/{id}/event`: the session's durable events from the start, then live ones. */
@@ -336,6 +426,27 @@ class OpenCodeApi(
             "delete" to "/api/pty/{ptyID}",
             "get" to "/api/pty/{ptyID}/connect",
         )
+        const val PROGRAM_TIMEOUT_MILLIS = 30_000L
+        private const val PROGRAM_POLL_MILLIS = 100L
+        private const val LOST = "The connection to OpenCode was lost."
+        private const val READY = "wavepool-ready"
+        private const val START = "wavepool-start"
+        private const val GATE_CHARS = 256
+
+        /**
+         * Turns off echo and the terminal's changes to line ends, says it's ready, waits for a line, says the output
+         * starts, and becomes the program given as its parameters. Constant: nothing is ever put into this text.
+         */
+        internal const val GATE = "stty -echo -opost 2>/dev/null; printf $READY; read -r _; printf '$START\\n'; exec \"\$@\""
+
+        /** The program's own output after [GATE]'s, with line ends as the program wrote them; null if it never started. */
+        internal fun afterGate(raw: String): String? {
+            val at = raw.indexOf(START).takeIf { it >= 0 } ?: return null
+            val rest = raw.substring(at + START.length)
+            // Where `stty` is missing the terminal still turns each line end into CR LF.
+            return if (rest.startsWith("\r\n")) rest.substring(2).replace("\r\n", "\n") else rest.removePrefix("\n")
+        }
+
         internal var PTY_PING_MILLIS = 20_000L
         private const val AGENT_ATTEMPTS = 5
         internal var AGENT_RETRY_MILLIS = 1_000L
@@ -346,6 +457,12 @@ class OpenCodeApi(
         private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 }
+
+/** What [OpenCodeApi.runProgram] got: the exit code and everything printed, errors included. */
+data class ProgramResult(val exitCode: Int, val output: String)
+
+/** The host couldn't start a program at all. */
+class ProgramNotStartedException(val program: String) : IOException("$program couldn’t be started on the host. Is it installed there?")
 
 /** One terminal on an OpenCode host (OpenCode's `Pty`). */
 data class OpenCodePty(

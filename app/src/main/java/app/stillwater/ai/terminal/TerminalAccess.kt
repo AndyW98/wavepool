@@ -17,11 +17,17 @@ data class TerminalTarget(
      * This phone only: validated and canonicalised by [TerminalAccess.resolveWorkingDir].
      */
     val workingDir: File? = null,
+    /** #164: on an OpenCode host, the chat's worktree inside the sandbox's folder there, e.g. `.worktrees/<chatId>`. */
+    val hostWorktree: String? = null,
     /** Short title for the panel, e.g. the sandbox's name. */
     val label: String = "",
     /** The saved host's kind for a host other than This phone; null when no saved host has [hostId] (removed). */
     val hostKind: HostKind? = null,
 ) {
+    /** Where the shell starts on a host whose folder for the sandbox is [sandboxFolder]. */
+    fun hostFolder(sandboxFolder: String): String =
+        hostWorktree?.takeIf(app.stillwater.ai.worktree.WorktreeRules::validStoredPath)?.let { "$sandboxFolder/$it" } ?: sandboxFolder
+
     /** The host's kind: [HostKind.ANDROID] for This phone, null for a host that isn't saved any more. */
     val kind: HostKind? get() = if (hostId == TerminalAccess.BUILT_IN_HOST_ID) HostKind.ANDROID else hostKind
 }
@@ -223,7 +229,7 @@ object TerminalAccess {
             )
         }
         val refusal = if (kind == null || host == null) REMOVED_HOST else null
-        val cwd = host?.folder ?: "—"
+        val cwd = host?.folder?.let(target::hostFolder) ?: "—"
         val connection = host?.connection ?: "—"
         return TerminalInfo(
             target = target, sandboxName = sandboxName.ifBlank { "?" }, hostName = hostName, cwd = cwd, workingDir = null,

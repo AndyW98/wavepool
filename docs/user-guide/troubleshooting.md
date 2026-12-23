@@ -33,8 +33,8 @@ Open the failed card to see the reason.
 - *"Video unavailable"*, *"Private video"*, *"Sign in to confirm…"*: the video isn't publicly
   available, so it can't be downloaded.
 - *"No video found at that link"* / *"No downloadable video found on that page"*: neither yt-dlp
-  nor a scan of the page found a video. Pages that build their player with scripts after loading
-  can't be read.
+  nor a scan of the page found a video. Try **Look more closely** in the add sheet: it also reads pages that
+  build their player with scripts.
 - *"That page's video is streamed or embedded, and the link downloader couldn't read it"*: the page
   has a video, but yt-dlp couldn't download it. Update yt-dlp and retry.
 - *"That link isn't a video"*: the address points to something else, such as an image or a document.

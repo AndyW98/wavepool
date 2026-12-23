@@ -221,6 +221,7 @@ internal fun rememberChatViewModel(): ChatViewModel {
             harnessSessions = container.db.harness(),
             executionHosts = container.executionHosts,
             worktrees = container.worktrees,
+            hostGitPlace = { chatId, sandboxId -> container.hostGitPlace(chatId, sandboxId) },
             // #91: Code mode's Terminal tab mounts `TerminalPanel` with these owner-operated shells (#105).
             terminals = container.terminals,
             collectionTitle = { id ->

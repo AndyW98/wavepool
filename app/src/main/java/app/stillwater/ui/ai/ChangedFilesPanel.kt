@@ -88,8 +88,7 @@ internal data class ChangedFilesActions(
  * cancelled/restarted rather than overlapped, and the panel is read-only so inspecting a diff never touches the
  * chat session or its draft.
  *
- * **Scope limitation:** only the local sandbox/worktree Git repository is read. Changes made on an external
- * harness execution host aren't shown in this slice.
+ * The repository is read where the chat runs: on this phone, or on its Termux or paired computer (#164).
  */
 @Composable
 internal fun ChangedFilesPanel(
@@ -133,7 +132,7 @@ internal fun ChangedFilesPanel(
                 resumedOnce = true
             }
             while (true) {
-                delay(REFRESH_INTERVAL_MS)
+                delay(if (activeScope?.host != null) HOST_REFRESH_INTERVAL_MS else REFRESH_INTERVAL_MS)
                 if (!state.refreshing) refreshNonce++
             }
         }

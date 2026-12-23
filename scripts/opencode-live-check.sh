@@ -48,7 +48,7 @@ cd - >/dev/null
 for _ in $(seq 60); do curl -sf -u "opencode:$PASSWORD" "http://127.0.0.1:$SERVER_PORT/global/health" >/dev/null && break; sleep 1; done
 curl -sf -u "opencode:$PASSWORD" "http://127.0.0.1:$SERVER_PORT/global/health" >/dev/null || { cat "$WORK/serve.log"; exit 1; }
 
-./gradlew :app:testDebugUnitTest --tests '*OpenCodeLiveTest' --tests '*OpenCodePtyLiveTest' --console=plain \
+./gradlew :app:testDebugUnitTest --tests '*OpenCodeLiveTest' --tests '*OpenCodePtyLiveTest' --tests '*OpenCodeGitLiveTest' --console=plain \
     -Pwavepool.opencode.url="http://127.0.0.1:$SERVER_PORT" \
     -Pwavepool.opencode.password="$PASSWORD" \
     -Pwavepool.opencode.workspace="$SANDBOXES"

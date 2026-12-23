@@ -92,4 +92,73 @@ class LinkResolverTest {
         assertTrue(LinkResolver.isManifestType("audio/mpegurl"))
         assertTrue(!LinkResolver.isManifestType("video/mp4"))
     }
+
+    private val at = "https://site.example/blog/post"
+    private fun parse(html: String) = LinkResolver.parse(at, html)
+
+    @Test fun `structured data names videos, and a player page is only used without a file`() {
+        val page = parse(
+            """<script type="application/ld+json">{"@graph":[{"@type":"Article","video":{"@type":["VideoObject"],"name":"Tide &amp; time",
+            "contentUrl":"https://cdn.example/tide.mp4","embedUrl":"https://player.example/1"}},
+            {"@type":"VideoObject","embedUrl":"https://player.vimeo.com/video/9"}]}</script>
+            <script type="application/ld+json">{not json</script>""",
+        )
+        assertEquals(listOf("https://cdn.example/tide.mp4"), page.mediaUrls)
+        assertEquals(listOf("https://player.vimeo.com/video/9"), page.embedUrls)
+        assertEquals("Tide & time", page.titles["https://cdn.example/tide.mp4"])
+    }
+
+    @Test fun `base, lazy, linked, embedded and relative media are found`() {
+        val page = parse(
+            """<base href="/media/"><video data-src="lazy.mp4"></video><a href="linked.webm">Get it</a>
+            <embed type="video/mp4" src="embedded.mp4"><script>player({file: "/hls/live.m3u8?a=1\u0026b=2", alt: "../up.mp4"})</script>
+            <!-- <video src="old.mp4"></video> --><a href="/about">x</a>""",
+        )
+        assertEquals(
+            listOf("media/lazy.mp4", "media/embedded.mp4", "media/linked.webm", "up.mp4").map { "https://site.example/$it" }, page.mediaUrls,
+        )
+        assertEquals(listOf("https://site.example/hls/live.m3u8?a=1&b=2"), page.streamUrls)
+    }
+
+    @Test fun `a second format of one video is an alternate, a second video is not`() {
+        val page = parse("""<video><source src="/a.mp4"><source src="/a.webm"></video><video src="/b.mp4"></video>""")
+        assertEquals(listOf("https://site.example/a.mp4", "https://site.example/b.mp4"), page.videos)
+        assertEquals(setOf("https://site.example/a.webm"), page.alternates)
+    }
+
+    @Test fun `an og video that is a player page is an embed`() {
+        val page = parse("""<meta property="og:video" content="https://player.example/v/1"><meta property="og:video:type" content="text/html">""")
+        assertEquals(emptyList<String>(), page.mediaUrls)
+        assertEquals(listOf("https://player.example/v/1"), page.embedUrls)
+    }
+
+    @Test fun `the largest version of each image is taken, with a smaller one to show`() {
+        val page = parse(
+            """<img src="s.jpg" srcset="s.jpg 150w, m.jpg 640w, l.jpg 2048w" alt="Harbour  at dusk">
+            <a href="/full/one.jpg"><img src="/thumb/one.jpg" width="80" height="80"></a>
+            <picture><source srcset="p-800.webp 800w, p-1600.webp 1600w"><img src="p.jpg"></picture>
+            <img src="data:image/gif;base64,R0" data-src="lazy.png"><img src="x1.jpg" srcset="x1.jpg 1x, x2.jpg 2x">
+            <a href="/files/listed.png">listed.png</a>""",
+        )
+        assertEquals(
+            listOf("blog/l.jpg", "full/one.jpg", "blog/p-1600.webp", "blog/lazy.png", "blog/x2.jpg", "files/listed.png").map { "https://site.example/$it" },
+            page.images.map { it.url },
+        )
+        assertEquals(PageImage("https://site.example/blog/l.jpg", "https://site.example/blog/m.jpg", "Harbour at dusk"), page.images.first())
+        assertEquals("https://site.example/thumb/one.jpg", page.images[1].thumbnailUrl)
+    }
+
+    @Test fun `icons, tracking pixels, drawings, templates and wiki pages are not images`() {
+        val page = parse(
+            """<img src="i.png" width="32" height="32"><img src="/pixel.gif"><img src="/logo.svg"><img src="/img/sprite.png">
+            <img src="${'$'}{photo.url}"><img src="{{src}}"><a href="/wiki/File:Boat.jpg">Boat</a><img src="/google-pixel-9.jpg">
+            <script>var t = '<img src="/in-script.jpg">'</script>""",
+        )
+        assertEquals(listOf("https://site.example/google-pixel-9.jpg"), page.images.map { it.url })
+    }
+
+    @Test(timeout = 20_000) fun `broken and very long markup is read quickly`() {
+        val page = parse("<img alt=\"5\" tall\" src=\"/ok.jpg\"><img src='" + "a".repeat(200_000) + "<video src=/v.mp4>" + "<p \"".repeat(20_000))
+        assertTrue("https://site.example/ok.jpg" in page.images.map { it.url })
+    }
 }

@@ -49,7 +49,11 @@ class TakeRecorder(
     private val finishing = MutableStateFlow(0)
 
     /** True while a take is recording or still being added to the library: the foreground service stays up until it is false. */
-    val busy: Flow<Boolean> = combine(recording, finishing) { r, n -> r != null || n > 0 }.distinctUntilChanged()
+    val busy: Flow<Boolean> = combine(recording, finishing) { _, _ ->
+        // combine can deliver the end of the recording before the start of saving. The current values, read in the
+        // order opposite to [stop]'s writes, can't show that gap.
+        recording.value != null || finishing.value > 0
+    }.distinctUntilChanged()
 
     /** Live input level of the running take (peak only: the recorder reports no average). Null when not recording. */
     val meter = meterState.asStateFlow()

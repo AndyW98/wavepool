@@ -31,6 +31,8 @@ sealed interface IngestRequest {
          * new row's kind and, for a peer download, used when the response's type says nothing.
          */
         val expectedKind: FileKind? = null,
+        /** The page [url] was found on, when it was picked from a page's list. */
+        val pageUrl: String? = null,
     ) : IngestRequest
 
     /** A file picked via the system chooser. */
@@ -63,6 +65,7 @@ data class IngestSpec(
     val quality: String? = null,
     val restore: RestoreInfo? = null,
     val expectedKind: FileKind? = null,
+    val pageUrl: String? = null,
 )
 
 /** Provenance of a copy downloaded from a peer: `stillwater-peer://<installId>/<videoId>`. */
@@ -102,6 +105,7 @@ object IngestNormalizer {
                 quality = request.quality,
                 restore = request.restore,
                 expectedKind = request.expectedKind,
+                pageUrl = request.pageUrl,
             ).withRestore()
         }
         is IngestRequest.File -> {

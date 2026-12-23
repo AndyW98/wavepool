@@ -66,7 +66,7 @@ class IngestPipelineTest {
         var n = 0
         return IngestPipeline(
             index, storage, mapOf(Origin.REMOTE_LINK to link, Origin.LOCAL_FILE to file),
-            mapOf(FileKind.VIDEO to probe, FileKind.PDF to pdf, FileKind.MARKDOWN to OtherProber(FileKind.MARKDOWN), FileKind.OTHER to OtherProber()),
+            mapOf(FileKind.VIDEO to probe, FileKind.PDF to pdf, FileKind.MARKDOWN to TextProber(), FileKind.OTHER to TextProber(FileKind.OTHER)),
             clock = { 1234L }, newId = { "id${++n}" },
         )
     }

@@ -143,9 +143,15 @@ class OpenCodeEventMapper(
         return HarnessToolCall(known?.first ?: permission.action, guarded(kind, paths), arguments, paths)
     }
 
-    /** A change to OpenCode's own config in the folder could loosen its permissions, so it is never allowed. */
+    /**
+     * A change to OpenCode's own config in the folder could loosen its permissions, and one inside `.git` could name a
+     * command for Git to run (#164), so neither is ever allowed.
+     */
     private fun guarded(kind: HarnessToolKind, paths: List<String>): HarnessToolKind =
-        if (kind == HarnessToolKind.WRITE_FILE && paths.any { isConfig(it) }) HarnessToolKind.OTHER else kind
+        if (kind == HarnessToolKind.WRITE_FILE && paths.any { isConfig(it) || isGitInternal(it) }) HarnessToolKind.OTHER else kind
+
+    /** `.git` anywhere in the path: the folder's, a nested repository's, or a worktree's `.git` file. Case doesn't matter on some hosts. */
+    private fun isGitInternal(path: String) = path.split('/', '\\').any { it.equals(".git", ignoreCase = true) }
 
     private fun isConfig(path: String): Boolean {
         val first = path.trimStart('.', '/').let { if (path.startsWith(".opencode")) ".opencode" else it }.substringBefore('/')

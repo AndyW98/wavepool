@@ -152,19 +152,40 @@ class AppContainer(context: Context) {
     }
     /** Each sandbox's activity log (#20); records nothing while AI is off. */
     val sandboxActivity = app.stillwater.ai.sandbox.SandboxActivityLog(db.sandboxActivity(), enabled = { aiSettings.enabled.value })
+    /** #164: Git where a sandbox's files are when it runs on Termux or a paired computer. */
+    private val hostGit = app.stillwater.ai.harness.opencode.HostGit(hostOf = { id ->
+        // Nothing is asked of a host while AI is off.
+        if (aiSettings.enabled.value) executionHosts.openCodeHost(id) else null
+    })
+
+    /** The host folder and Git of [chatId] (its own Runs on, else [sandboxId]'s); null when it runs on this phone. */
+    suspend fun hostGitPlace(
+        chatId: String?, sandboxId: String?, maxOutputChars: Int = 256 * 1024,
+    ): app.stillwater.ai.worktree.GitPlaceLookup? {
+        val target = sandboxes.executionTargetForChat(sandboxId) ?: return null
+        val chat = chatId?.let { db.ai().getChat(it) }
+        val hostId = (chat?.let(target::withThreadOverrides) ?: target).hostId
+        if (hostId == app.stillwater.ai.agent.ExecutionTarget.BUILT_IN.hostId) return null
+        return hostGit.place(hostId, sandboxId ?: app.stillwater.ai.sandbox.Sandboxes.DEFAULT_ID, maxOutputChars)
+    }
+
     /**
      * #84: Git worktrees for parallel chat tasks. Worktrees live under `<sandbox>/.worktrees/<chatId>`; git runs
-     * on this device, so a device without git reports worktrees as unavailable. Not a security boundary.
+     * where the sandbox's files are: on this device (which may not have git; then worktrees are unavailable) or on the
+     * sandbox's host (#164). Not a security boundary.
      */
     val worktrees: app.stillwater.ai.worktree.Worktrees = app.stillwater.ai.worktree.Worktrees(
         dao = db.worktrees(),
         git = app.stillwater.ai.worktree.ProcessGitRunner(),
         sandboxFolder = { sandboxId -> sandboxes.folderForChat(sandboxId) },
+        hostPlace = { hostId, sandboxId -> hostGit.place(hostId, sandboxId) },
+        onHostFolderChanged = { chatId -> db.harness().forgetSession(chatId) },
     )
     /**
-     * #104: read-only changed-files and per-file diffs for the local sandbox folder or the chat's active worktree.
+     * #104: read-only changed-files and per-file diffs for the sandbox folder or the chat's active worktree, on this
+     * phone or on the chat's host (#164).
      * Uses the same Git port as worktrees with a slightly larger output cap so an oversized diff becomes a
-     * "too large" fallback rather than being cut off mid-hunk. External execution hosts aren't covered in this slice.
+     * "too large" fallback rather than being cut off mid-hunk.
      */
     val diffs: app.stillwater.ai.diff.Diffs = app.stillwater.ai.diff.Diffs(
         git = app.stillwater.ai.worktree.ProcessGitRunner(
@@ -172,6 +193,9 @@ class AppContainer(context: Context) {
         ),
         worktrees = worktrees,
         sandboxFolder = sandboxes::folderForChat,
+        hostPlace = { chatId, sandboxId ->
+            hostGitPlace(chatId, sandboxId, app.stillwater.ai.diff.DiffParser.MAX_DIFF_CHARS + 32 * 1024)
+        },
     )
     /** One lock per sandbox folder, taken by the assistant's file tools and the file manager's Sandboxes view. */
     internal val sandboxLocks = app.stillwater.ai.workspace.SandboxLocks()
@@ -206,25 +230,32 @@ class AppContainer(context: Context) {
     private val probers: Map<FileKind, app.stillwater.ingest.FileProber> = mapOf(
         FileKind.VIDEO to app.stillwater.ingest.VideoProber(appContext, storage),
         FileKind.PDF to app.stillwater.ingest.PdfProber(appContext, storage, app.stillwater.ingest.AndroidPdfPages()),
-        FileKind.MARKDOWN to app.stillwater.ingest.OtherProber(FileKind.MARKDOWN),
-        FileKind.OTHER to app.stillwater.ingest.OtherProber(),
+        FileKind.MARKDOWN to app.stillwater.ingest.TextProber(),
+        FileKind.OTHER to app.stillwater.ingest.OtherProber(appContext, storage),
     )
 
     /** yt-dlp, for pasted links to video sites (MeTube-style). */
     val ytDlp = app.stillwater.extract.YtDlpLinkExtractor(appContext)
 
-    /** yt-dlp first; pages it finds nothing on are scanned for videos, streams and embeds. */
-    val linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.ingest.PageScanningExtractor(ytDlp, http)
+    /** Pages, and files found on them, are asked for as this phone's browser would. */
+    private val webUserAgent by lazy { runCatching { android.webkit.WebSettings.getDefaultUserAgent(appContext) }.getOrNull() }
+    private val web = app.stillwater.ingest.WebRequests { webUserAgent }
+
+    /** yt-dlp first; pages it finds nothing on are scanned for videos, streams, embeds and images. Overridable so tests can swap in a fake. */
+    var linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.ingest.PageScanningExtractor(
+        ytDlp, http, web = web, loader = app.stillwater.ingest.WebViewPageLoader(appContext),
+    )
 
     val pipeline = IngestPipeline(
         index = RoomIngestIndex(db),
         storage = storage,
         acquirers = mapOf(
             Origin.REMOTE_LINK to app.stillwater.ingest.SmartLinkAcquirer(
-                http = HttpLinkAcquirer(http, storage),
+                http = HttpLinkAcquirer(http, storage, web = web),
                 extractor = linkExtractor,
                 client = http,
                 storage = storage,
+                web = web,
             ),
             Origin.LOCAL_FILE to ContentUriAcquirer(appContext.contentResolver, storage) { uri ->
                 // Copy finished: drop the read grant unless another row still references this file.

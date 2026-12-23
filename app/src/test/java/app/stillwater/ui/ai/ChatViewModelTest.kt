@@ -528,6 +528,45 @@ class ChatViewModelTest {
         assertTrue(withTrees.worktreeMessage.value.orEmpty().contains("Worktree ready"))
     }
 
+    @Test fun `a parallel task on a host keeps running there and never falls back to the phone`() = runBlocking<Unit> {
+        val dao = db.ai()
+        sandboxes.ensureDefault()
+        dao.setChatExecutionTarget("chat", "h1", "opencode")
+        val worktrees = Worktrees(db.worktrees(), sandboxFolder = { error("the phone's folder must not be used") })
+        val withTrees = ChatViewModel(
+            dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+            { SandboxSettings.ALL_ON }, sandboxes = sandboxes, scope = vmScope, worktrees = worktrees,
+            hostGitPlace = { _, _ -> app.stillwater.ai.worktree.GitPlaceLookup.Gone(Worktrees.HOST_GONE) },
+        ) { "" }
+
+        assertEquals(GitSupport(false, Worktrees.HOST_GONE), withTrees.gitSupport("chat", Sandboxes.DEFAULT_ID))
+        withTimeout(5000) { withTrees.newParallelTask("chat").join() }
+
+        val created = checkNotNull(dao.observeChats().first().firstOrNull { it.title == PARALLEL_TASK_TITLE })
+        assertEquals("h1" to "opencode", created.executionHostId to created.harnessId)
+        assertNull(db.worktrees().get(created.id))
+        assertEquals("${Worktrees.HOST_GONE} The task has no worktree.", withTrees.worktreeMessage.value)
+    }
+
+    @Test fun `Set up Git is offered only where it helps`() = runBlocking<Unit> {
+        var found: app.stillwater.ai.worktree.RepositoryLookup = app.stillwater.ai.worktree.RepositoryLookup.None
+        val git = object : GitRunner {
+            override suspend fun run(dir: java.io.File, args: List<String>) = GitResult(0, "main\n")
+            override suspend fun repositoryAt(dir: java.io.File) = found
+        }
+        val place = app.stillwater.ai.worktree.GitPlace("h1", "Termux", java.io.File("/w/s"), git)
+        val withTrees = ChatViewModel(
+            db.ai(), settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(db.ai())),
+            { SandboxSettings.ALL_ON }, sandboxes = sandboxes, scope = vmScope, worktrees = Worktrees(db.worktrees()),
+            hostGitPlace = { _, _ -> app.stillwater.ai.worktree.GitPlaceLookup.Ready(place) },
+        ) { "" }
+        assertTrue(withTrees.gitSupport("chat", "s").canSetUp)
+        found = app.stillwater.ai.worktree.RepositoryLookup.Unavailable("no answer")
+        assertFalse(withTrees.gitSupport("chat", "s").canSetUp)
+        found = app.stillwater.ai.worktree.RepositoryLookup.Here(java.io.File("/w/s"))
+        assertTrue(withTrees.gitSupport("chat", "s").supported)
+    }
+
     @Test fun `a parallel task still opens a chat when worktrees are unavailable`() = runBlocking<Unit> {
         val dao = db.ai()
         val original = "chat"

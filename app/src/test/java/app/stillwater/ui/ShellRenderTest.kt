@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -294,6 +295,48 @@ class ShellRenderTest {
             c.aiSettings.setEnabled(true)
             it.open(Screen.Settings(SettingsPage.Ai))
             compose.onNodeWithText("Add host").performScrollTo()
+        }
+    }
+
+    /** What a page offers, in the add sheet: its video chosen, and pictures to pick from. */
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneAddFromPage() {
+        val page = "https://harbour.example/day-out"
+        val pictures = (0 until 7).map { i ->
+            val file = File(File("build/shell-renders").apply { mkdirs() }.absoluteFile.parentFile, "found-$i.png")
+            val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+            val paint = android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(0f, 0f, 60f + 20 * i, 200f, android.graphics.Color.HSVToColor(floatArrayOf(190f + 22 * i, 0.55f, 0.95f)),
+                    android.graphics.Color.HSVToColor(floatArrayOf(230f + 18 * i, 0.7f, 0.35f)), android.graphics.Shader.TileMode.CLAMP)
+            }
+            android.graphics.Canvas(bitmap).drawRect(0f, 0f, 200f, 200f, paint)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            file.toURI().toString().replace("file:/", "file:///")
+        }
+        val found = app.stillwater.extract.LinkInfo.Playlist(
+            "A day out at the harbour", page, null, foundOnPage = true,
+            entries = listOf(app.stillwater.extract.LinkInfo.Entry("https://harbour.example/v/tour.mp4", "Harbour tour", 192.0, thumbnailUrl = pictures[0])) +
+                listOf("Pier", "Boats", "Lighthouse", "Market", "Gulls", "Sunset").mapIndexed { i, name ->
+                    app.stillwater.extract.LinkInfo.Entry(
+                        "https://harbour.example/i/$i.jpg", name, null, app.stillwater.extract.LinkInfo.MediaType.IMAGE, pictures[i + 1], suggested = i == 1 || i == 5,
+                    )
+                },
+        )
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                // The panel without its bottom sheet: that is a window of its own, which a render can't capture.
+                androidx.compose.material3.Surface(color = app.stillwater.ui.theme.Sw.Sidebar) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().padding(top = 24.dp)) { app.stillwater.ui.library.AddFilesPanel(
+                    folders = null, initialFolderId = null, preview = LinkPreview.Ready(page, found), initialUrl = page, onUrlChanged = {},
+                    onDismiss = {}, onAddLink = { _, _, _ -> }, onAddPlaylist = { _, _, _ -> }, onAddFiles = { _, _, _ -> },
+                ) }
+                }
+            }
+        }
+        repeat(20) { compose.mainClock.advanceTimeBy(200); compose.waitForIdle(); Thread.sleep(100) }
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-add-from-page.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
 

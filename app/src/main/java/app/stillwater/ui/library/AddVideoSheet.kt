@@ -54,6 +54,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -74,20 +77,28 @@ import app.stillwater.data.local.FolderOverview
 import app.stillwater.extract.LinkInfo
 import app.stillwater.extract.Quality
 import app.stillwater.ui.LinkPreview
+import app.stillwater.ui.mediaCount
 import app.stillwater.ui.components.formatDuration
 import coil3.compose.AsyncImage
 import app.stillwater.ui.PickedFile
 import app.stillwater.ui.theme.Sw
 
-/** One sheet, two entry points (link / files), both feeding the same ingestion pipeline. */
+/** One sheet, two entry points (link / files), both feeding the same ingestion pipeline: see [AddFilesPanel]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddVideoSheet(
+fun AddVideoSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Sw.Sidebar) { content() }
+}
+
+/** What is in the sheet. */
+@Composable
+fun AddFilesPanel(
     folders: FolderOverview?,
     initialFolderId: Long?,
     preview: LinkPreview,
     initialUrl: String = "",
     onUrlChanged: (String) -> Unit,
+    onLookCloser: (String) -> Unit = {},
     onDismiss: () -> Unit,
     onAddLink: (url: String, folderId: Long?, quality: Quality) -> Unit,
     onAddPlaylist: (playlist: LinkInfo.Playlist, folderId: Long?, quality: Quality) -> Unit,
@@ -113,10 +124,17 @@ fun AddVideoSheet(
     LaunchedEffect(url) { onUrlChanged(url) }
 
     val ready = (preview as? LinkPreview.Ready)?.takeIf { it.url == url.trim() }
+    val found = (ready?.info as? LinkInfo.Playlist)?.takeIf { it.foundOnPage }
+    // Positions in the list, not addresses: those can be long, and this is saved with the screen.
+    var chosen by rememberSaveable(url.trim(), ready?.closer, found?.entries?.size) {
+        mutableStateOf(found?.let { suggestedItems(it.entries, ready.alreadyHave) }.orEmpty())
+    }
     fun submitLink() {
+        if (found != null && chosen.isEmpty()) return
         askNotificationsOnce()
         when (val info = ready?.info) {
-            is LinkInfo.Playlist -> if (subscribe && !info.foundOnPage) onSubscribe(info, folderId, quality, addExisting) else onAddPlaylist(info, folderId, quality)
+            is LinkInfo.Playlist -> if (info.foundOnPage) onAddPlaylist(info.copy(entries = chosen.sorted().map(info.entries::get)), folderId, quality)
+                else if (subscribe) onSubscribe(info, folderId, quality, addExisting) else onAddPlaylist(info, folderId, quality)
             else -> onAddLink(url.trim(), folderId, quality)
         }
         onDismiss()
@@ -137,107 +155,118 @@ fun AddVideoSheet(
         onDismiss()
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Sw.Sidebar) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text("Add files", style = MaterialTheme.typography.titleLarge)
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("Add files", style = MaterialTheme.typography.titleLarge)
 
-            FolderPicker(folders, folderId) { folderId = it }
+        FolderPicker(folders, folderId) { folderId = it }
 
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Link") },
-                placeholder = { Text("https://…") },
-                leadingIcon = { Icon(Icons.Rounded.Link, null) },
-                trailingIcon = {
-                    IconButton(onClick = { clipboardText(context)?.let { url = it.trim() } }) {
-                        Icon(Icons.Rounded.ContentPaste, "Paste")
-                    }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (url.isNotBlank()) submitLink() }),
-                shape = MaterialTheme.shapes.medium,
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Sw.Content, focusedContainerColor = Sw.Content),
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Link") },
+            placeholder = { Text("https://…") },
+            leadingIcon = { Icon(Icons.Rounded.Link, null) },
+            trailingIcon = {
+                IconButton(onClick = { clipboardText(context)?.let { url = it.trim() } }) {
+                    Icon(Icons.Rounded.ContentPaste, "Paste")
+                }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (url.isNotBlank()) submitLink() }),
+            shape = MaterialTheme.shapes.medium,
+            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Sw.Content, focusedContainerColor = Sw.Content),
+        )
+        LinkPreviewPanel(preview.takeIf { previewUrl(it) == url.trim() }, quality) { quality = it }
+        if (found != null) FoundOnPage(found.entries, ready.alreadyHave, chosen) { chosen = it }
+        val canLookCloser = when (preview) {
+            is LinkPreview.Ready -> ready != null && !preview.closer && (found != null || ready.info is LinkInfo.Single)
+            is LinkPreview.Failed -> preview.url == url.trim() && !preview.closer
+            else -> false
+        }
+        if (canLookCloser) {
+            TextButton(onClick = { onLookCloser(url.trim()) }, modifier = Modifier.testTag("look-closer")) { Text("Look more closely for videos and images") }
+        }
+        if (url.isBlank()) {
+            Text(
+                "Paste a link to a video page (YouTube, Vimeo and most video sites), a playlist, " +
+                    "a page with videos or images, or a direct link to a video, image, PDF or other file. It's downloaded into this device's library.",
+                style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
             )
-            LinkPreviewPanel(preview.takeIf { previewUrl(it) == url.trim() }, quality) { quality = it }
-            if (url.isBlank()) {
+        }
+        val playlist = (ready?.info as? LinkInfo.Playlist)?.takeUnless { it.foundOnPage }
+        if (playlist != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Keep checking for new videos", style = MaterialTheme.typography.bodyLarge)
+                    Text("New uploads are added automatically every few hours.", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+                }
+                Switch(checked = subscribe, onCheckedChange = { subscribe = it })
+            }
+            if (subscribe) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Also add the ${playlist.entries.size} current videos", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = addExisting, onCheckedChange = { addExisting = it })
+                }
+            }
+        }
+        Button(
+            onClick = ::submitLink,
+            enabled = url.isNotBlank() && (found == null || chosen.isNotEmpty()),
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text(
+                when (val info = ready?.info) {
+                    is LinkInfo.Playlist -> {
+                        val n = info.entries.size - (ready?.alreadyHave?.size ?: 0)
+                        when {
+                            info.foundOnPage -> if (chosen.isEmpty()) "Choose what to add" else "Add " + mediaCount(chosen.map(info.entries::get))
+                            subscribe && addExisting -> "Subscribe & add $n videos"
+                            subscribe -> "Subscribe"
+                            else -> "Add $n videos"
+                        }
+                    }
+                    is LinkInfo.Single -> when {
+                        ready?.existing != null -> "Add again"
+                        info.media == LinkInfo.MediaType.IMAGE -> "Add image"
+                        else -> "Add video"
+                    }
+                    null -> "Add link"
+                },
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HorizontalDivider(Modifier.weight(1f), color = Sw.Hairline)
+            Text("or", color = Sw.TextMuted, modifier = Modifier.padding(horizontal = 12.dp))
+            HorizontalDivider(Modifier.weight(1f), color = Sw.Hairline)
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Keep files where they are", style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "Paste a link to a video page (YouTube, Vimeo and most video sites), a playlist, " +
-                        "or a direct link to a video, PDF or other file. It's downloaded into this device's library.",
+                    if (keepInPlace) "Only indexed; the original file stays put" else "Files are copied into the library",
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                 )
             }
-            val playlist = (ready?.info as? LinkInfo.Playlist)?.takeUnless { it.foundOnPage }
-            if (playlist != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Keep checking for new videos", style = MaterialTheme.typography.bodyLarge)
-                        Text("New uploads are added automatically every few hours.", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
-                    }
-                    Switch(checked = subscribe, onCheckedChange = { subscribe = it })
-                }
-                if (subscribe) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Also add the ${playlist.entries.size} current videos", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = addExisting, onCheckedChange = { addExisting = it })
-                    }
-                }
-            }
-            Button(
-                onClick = ::submitLink,
-                enabled = url.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                Text(
-                    when (val info = ready?.info) {
-                        is LinkInfo.Playlist -> {
-                            val n = info.entries.size - (ready?.alreadyHave?.size ?: 0)
-                            when {
-                                info.foundOnPage -> "Add $n videos"
-                                subscribe && addExisting -> "Subscribe & add $n videos"
-                                subscribe -> "Subscribe"
-                                else -> "Add $n videos"
-                            }
-                        }
-                        is LinkInfo.Single -> if (ready?.existing != null) "Add again" else "Add video"
-                        null -> "Add link"
-                    },
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HorizontalDivider(Modifier.weight(1f), color = Sw.Hairline)
-                Text("or", color = Sw.TextMuted, modifier = Modifier.padding(horizontal = 12.dp))
-                HorizontalDivider(Modifier.weight(1f), color = Sw.Hairline)
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Keep files where they are", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        if (keepInPlace) "Only indexed; the original file stays put" else "Files are copied into the library",
-                        style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
-                    )
-                }
-                Switch(checked = keepInPlace, onCheckedChange = { keepInPlace = it })
-            }
-            FilledTonalButton(
-                onClick = { picker.launch(arrayOf("*/*")) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                Icon(Icons.Rounded.FolderOpen, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Choose videos, PDFs or other files")
-            }
-            Spacer(Modifier.height(4.dp))
+            Switch(checked = keepInPlace, onCheckedChange = { keepInPlace = it })
         }
+        FilledTonalButton(
+            onClick = { picker.launch(arrayOf("*/*")) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Icon(Icons.Rounded.FolderOpen, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Choose videos, PDFs or other files")
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -256,7 +285,7 @@ private fun LinkPreviewPanel(preview: LinkPreview?, quality: Quality, onQuality:
         null, LinkPreview.Idle -> Unit
         is LinkPreview.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Text("Reading link…", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 10.dp))
+            Text(if (preview.closer) "Looking more closely at the page…" else "Reading link…", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 10.dp))
         }
         is LinkPreview.Failed -> Text(
             "Couldn't read this link: ${preview.message} You can still try adding it.",
@@ -290,7 +319,7 @@ private fun LinkPreviewPanel(preview: LinkPreview?, quality: Quality, onQuality:
                                 info.uploader, formatDuration(info.durationSec?.let { (it * 1000).toLong() }), info.site?.let { if (it == app.stillwater.ingest.PageScanningExtractor.SITE) "Found on page" else it.takeIf { s -> s != "Generic" } },
                             )
                             is LinkInfo.Playlist ->
-                                if (info.foundOnPage) listOf("Found ${info.entries.size} videos on this page")
+                                if (info.foundOnPage) listOf("Found ${mediaCount(info.entries)} on this page")
                                 else listOfNotNull("Playlist · ${info.entries.size} videos", info.uploader)
                         }
                         if (meta.isNotEmpty()) {
@@ -304,13 +333,13 @@ private fun LinkPreviewPanel(preview: LinkPreview?, quality: Quality, onQuality:
                         style = MaterialTheme.typography.bodySmall, color = Sw.Warning,
                     )
                 }
-                if (info is LinkInfo.Playlist && preview.alreadyHave.isNotEmpty()) {
+                if (info is LinkInfo.Playlist && !info.foundOnPage && preview.alreadyHave.isNotEmpty()) {
                     Text(
                         "${preview.alreadyHave.size} of ${info.entries.size} are already in your library and will be skipped.",
                         style = MaterialTheme.typography.bodySmall, color = Sw.Warning,
                     )
                 }
-                if (info is LinkInfo.Playlist && info.entries.isNotEmpty()) {
+                if (info is LinkInfo.Playlist && !info.foundOnPage && info.entries.isNotEmpty()) {
                     Text(
                         info.entries.take(3).joinToString("\n") { "• " + (it.title ?: it.url) } + if (info.entries.size > 3) "\n…" else "",
                         style = MaterialTheme.typography.bodySmall, color = Sw.TextDim, maxLines = 4,
@@ -318,7 +347,7 @@ private fun LinkPreviewPanel(preview: LinkPreview?, quality: Quality, onQuality:
                 }
                 val options = when (info) {
                     is LinkInfo.Single -> Quality.optionsFor(info.heights)
-                    is LinkInfo.Playlist -> listOf(Quality.BEST, Quality.P1080, Quality.P720, Quality.P480)
+                    is LinkInfo.Playlist -> if (info.entries.none { it.media == LinkInfo.MediaType.VIDEO }) emptyList() else listOf(Quality.BEST, Quality.P1080, Quality.P720, Quality.P480)
                 }
                 if (options.size > 1) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

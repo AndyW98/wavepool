@@ -63,7 +63,7 @@ internal fun standardTabFor(browser: Boolean): WorkspaceTab =
 
 /** The scope note above Code mode's files for an active worktree, e.g. "Worktree: wavepool/<id> · .worktrees/<id>". */
 internal fun worktreeScopeLabel(record: WorktreeEntity?): String? =
-    record?.takeIf { it.state == WorktreeState.ACTIVE }?.let { "Worktree: ${it.branch} · ${it.path}" }
+    record?.takeIf { it.state == WorktreeState.ACTIVE && it.hostId == null }?.let { "Worktree: ${it.branch} · ${it.path}" }
 
 /**
  * The active worktree's folder inside [sandboxDir] for the terminal's starting folder (#91), or null when the
@@ -71,7 +71,7 @@ internal fun worktreeScopeLabel(record: WorktreeEntity?): String? =
  * that the folder exists before starting a shell.
  */
 internal fun worktreeFolder(record: WorktreeEntity?, sandboxDir: File?): File? {
-    val active = record?.takeIf { it.state == WorktreeState.ACTIVE } ?: return null
+    val active = record?.takeIf { it.state == WorktreeState.ACTIVE && it.hostId == null } ?: return null
     val root = sandboxDir ?: return null
     return WorktreeRules.resolveInside(root, active.path)
 }

@@ -42,7 +42,8 @@ class HostShellTerminalBackend(
 ) : TerminalBackend {
     override suspend fun open(target: TerminalTarget, limits: TerminalLimits): TerminalOpen {
         val host = hostOf(target.hostId) ?: return TerminalOpen.Unsupported(TerminalAccess.REMOVED_HOST)
-        val dir = host.workingDirFor(target.sandboxId)
+        val sandboxDir = host.workingDirFor(target.sandboxId)
+        val dir = target.hostFolder(sandboxDir)
         val first = attempt(host, target, dir, limits)
         if (first !is TerminalOpen.Refused || host.kind != HostKind.TERMUX || startTermux == null) return first
         // Android stops Termux in the background now and then: start OpenCode again once, then try again.
