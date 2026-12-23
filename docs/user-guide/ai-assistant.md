@@ -32,6 +32,9 @@ go ahead without that voice.
 When it's done, there's one line for each job. A job can also be marked as slow, or as off when nothing suits the
 device.
 
+Wave Pool's voices speak English only. If none of them suits your device or its language and **Text to speech** is set
+to **Android speech services**, Android's own voice keeps reading aloud. It may use the internet.
+
 ![The results](../assets/screens/phone-optimizer-finished.png){ .screen }
 
 - **Try it** opens the chat.

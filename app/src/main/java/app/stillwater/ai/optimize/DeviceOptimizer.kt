@@ -16,6 +16,7 @@ import app.stillwater.ai.models.OnDeviceJobs
 import app.stillwater.ai.models.OptimizerJob
 import app.stillwater.ai.models.formatModelSize
 import app.stillwater.ai.models.runUnlessRecording
+import app.stillwater.ai.speech.SpeechBackend
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -673,6 +674,11 @@ internal class DeviceOptimizer(
             return withContext(NonCancellable + io) {
                 // The person may have added a model of their own since.
                 ORDER.filter(store::usesCustom).forEach { decided[it] = Decision(JobVerdict.KEPT_CUSTOM) }
+                decided[OptimizerJob.READ_ALOUD]?.let {
+                    if (it.verdict == JobVerdict.OFF && settings.speech.value.output == SpeechBackend.ANDROID) {
+                        decided[OptimizerJob.READ_ALOUD] = Decision(JobVerdict.KEPT_ANDROID, tried = it.tried)
+                    }
+                }
                 val last = LastRun(now(), OptimizerJob.entries.map(::outcome), known = offeredIds())
                 val choices = decided.filterValues { it.verdict != JobVerdict.KEPT_CUSTOM }.mapValues { Choice(it.value.candidate, it.value.threads) }
                 val journal = switch.plan(choices, last)
@@ -693,7 +699,12 @@ internal class DeviceOptimizer(
         private fun outcome(job: OptimizerJob): StoredOutcome {
             val d = decided.getValue(job)
             return StoredOutcome(
-                job, d.verdict, if (d.verdict == JobVerdict.KEPT_CUSTOM) "Your own model" else d.candidate?.spec?.name,
+                job, d.verdict,
+                when (d.verdict) {
+                    JobVerdict.KEPT_CUSTOM -> "Your own model"
+                    JobVerdict.KEPT_ANDROID -> "Android's own voice"
+                    else -> d.candidate?.spec?.name
+                },
                 d.metrics?.let(StoredResult::of), d.tried.map { StoredTry(it.name, StoredResult.of(it.result), it.passed) },
             )
         }

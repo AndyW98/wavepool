@@ -391,7 +391,7 @@ private fun OutcomeRow(outcome: JobOutcome, action: @Composable ColumnScope.() -
     horizontalArrangement = Arrangement.spacedBy(SwSpace.md),
 ) {
     val (icon: ImageVector, tint) = when (outcome.verdict) {
-        JobVerdict.WORKS, JobVerdict.KEPT_CUSTOM -> Icons.Rounded.Check to Sw.Accent
+        JobVerdict.WORKS, JobVerdict.KEPT_CUSTOM, JobVerdict.KEPT_ANDROID -> Icons.Rounded.Check to Sw.Accent
         JobVerdict.SLOW -> Icons.Rounded.HourglassBottom to Sw.Warning
         JobVerdict.OFF -> Icons.Rounded.Block to Sw.TextMuted
     }

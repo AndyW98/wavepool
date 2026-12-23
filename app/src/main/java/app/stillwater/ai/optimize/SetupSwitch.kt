@@ -73,14 +73,17 @@ internal class SetupSwitch(
         )
     }
 
-    /** Everything a job that nothing runs has on is turned off; it's never handed to a server instead. */
+    /**
+     * A job that nothing runs is turned off rather than left with a server. Android's own voice may go on reading aloud,
+     * since the app's voices don't speak every language.
+     */
     private fun speech(before: SavedSetup, choices: Map<OptimizerJob, Choice>) = before.speech?.let { old ->
         var new = old
         choices[OptimizerJob.SPEAK_TO_ASSISTANT]?.let {
             new = new.copy(input = if (it.candidate == null) SpeechBackend.OFF else SpeechBackend.ON_DEVICE)
         }
         choices[OptimizerJob.READ_ALOUD]?.let {
-            new = if (it.candidate == null) new.copy(output = SpeechBackend.OFF)
+            new = if (it.candidate == null) new.copy(output = if (old.output == SpeechBackend.ANDROID) old.output else SpeechBackend.OFF)
                 else new.copy(output = SpeechBackend.ON_DEVICE).withOnDeviceModel(it.candidate.useCase)
         }
         new

@@ -159,9 +159,23 @@ class DeviceOptimizerTest {
 
     @Test fun `there's no English voice for another language, but chat and speech recognition work`() = test {
         f.device.language = "de"
+        f.settings.setSpeech(f.settings.speech.value.copy(output = SpeechBackend.ELEVENLABS))
         optimize()
         assertEquals(JobVerdict.OFF to null, verdicts()[OptimizerJob.READ_ALOUD])
+        assertEquals(SpeechBackend.OFF, f.settings.speech.value.output)
         assertEquals(JobVerdict.WORKS, verdicts().getValue(OptimizerJob.SPEAK_TO_ASSISTANT).first)
+    }
+
+    @Test fun `Android's own voice stays when none of the app's suits the language, and gives way when one does`() = test {
+        f.settings.setSpeech(f.settings.speech.value.copy(output = SpeechBackend.ANDROID))
+        f.device.language = "de"
+        optimize()
+        assertEquals(JobVerdict.KEPT_ANDROID, outcome(OptimizerJob.READ_ALOUD).verdict)
+        assertEquals(SpeechBackend.ANDROID, f.settings.speech.value.output)
+        f.device.language = "en"
+        optimize()
+        assertEquals(JobVerdict.WORKS, outcome(OptimizerJob.READ_ALOUD).verdict)
+        assertEquals(SpeechBackend.ON_DEVICE, f.settings.speech.value.output)
     }
 
     @Test fun `terms have to be accepted and left-out models are never touched`() = test {

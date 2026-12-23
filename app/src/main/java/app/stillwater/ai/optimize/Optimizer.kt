@@ -36,6 +36,9 @@ enum class JobVerdict {
 
     /** The person's own model was left alone. */
     KEPT_CUSTOM,
+
+    /** Reading aloud: no voice of the app's suits this device, so Android's own voice, already in use, was left on. */
+    KEPT_ANDROID,
 }
 
 /** One model that was tried, for Details. */

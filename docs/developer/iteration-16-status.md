@@ -45,6 +45,8 @@ Use a phone that is plugged in and on Wi-Fi. For each phone note its memory, how
 7. Run again twice, once with the screen on throughout and once with it off, and compare the times in **Details**.
 8. Turn on flight mode. Chat, speak to the assistant, have a reply read aloud, transcribe a recording and isolate a part.
 9. Tap **Undo**. The models, voice, speech settings and default chat connection should be as they were before.
-10. Start a run and tap **Stop**. Nothing about the setup should have changed.
-11. Start a run and turn AI off. The run should end, and its unfinished downloads should be gone.
-12. Turn on TalkBack and go through the card, the progress and the results.
+10. On a phone set to another language than English, with **Text to speech** on **Android speech services**, run it. Android's
+    voice should still read aloud, and the results should say so.
+11. Start a run and tap **Stop**. Nothing about the setup should have changed.
+12. Start a run and turn AI off. The run should end, and its unfinished downloads should be gone.
+13. Turn on TalkBack and go through the card, the progress and the results.

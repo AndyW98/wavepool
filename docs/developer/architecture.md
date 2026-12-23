@@ -1176,7 +1176,8 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
       changes anything. All steps can be repeated, so `recover()` at the app's start completes a switch that was cut short;
       if one can't be completed the old setup is put back. Replaced models are deleted only after that. Undo is the same
       switch the other way. The test ends the "process" at every step of both.
-    - **A job that is `OFF`** has its speech setting turned off, so it isn't left with a server. Chat connections stay.
+    - **A job that is `OFF`** has its speech setting turned off, so it isn't left with a server. The exception is reading aloud with
+      Android's own voice, which stays (`KEPT_ANDROID`, owner's decision 2026-12-23): the app's voices are English only. Chat connections stay.
     - **Background.** `OptimizerWorker` is a dataSync foreground job. Android 15+ allows those 6 hours in 24 in the
       background; WorkManager then stops the job and queues it again, and the run resumes. While it waits for a network
       the job ends and a constrained one takes over. Turning AI off stops the run and deletes its record and downloads;

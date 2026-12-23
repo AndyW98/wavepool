@@ -72,13 +72,17 @@ class OptimizerTextTest {
         assertTrue(finishedText(summary(JobVerdict.WORKS, JobVerdict.SLOW)).second.contains("slow"))
         assertTrue(finishedText(summary(JobVerdict.WORKS, JobVerdict.OFF)).second.contains("off"))
         assertEquals("No AI fits this device", finishedText(summary(JobVerdict.OFF, JobVerdict.OFF)).first)
+        assertEquals("No AI fits this device", finishedText(summary(JobVerdict.OFF, JobVerdict.KEPT_ANDROID)).first)
+        assertFalse(finishedText(summary(JobVerdict.WORKS, JobVerdict.KEPT_ANDROID)).second.contains("entirely"))
     }
 
     @Test fun `isolating says how long a song takes, and off says why`() {
         assertTrue(outcomeLine(JobOutcome(OptimizerJob.ISOLATE_PART, JobVerdict.WORKS, "m", ModelMetrics(realTimeFactor = 1.4))).endsWith("about 6 minutes."))
         assertTrue(outcomeLine(JobOutcome(OptimizerJob.READ_ALOUD, JobVerdict.OFF, null)).contains("language"))
         val tried = listOf(TriedModel("m", ModelTestResult.Failed("x"), false))
-        assertFalse(outcomeLine(JobOutcome(OptimizerJob.READ_ALOUD, JobVerdict.OFF, null, tried = tried)).contains("language"))
+        assertFalse(outcomeLine(JobOutcome(OptimizerJob.CHAT, JobVerdict.OFF, null, tried = tried)).contains("language"))
+        assertTrue(outcomeLine(JobOutcome(OptimizerJob.READ_ALOUD, JobVerdict.OFF, null, tried = tried)).contains("language"))
+        assertTrue(outcomeLine(JobOutcome(OptimizerJob.READ_ALOUD, JobVerdict.KEPT_ANDROID, "v", tried = tried)).contains("Android's own voice"))
     }
 
     @Test fun `freeing the room asked for is enough`() {

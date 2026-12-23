@@ -114,10 +114,12 @@ internal fun steps(running: OptimizerState.Running): List<Pair<String, StepState
 internal fun finishedText(summary: OptimizerSummary): Pair<String, String> {
     val verdicts = summary.outcomes.map { it.verdict }
     return when {
-        verdicts.all { it == JobVerdict.OFF } ->
+        verdicts.all { it == JobVerdict.OFF || it == JobVerdict.KEPT_ANDROID } ->
             "No AI fits this device" to "Nothing we tried runs here on its own."
         verdicts.any { it == JobVerdict.OFF } ->
             "All set" to "Your AI now runs on this device, except for what's marked as off."
+        verdicts.any { it == JobVerdict.KEPT_ANDROID } ->
+            "All set" to "Your AI now runs on this device. Android's own voice still reads aloud."
         verdicts.any { it == JobVerdict.SLOW } ->
             "All set" to "Your AI now runs entirely on this device. Some of it is slow here."
         else -> "All set" to "Your AI now runs entirely on this device."
@@ -134,9 +136,13 @@ internal fun outcomeLine(outcome: JobOutcome): String = when (outcome.verdict) {
         OptimizerJob.ISOLATE_PART -> "Picks one part out of a recording" + songTime(outcome.metrics)
     }
     JobVerdict.SLOW -> "Works, but slowly on this device" + if (outcome.job == OptimizerJob.ISOLATE_PART) songTime(outcome.metrics) else ""
-    JobVerdict.OFF ->
-        if (outcome.tried.isEmpty()) "Off. Nothing suits this device or its language yet." else "Off. It doesn't run well enough on this device."
+    JobVerdict.OFF -> when {
+        // Voices are also left out because of the language, so Details says why each one was.
+        outcome.job == OptimizerJob.READ_ALOUD || outcome.tried.isEmpty() -> "Off. Nothing suits this device or its language yet."
+        else -> "Off. It doesn't run well enough on this device."
+    }
     JobVerdict.KEPT_CUSTOM -> "Still uses the model you added"
+    JobVerdict.KEPT_ANDROID -> "Still uses Android's own voice, because none of ours suits this device or its language. It may use the internet."
 }
 
 /** ". A 4-minute song takes about 6 minutes.", from this device's own speed; empty when it wasn't measured. */
