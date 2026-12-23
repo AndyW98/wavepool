@@ -25,7 +25,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiProviderType
-import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.models.sizeLine
@@ -222,7 +221,7 @@ private fun OnDeviceSpeechNote(useCase: UseCase) {
             ModelSetupButton(s, { store.setUp(useCase) }, label = "Set up speech model", onCancel = { store.cancelSetup(useCase) })
         is ModelState.Failed, ModelState.Missing -> {
             Text(
-                "Needs the ${useCase.title} model (${sizeLine(ModelRegistry.defaultFor(useCase))}).",
+                "Needs the ${useCase.title} model (${sizeLine(store.defaultSpec(useCase))}).",
                 color = Sw.Warning, style = MaterialTheme.typography.bodySmall,
             )
             ModelSetupButton(s, { store.setUp(useCase) }, label = "Set up speech model")
@@ -272,14 +271,15 @@ private fun AndroidVoicePicker(
 
 /** Speaks a short sample; the button shows Loading until audio starts, then Speaking, and can be cancelled. */
 @Composable
-internal fun VoiceTestButton(speak: suspend (onPlaying: () -> Unit) -> Unit) {
+internal fun VoiceTestButton(modifier: Modifier = Modifier, label: String = "Test", speak: suspend (onPlaying: () -> Unit) -> Unit) {
     var test by remember { mutableStateOf(VoiceTest.Idle) }
     var testError by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
     ProgressButton(
-        label = "Test",
+        label = label,
+        modifier = modifier,
         running = test != VoiceTest.Idle,
         runningLabel = if (test == VoiceTest.Loading) "Loading…" else "Speaking…",
         onCancel = { job?.cancel() },

@@ -1,6 +1,7 @@
 package app.stillwater
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -11,8 +12,28 @@ open class StillwaterApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // #172: models are tested in a process of their own, which must not open the databases or start any work.
+        if (app.stillwater.ai.optimize.isModelTestProcess(processName())) return
         container = AppContainer(this)
         startBackgroundWork()
+    }
+
+    /** Overridden in tests. */
+    protected open fun processName(): String? = app.stillwater.ai.optimize.currentProcessName()
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (isShortOfMemory(level)) freeIdleModels()
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        freeIdleModels()
+    }
+
+    private fun freeIdleModels() {
+        if (::container.isInitialized) container.localReadAloud.releaseNow()
     }
 
     /**
@@ -43,6 +64,8 @@ open class StillwaterApp : Application() {
         runCatching { app.stillwater.subscriptions.SubscriptionWorker.schedule(this, container.downloadSettings.value.value.wifiOnly) }
         runCatching { app.stillwater.watch.WatchFolderWorker.schedule(this) }
         container.appScope.launch { runCatching { container.watchFolders.scanAll() } }
+        // Completes an optimizer switch the last run was stopped in, and carries on with an unfinished run.
+        container.appScope.launch { runCatching { container.deviceOptimizer.recover() } }
         // Browser profiles of deleted sandboxes whose deletion failed, and per-session ones from before #25.
         if (container.aiSettings.enabled.value) {
             container.appScope.launch { runCatching { container.sweepBrowserProfiles() } }
@@ -53,3 +76,12 @@ open class StillwaterApp : Application() {
         container.ytDlp.warmUp(container.appScope)
     }
 }
+
+/**
+ * Whether a trim [level] means memory is wanted back. "UI hidden" only means the app left the screen. The two
+ * "running" levels aren't sent from Android 14 on.
+ */
+@Suppress("DEPRECATION")
+internal fun isShortOfMemory(level: Int): Boolean =
+    level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+        level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND

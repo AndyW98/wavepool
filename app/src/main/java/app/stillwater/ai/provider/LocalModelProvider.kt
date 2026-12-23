@@ -72,8 +72,10 @@ internal class LocalChatModel(
             val key = "${file.absolutePath}:${file.length()}:${file.lastModified()}"
             val engine = loaded?.takeIf { it.key == key }?.engine ?: run {
                 unload()
-                checkMemory(file)
-                val fresh = withContext(io) { create(file) }
+                val fresh = withContext(io) {
+                    checkMemory(file) // may free another model first (#169)
+                    create(file)
+                }
                 loadOrClose(fresh)
                 loaded = Loaded(key, fresh)
                 fresh
@@ -93,6 +95,12 @@ internal class LocalChatModel(
     fun releaseSoon() = schedule(graceMs)
 
     fun releaseNow() = schedule(0)
+
+    /** Frees the model and returns when its memory is back; a reply in progress is finished first. */
+    suspend fun releaseAndWait() {
+        keep()
+        lock.withLock { unload() }
+    }
 
     private fun schedule(afterMs: Long) = synchronized(releaseLock) {
         pendingRelease?.cancel()

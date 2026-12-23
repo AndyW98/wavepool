@@ -64,9 +64,9 @@ class OnDeviceVoicesTest {
         )
         read.speak("Hello.", "voice-kitten-mini/Luna")
         read.speak("Hello.", "voice-kitten-mini/Gone")
-        assertEquals(listOf(UseCase.VOICE_KITTEN_MINI, UseCase.VOICE_KITTEN_MINI), opened)
+        assertEquals(listOf(UseCase.VOICE_KITTEN_MINI), opened)
         assertEquals(listOf(44_100, 44_100), rates)
-        assertEquals(listOf("Luna: Hello.", "close", "Bella: Hello.", "close"), log)
+        assertEquals(listOf("Luna: Hello.", "Bella: Hello."), log)
     }
 
     @Test fun `a model that isn't set up is an error and no other model is tried`() = runTest {
@@ -81,7 +81,7 @@ class OnDeviceVoicesTest {
         assertEquals(listOf(UseCase.VOICE_PIPER), opened)
     }
 
-    @Test fun `changing the voice stops the read in progress, closes its engine and lets the next one start`() = runTest {
+    @Test fun `changing the voice model stops the read in progress, closes its engine and lets the next one start`() = runTest {
         val log = mutableListOf<String>()
         val playing = CompletableDeferred<Unit>()
         var hang = true
@@ -98,7 +98,7 @@ class OnDeviceVoicesTest {
         read.speak("Three.", "voice-kitten-nano/Bella")
         job.join()
         assertEquals(OnDeviceReadAloud.STOPPED, error)
-        assertEquals(listOf("af_heart: One.", "close", "Bella: Three.", "close"), log)
+        assertEquals(listOf("af_heart: One.", "close", "Bella: Three."), log)
     }
 
     @Test fun `measuring times the load, the first sentence and the whole sample without playing it`() = runTest {

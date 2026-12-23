@@ -76,6 +76,9 @@ class StemEngine private constructor(@Volatile private var handle: Long) : StemM
         /** Default compute threads: at most 4, so the phone stays responsive. */
         fun defaultThreads(): Int = minOf(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
 
+        /** Whether this processor can run the engine; loads the native library the first time. */
+        fun supported(): Boolean = runCatching { StemsLibrary.requireLoaded() }.isSuccess && nativeCpuSupported()
+
         /**
          * Loads the native library (once) and the model at [modelPath]; blocking. With [stem] >= 0 only that stem's
          * mask estimator is loaded (the other stems' weights stay on disk) and [separate] accepts only [stem].

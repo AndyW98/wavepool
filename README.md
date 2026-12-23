@@ -1,6 +1,6 @@
 # Wave Pool
 
-A private, single-user AI file manager for Android: a library of videos, PDFs, notes and other
+A private AI file manager for Android, one person per phone: a library of videos, PDFs, notes and other
 files, with an optional AI assistant that has its own in-app browser, on-device models and a
 sandboxed Python workspace. Add videos by
 pasting a link, or pick files of any kind,

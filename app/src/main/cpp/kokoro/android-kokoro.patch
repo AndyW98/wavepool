@@ -242,3 +242,25 @@ index 545e527..116bc8d 100644
      string voice{};
      string espeak_voice_id{};
      void propagate_voice_setting();
+diff --git a/ggml/src/ggml-cpu/ggml-cpu-aarch64.c b/ggml/src/ggml-cpu/ggml-cpu-aarch64.c
+index 96a16df..3096967 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu-aarch64.c
++++ b/ggml/src/ggml-cpu/ggml-cpu-aarch64.c
+@@ -527,7 +527,7 @@ void ggml_gemv_q4_0_4x4_q8_0(int n, float * restrict s, size_t bs, const void *
+     UNUSED(ncols_interleaved);
+     UNUSED(blocklen);
+ 
+-#if ! ((defined(_MSC_VER)) && ! defined(__clang__)) && defined(__aarch64__) && defined(__ARM_NEON)
++#if ! ((defined(_MSC_VER)) && ! defined(__clang__)) && defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
+     if (ggml_cpu_has_neon()) {
+         const void * b_ptr = vx;
+         const void * a_ptr = vy;
+@@ -1016,7 +1016,7 @@ void ggml_gemm_q4_0_4x4_q8_0(int n, float * restrict s, size_t bs, const void *
+     UNUSED(ncols_interleaved);
+     UNUSED(blocklen);
+ 
+-#if ! ((defined(_MSC_VER)) && ! defined(__clang__)) && defined(__aarch64__) && defined(__ARM_NEON)
++#if ! ((defined(_MSC_VER)) && ! defined(__clang__)) && defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
+     if (ggml_cpu_has_neon()) {
+         const void * b_ptr = vx;
+         const void * a_ptr = vy;

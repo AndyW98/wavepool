@@ -20,6 +20,7 @@ app.stillwater
 ├── source            LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
 ├── ai/models         on-device model manager: use cases, registry, store, set-up worker, job rules
+├── ai/optimize       the optimizer: comfort limits, run, switch-over and undo, worker
 ├── ai/speech         speech in the chat, Whisper transcription and Kokoro read aloud
 ├── isolation         "Isolate a part": stem engine, checkpoint converter, worker
 └── ui                Compose: theme, adaptive shell, grid, add sheet, player, PDF reader, settings
@@ -1138,6 +1139,51 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   default), in `filesDir/models/` (app-private: never in the library, peer catalogs or backups).
   `ModelSetupWorker` runs `ModelSetup` (resumable `Range` downloads, free-space check, SHA-256, preparation)
   as unique work per use case. `setUpFirstMessage(useCase)` is the error a feature shows without its model.
+- **Pool and choice (#171).** `ModelPool.candidates(job)` lists the models the optimizer may test for an `OptimizerJob`,
+  best quality first: spec, the use case it installs under, languages, licence status and free memory needed. The voices'
+  order is a placeholder until people have compared them by listening. Only the chat memory figures are rules the app
+  applies (`localMemoryRequirement`); the others are estimates. `LIVE_SPEECH` isn't in the pool: it's an English-only
+  preview that voice mode uses in place of Whisper when it's installed, while the microphone button still needs Whisper.
+  Gemma 4 E4B, Qwen3.5 2B and Whisper large v3 turbo (#175) are candidates only, never defaults; [Model
+  licences](model-licences.md#candidates-added-in-175) has the evidence for the order and what wasn't tested.
+  `ModelStore.choose(useCase, specId)` saves which one a use case has; `defaultSpec`, `activeSpec`, `defaultFile` and
+  `readyFile` follow it, and with nothing saved they return the app's defaults as before. Keep a retired model in the
+  pool as `LEFT_OUT`, because a saved choice of a model that's gone from it falls back to the default.
+- **Models under test (#171).** `ModelStore.fetchCandidate` runs `ModelSetup` into `filesDir/models/.candidates/<spec id>/`
+  (`download/`, then `unfinished/`, renamed to `ready/` when complete), so the models in use don't change. `adopt` renames
+  the result into place and chooses it; `discardCandidate` deletes it. An installed model is tested where it is.
+  A custom model stays in use whatever is chosen beneath it (`usesCustom`). A file goes only when no other use case has it
+  as its model: `delete` keeps a Whisper file that the other speech use case has and marks it removed for this one, and
+  `deleteIfUnused` clears a replaced model. "Delete all AI data" removes the choices and the staging folder too.
+- **Testing a model (#172).** `AppContainer.modelTester` (`ai/optimize/ProcessModelTester`) runs each test in a new
+  process, `:modeltest`, through the unexported bound service `ModelTestService`. A model that crashes, hangs or runs out
+  of memory ends only that process: the test returns `ModelTestResult.Failed`, with `crashed` for a death. Cancelling a
+  test, a time-out and turning AI off kill the process. `StillwaterApp.onCreate` returns early there, so it has no
+  `AppContainer`, database or start-up work. Before a test, the tester waits for the device to cool (`HeatGate`: heat
+  forecast, else thermal status, else a fixed rest; at most 5 minutes) and for voice, chat and recording to finish, then
+  frees the app's own voice and chat model. `ModelTestRunner` does the work in the test process and
+  `ModelTestScoring.kt` holds the scoring. What each test measures is in [Testing](testing.md#model-tests-172).
+- **Optimizer (#173).** `DeviceOptimizer` (`AppContainer.optimizer`) implements the `Optimizer` contract in `ai/optimize`.
+    - **Choosing.** For each job it tests candidates best first and keeps the first one within `ComfortLimits`, else the one
+      with the lowest `totalMs` that works correctly (`SLOW`), else nothing (`OFF`). The smallest Whisper and chat models get
+      a quick test first; a larger model is skipped only when its estimate misses the limit more than four times over. Then
+      it compares thread counts (`ModelStore.threads`, used wherever an engine is opened) and tests listening, chat and
+      reading aloud together, stepping the heaviest down if they fall behind.
+    - **Resuming.** `RunRecord` holds only measurements, saved after every test. A restarted run executes the same code and
+      takes finished tests from the record. A test that was begun twice without an end (the app died each time) counts as
+      failed. `OptimizerFiles` are in `noBackupFilesDir/optimizer/`, each replaced whole.
+    - **Switching.** `SetupSwitch` writes a `SwitchJournal` (old setup, new setup, models to adopt and delete) before it
+      changes anything. All steps can be repeated, so `recover()` at the app's start completes a switch that was cut short;
+      if one can't be completed the old setup is put back. Replaced models are deleted only after that. Undo is the same
+      switch the other way. The test ends the "process" at every step of both.
+    - **A job that is `OFF`** has its speech setting turned off, so it isn't left with a server. The exception is reading aloud with
+      Android's own voice, which stays (`KEPT_ANDROID`, owner's decision 2026-12-23): the app's voices are English only. Chat connections stay.
+    - **Background.** `OptimizerWorker` is a dataSync foreground job. Android 15+ allows those 6 hours in 24 in the
+      background; WorkManager then stops the job and queues it again, and the run resumes. While it waits for a network
+      the job ends and a constrained one takes over. Turning AI off stops the run and deletes its record and downloads;
+      "Delete all AI data" also deletes the last result and its undo.
+    - **Not done.** Conversation length isn't tuned: `LOCAL_CONTEXT_TOKENS` is one constant for the engine, the message and
+      tool budgets and the connection row.
 - **Jobs.** `OnDeviceJobs` holds the rules every model job follows: one at a time in the process
   (`oneAtATime`), `gate()` (stop with AI off, wait while recording or more urgent model work runs),
   `runUnlessRecording` and the work-folder rule (only the app's own cancel deletes it; a system stop resumes).
@@ -1155,7 +1201,7 @@ AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDi
   benchmark ([Testing](testing.md#on-device-model-benchmark-95)).
 - **UI.** `ui/settings/AiModelsSection` ("What do you want to use it for?", "Customise models ›") and
   Settings → About → **Open-source licences** (`ui/settings/LicencesSection`, engines plus every model in
-  the registry).
+  the registry, with the use cases it can serve).
 
 ## Native engines (`app/src/main/cpp`)
 
@@ -1164,18 +1210,30 @@ with its own pinned ggml, linked statically with hidden symbols (`-fvisibility=h
 `--exclude-libs,ALL`): only `Java_*` entry points are exported, so engines that pin different ggml
 revisions never clash. Always Release (`-DCMAKE_BUILD_TYPE=Release`), `c++_static`, NDK 30.0.16248370,
 CMake 3.31.6; the ABIs (arm64-v8a, armeabi-v7a, x86_64) come from the APK splits. ggml is CPU-only, without
-OpenMP or host-specific code; arm64 is built for ARMv8.2-A with dot product, x86_64 for SSE4.2, and each
-engine checks those CPU features at run time before any ggml code runs.
+OpenMP or host-specific code. x86_64 is built for the ABI's SSE4.2; the arm64 builds are in the table.
 
-| Directory | Library | Engine |
-|---|---|---|
-| `stems/` (sources in `bsroformer/`, `convert/`, `jni/`) | `libstillwater_stems.so` | BSRoformer.cpp + checkpoint converter on ggml pinned by `FetchContent` |
-| `whisper/` | `libstillwater_whisper.so` | whisper.cpp `v1.9.6` with the ggml it bundles |
+| Directory | Library | Engine | arm64 builds |
+|---|---|---|---|
+| `stems/` (sources in `bsroformer/`, `convert/`, `jni/`) | `libstillwater_stems.so` | BSRoformer.cpp + checkpoint converter on ggml pinned by `FetchContent` | ARMv8.2-A with dot product |
+| `whisper/` | `libstillwater_whisper.so` | whisper.cpp `v1.9.6` with the ggml it bundles | ARMv8.2-A with dot product |
+| `kokoro/` | `libstillwater_kokoro.so` | TTS.cpp with its older ggml fork, changed by `android-kokoro.patch` | baseline, `_dotprod` |
+| `llama/` | `libstillwater_llama.so` | llama.cpp with the ggml it bundles | baseline, `_dotprod`, `_i8mm` |
+| `cpu/` | `libstillwater_cpu.so` | none: reports the processor's features | baseline |
+
+- **Stems and whisper** have one arm64 build. Each checks for dot product before any ggml code runs and
+  reports that the device isn't supported without it.
+- **Kokoro and llama** also run on arm64 processors without dot product. Each has a build for the plain ABI
+  and faster ones beside it (`libstillwater_llama_i8mm.so` and so on) with the same JNI entry points.
+  `loadEngine` (`ai/EngineLibrary.kt`) loads exactly one: the best build whose instructions
+  `libstillwater_cpu.so` reports, or the next one down to the baseline if a library doesn't load. Only
+  ggml's `ggml-cpu` library is compiled again for a faster build; the rest is linked from the baseline build.
+- **Kokoro has no i8mm build.** Its older ggml can write past a result when threads get an odd number of
+  rows with those kernels. SVE and SME aren't used by any engine.
 
 whisper.cpp is an `ExternalProject` (its own CMake run with the same toolchain, ABI and platform),
 because its bundled ggml defines the same target names as the stems engine's ggml; only its static
-`whisper`, `ggml`, `ggml-base` and `ggml-cpu` libraries are built and linked into the JNI library. Later
-Kokoro and the local LLM use the same isolation.
+`whisper`, `ggml`, `ggml-base` and `ggml-cpu` libraries are built and linked into the JNI library. Kokoro
+and llama are built the same way.
 
 ## Speech to text (`ai/speech`, whisper.cpp)
 
@@ -1448,9 +1506,9 @@ upstream resource ownership, allocates graphs for the current sentence, and supp
 through predicted phoneme durations. The default model is the ungated Kokoro 82M Q8 GGUF
 with its built-in English phonemizer. The registry pins its revision, size and SHA-256.
 
-`OnDeviceReadAloud` owns one model per playback session. It synthesizes sentence-sized chunks
-and releases the `AudioTrack` and model when playback stops. Cancellation signals ggml to stop
-the current synthesis graph before freeing the runner. Markdown read aloud parses the displayed version
+`OnDeviceReadAloud` holds at most one voice model. It synthesizes sentence-sized chunks and releases the
+`AudioTrack` when playback stops; the model stays loaded for a while (see "One engine at a time" below).
+Cancellation signals ggml to stop the current synthesis graph before freeing the runner. Markdown read aloud parses the displayed version
 locally and skips link destinations and fenced code.
 
 ### On-device voice models (#163)
@@ -1467,9 +1525,17 @@ list of uses. They run through `SherpaVoiceEngine` on the bundled sherpa-onnx AA
   size and SHA-256.
 - **Unknown words.** sherpa-onnx skips a word the lexicon doesn't have, without an error. `SpokenWords` rewrites such
   words before synthesis: split into known words, else spelled out.
-- **One engine at a time.** `OnDeviceReadAloud` opens the engine the voice names, for one read, and never tries
-  another model. `stopCurrent()` ends the read in progress when the model is changed, deleted, tested or compared.
+- **One engine at a time.** `OnDeviceReadAloud` opens the engine the voice names and never tries another model.
+  `stopCurrent()` ends the read in progress when the model is changed, deleted, tested or compared.
   sherpa-onnx can only be stopped between chunks of audio, so its engine is closed when the current one ends.
+- **Kept loaded (#169).** After a read the engine stays for `RELEASE_GRACE_MS` (60 s: a turn of a conversation),
+  so the next read of the same model doesn't load it again. Before each read the `files` check refuses with AI off or
+  the model not set up, and a changed file loads afresh. It is closed first for another model; by `releaseNow` when
+  AI is turned off, when Android is short of memory (`StillwaterApp.onTrimMemory`, `isShortOfMemory`), before
+  `ModelStore` deletes or replaces its files (`onFilesChanging`), and when the chat model's memory guard would
+  otherwise refuse (`ensureMemoryAfterFreeing`). A read in progress isn't interrupted by those except for AI off;
+  its engine is closed when it ends. An engine stopped or failed while synthesizing is closed, never reused (both
+  engines' stop flags are sticky).
 - **Pocket TTS** speaks in the voice of a reference clip: Alba McKenna's from Kyutai's voice collection (CC BY 4.0),
   pinned to a revision. The clips in the sherpa-onnx release state no licence and aren't installed. There is no way to
   supply another clip, so the app can't clone a voice. It ignores the speed setting.
@@ -1477,7 +1543,7 @@ list of uses. They run through `SherpaVoiceEngine` on the bundled sherpa-onnx AA
   Piper's Kristin is trained from scratch on public domain LibriVox recordings. Several other Piper voices start from
   the Lessac data, which has its own research licence. The licence of `lexicon-en-us.txt` isn't stated where it is
   published. Phonon isn't offered.
-- **Measuring.** `OnDeviceReadAloud.measure` times the load, the first sentence cold and warm and the whole sample,
+- **Measuring.** `OnDeviceReadAloud.measure` closes a kept engine, times a cold load, the first sentence cold and warm and the whole sample,
   and samples memory and CPU through `DeviceProbe`. `DeviceBenchmarkActivity` uses the chosen voice, which covers
   reading aloud while the chat model writes.
 

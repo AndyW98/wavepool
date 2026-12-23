@@ -52,6 +52,20 @@ class LocalModelProviderTest {
     private fun kotlinx.coroutines.test.TestScope.holder(engines: MutableList<FakeEngine>, make: () -> FakeEngine, memory: (File) -> Unit = {}) =
         holder(backgroundScope, engines, make, memory, StandardTestDispatcher(testScheduler))
 
+    @Test fun `the memory guard frees what it can before refusing`() {
+        val refuse = AiProviderException("Not enough memory")
+        var freed = false
+        var asked = 0
+        fun guard() = ensureMemoryAfterFreeing(free = { asked++; freed = true; true }) {
+            if (!freed) throw refuse
+        }
+        guard()
+        guard() // enough memory: nothing to free
+        assertEquals(1, asked)
+        val refused = runCatching { ensureMemoryAfterFreeing(free = { false }) { throw refuse } }
+        assertEquals(refuse, refused.exceptionOrNull())
+    }
+
     @Test fun `the engine gets every tool the request offers and only those calls come back`() = runTest {
         val engines = mutableListOf<FakeEngine>()
         val file = modelFile()
@@ -154,6 +168,16 @@ class LocalModelProviderTest {
         model.releaseNow()
         runCurrent()
         assertTrue(engines.single().closed)
+    }
+
+    @Test fun `releasing and waiting returns once the memory is back`() = runTest {
+        val engines = mutableListOf<FakeEngine>()
+        val file = modelFile()
+        val model = holder(engines, { FakeEngine() })
+        LocalModelProvider({ "Local" }, { file }, model).chat(AiRequest("local", emptyList())).toList()
+        model.releaseAndWait()
+        assertTrue(engines.single().closed)
+        assertFalse(model.isLoaded)
     }
 
     @Test fun `a different model file replaces the loaded one`() = runTest {
